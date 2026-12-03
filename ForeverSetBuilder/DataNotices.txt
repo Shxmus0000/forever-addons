@@ -1,0 +1,210 @@
+Forever Set Builder 1.5.0 | English launch catalogue | 2 December 2026
+
+StatConversions.lua contains numeric class/level conversion facts from
+ForeverDB's original extraction of the build-71139 ChrClasses and
+PlayerExpectedStat tables, retrieved December 2. The published crit denominators
+are rounded to one decimal. No guide prose is bundled. Stamina's above-20 rate
+is updated to 15 health from Blizzard's December 1 hotfix, overriding the older
+10-health value on the research pages. Agility-to-dodge is not guessed.
+https://foreverdb.net/stats/
+https://foreverdb.net/stats/warrior
+https://foreverdb.net/stats/paladin
+https://foreverdb.net/stats/hunter
+https://foreverdb.net/stats/rogue
+https://foreverdb.net/stats/priest
+https://foreverdb.net/stats/shaman
+https://foreverdb.net/stats/mage
+https://foreverdb.net/stats/warlock
+https://foreverdb.net/stats/druid
+https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-1-2026
+
+Supported primary-stat talent coefficients use the build-71037 SpellEffect
+records and rank-specific client tooltip research. Examples:
+https://db.icy-veins.com/wow-forever/spells/1223984
+https://db.icy-veins.com/wow-forever/spells/415140
+https://db.icy-veins.com/wow-forever/spells/17003
+https://db.icy-veins.com/wow-forever/spells/19168
+Combat priorities, Spirit utility and uptime remain authored estimates; class
+conversions are not a combat simulation or a universal best-in-slot guarantee.
+
+Equip/use text is retained from the build-71037 item tooltips. Passive stats and
+modeled effects are extracted by set_item_effects.py; unknown effects are exposed
+without points. Proc frequency estimates and PvP ready-use utility are authored
+scoring assumptions, not additional client facts. Weapon DPS is calculated from
+the recorded damage range and weapon speed where both are available.
+
+Item-set membership and effect text use the supplemental build-70245 item and
+English effect tables. The Embrace of the Viper four-piece cooldown is corrected
+from an unresolved zero-minute template to five minutes using the current set
+entry; other unresolved effects remain unmodeled.
+https://www.wowhead.com/forever/item-set=162/embrace-of-the-viper
+
+Recorded tradable world drops may use an Auction House/player-trade acquisition
+route without asserting a current named drop or market listing. Supply and prices
+are not verified by these offline tables.
+
+TalentData.lua and TalentEngine.lua are generated from the workspace's Forever
+Party Quest talent snapshot and allocation engine by build_set_talents.py.
+The snapshot contains talent facts and 44 build allocations from the Icy Veins
+Forever guides. Each build retains its original source URL, exposed in the UI.
+https://www.icy-veins.com/wow-forever/
+https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-spec-builds-talents
+https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-spec-builds-talents
+https://www.icy-veins.com/wow-forever/legacy-system
+
+LevelTalents.lua contains 21,600 exact-budget allocations produced by
+build_set_level_talents.py using the authored utility policy in
+set_talent_policy.py. The published builds inform role preferences. The optimizer
+does not truncate their point orders. Its scores are planning estimates, with
+separate PvP/PvE priorities and known ability unlock gates; they are not a combat
+simulation. Recommendations.lua selects the exact level/mode/role/Legacy plan.
+
+Ability gates were checked against the build-71037 SpellLevels and SpellName
+tables. The level-19 Hunter utility reference and the leveling guides informed
+low-level policy choices. The 10-point Hunter range/pet-survival allocation is
+our computed recommendation; the 15-point BM utility allocation matches the
+Forever Twinking reference. No guide prose is bundled.
+https://wago.tools/db2/SpellLevels/csv?build=1.60.1.71037
+https://forevertwinking.com/guides/hunter-19-gear
+https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling/
+https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents
+https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents
+https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide
+https://db.icy-veins.com/wow-forever/spells/19883
+https://db.icy-veins.com/wow-forever/spells/19552
+https://db.icy-veins.com/wow-forever/spells/19583
+
+Enchant, reagent, equipment restriction and recipe facts were extracted from the
+Blizzard SpellEffect, SpellItemEnchantment, SpellEquippedItems, SpellName,
+SpellReagents, SkillLineAbility, ItemEffect, ItemXItemEffect and ItemSparse
+tables for build 1.60.1.71037 through Wago Tools.
+https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71037
+
+Forever Twinking's collector-backed guides were consulted for low-level trade
+enchant application, armor-kit and scope restrictions, and fishing rewards.
+https://forevertwinking.com/guides/twink-enchants-19
+https://forevertwinking.com/guides/twink-armor-kits-oils-scopes
+https://forevertwinking.com/items/lucky-fishing-hat
+
+Libram turn-ins use game quest facts and the existing QuestieDB source records.
+https://db.icy-veins.com/wow-forever/quests/4463
+
+World of Warcraft item names, attributes, quests and other game data are Blizzard Entertainment game data. Game icons are referenced from the client.
+
+Forever Spec supplied the English item facts from client build 1.60.1.71037. Its 27 pre-raid lists were used to check availability of legacy epics.
+https://foreverspec.com/items/
+https://foreverspec.com/data/items.en.json
+https://foreverspec.com/pre-raid-bis/
+
+Wago Tools supplied the Blizzard ItemSparse table used for class and race masks, unique limits and equip requirements.
+https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71037
+
+Forever Codex supplied supplemental random-suffix facts, equip categories, crafting and quest records from build 1.60.1.70245.
+https://forever-codex.com/data/gear/items.json
+https://forever-codex.com/data/gear/text.en.json
+https://forever-codex.com/data/items/src.json
+https://forever-codex.com/data/classicdb/quests.json
+
+Dungeon Journal for WoW Forever 2.1.8 supplied dungeon encounter names, item IDs, quest relationships, battleground vendors and honor reward relationships. Only acquisition facts were extracted from the installed data tables.
+
+QuestieDB 1.1.7 supplied NPC, item, quest, zone and faction records from commit 01902c6c35cc09efdc41f4e731f701e63f98f67d.
+https://github.com/Questie/QuestieDB/tree/01902c6c35cc09efdc41f4e731f701e63f98f67d
+
+Catalog.lua combines and reformats these data, applies launch availability and equip filters and derives scoring attributes. The generator is addons/tools/build_set_catalog.py. The QuestieDB licensing notice and the Forever Codex notice for cMaNGOS-derived data follow. COPYING.txt contains the GPL version 3 terms for the covered data.
+
+# Licensing
+
+## Note to contributors
+
+If you are considering contributing to QuestieDB please be aware that submitting pull requests after 21.10.2026 will be counted as consent for licensing your contribution under the GPLv3 license.
+
+If you are a former contributor please consider adding your name to the GPLv3 list below, or giving us consent to do so for you through a GitHub issue or a Discord message.
+
+If you are a former contributor and feel any of the things discussed here are infringing on your copyrights please contact us through the aforementioned means.
+
+## Other licensing
+
+The priority of licensing information is as follows:
+
+1. License information inside an individual file
+2. LICENSE (or similarly named) files inside a subdirectory
+3. This LICENSE.md file in the root directory
+
+## Content imported from Questie
+
+QuestieDB's initial data, schema and corrections were imported from [Questie](https://github.com/Questie/Questie) (see `PROVENANCE.md`). That content and its later modifications are subject to [Questie's licensing](https://github.com/Questie/Questie/blob/master/LICENSE.md), which includes the contributions of over 100 historic Questie contributors.
+
+## QuestieDB's licensing
+
+### All rights reserved disclaimer
+
+Because QuestieDB and the Questie content it was built from historically never had a proper license the situation is complicated and it is unlikely we will be able to gather consent from all the historic contributors for a specific license, so when in doubt consider QuestieDB content not covered above as "all rights reserved".
+
+That being said, the Questie team considers historic contributions made in the spirit of open source development, although of course we cannot make that statement on behalf of all individual former contributors.
+
+Hence the Questie team is alright with others forking the repository or copying code from it under the GPLv3 terms, but we can not promise all contributors are.
+
+This does NOT extend to the Questie name and logo! Please change them when you maintain a fork.
+
+### GPLv3
+
+In an effort to clear the licensing situation up we will try to gain enough consent for GPLv3 license coverage so that we can consider the remaining unlicensed contributions as being public domain and/or fair use. For a copy of the GPLv3 license see `gpl-3.0.md`.
+
+This does NOT extend to the Questie name and logo! Please change them when you maintain a fork.
+
+The following contributors have agreed to put their individual contributions under this license:
+
+* Muehe
+* Logon
+* TheCrux/BreakBB
+* Drejjmit
+* Cheeq
+* TechoHunter
+* Yttrium
+
+# Classic world data: attribution and licence
+
+The files in this folder (`/data/classicdb/`) are derived from **cMaNGOS classic-db**, a content database for
+World of Warcraft Classic (patch 1.12) kept by the CMaNGOS project:
+
+- Source: https://github.com/cmangos/classic-db
+- Commit: [`ec4f596146be6467ea93c57397858e329e2db852`](https://github.com/cmangos/classic-db/tree/ec4f596146be6467ea93c57397858e329e2db852) (2026-09-22)
+- Files read: `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`, 357 files of `Updates/` and 30 of `Updates/Instances/`,
+  applied in the order of its `InstallFullDB.sh`
+- Licence: GNU General Public License version 3 (GPL-3.0). The full text is in [LICENSE.md](LICENSE.md), copied
+  unchanged from the source. World of Warcraft content and materials are trademarks and copyrights of Blizzard
+  Entertainment; see the source's [COPYRIGHT.md](COPYRIGHT.md), also copied unchanged.
+- Authors: the contributors of cMaNGOS classic-db, as its commit history records them; its authorship file is copied
+  unchanged as [AUTHORS.txt](AUTHORS.txt).
+
+## What we changed
+
+Forever Codex (https://forever-codex.com), a fan site not affiliated with Blizzard or with CMaNGOS, converted the
+SQL tables `creature_template`, `creature`, `gameobject_template`, `gameobject`, the loot tables (`creature_`,
+`gameobject_`, `reference_`, `item_`, `pickpocketing_`, `skinning_` and `fishing_loot_template`), `npc_vendor`,
+`npc_trainer` (and their templates), `quest_template` and the quest relation tables, `item_template`, `conditions`,
+`instance_encounters`, `areatrigger_teleport`, `playercreateinfo` and the spawn and event tables into compact JSON:
+
+- loot rows are turned into chances per kill, open or catch (groups, references and quest drops resolved);
+- positions are converted to our zone maps and world map, using the World of Warcraft: Forever client's map data;
+- names come from the Forever client where it has them (English and Spanish);
+- lines that the Forever client contradicts or already gives (items it does not have or retired, vendor lines its own
+  vendor list has, quests its quest data covers) are left out, and instances Forever reworked are marked;
+- quests are kept only when the Forever client lists them, with who gives and takes them, their chains, objectives and
+  rewards (`quests.json`); the site's build also derives each instance's quests and access (keys, attunements), each
+  zone's rares, elites and quest hubs, where each race starts, and the Classic stats of the items the Forever client
+  withholds, from the same tables.
+
+9,163 statements were applied to the kept tables; 0 could not be applied.
+
+These files are a modified version of that database (converted from the commit of 2026-09-22, against the
+Forever client build 1.60.1.70245) and are licensed under the same licence, GPL-3.0: you may copy, change and share them
+under its terms. They are plain JSON, the form we work on them in; the unmodified database is the repository above at
+the commit above. They come WITHOUT ANY WARRANTY (sections 15 and 16 of the licence). This is Classic data: it may
+differ in World of Warcraft: Forever. The site shows it with a "Classic" tag whose help says it may differ in Forever,
+and credits it at https://forever-codex.com/sources/#src-cmangos.
+
+Other data files of the site carry parts of this data too (for example the Classic source lines of the item database
+in `/data/items/` and the world map's service layer); those parts are licensed GPL-3.0 as well, and the files name
+this source in a `cdb` or `src` header field.
+

@@ -1,0 +1,70 @@
+## Interface: 16001
+## Title: Forever Profit
+## Notes: Guided scan, buy, collect, craft and sell workflow; profession profits, shopping, accounting and selling tools.
+## Author: Shamus
+## X-Curse-Project-ID: 1810721
+## Version: 0.38.1
+## SavedVariablesPerCharacter: ForeverProfitDB
+## SavedVariables: ForeverProfitAccountDB
+
+Core.lua
+Display.lua
+Inventory.lua
+Account.lua
+Professions.lua
+Market.lua
+DepositModel.lua
+Sales.lua
+Profit.lua
+VendorData.lua
+Vendors.lua
+Prices.lua
+Recipes.lua
+Sourcing.lua
+Shopping.lua
+Ledger.lua
+Purchases.lua
+CraftQueue.lua
+EnchantQueue.lua
+Gathering.lua
+Charts.lua
+Budget.lua
+Learning.lua
+RecipeMarket.lua
+VendorDeals.lua
+Scanner.lua
+ScanAutomation.lua
+Disenchant.lua
+DisenchantQueue.lua
+DisenchantDeals.lua
+DisenchantBuying.lua
+CommodityDealBuying.lua
+EssenceSelling.lua
+Selling.lua
+ListedAuctions.lua
+CancelAuctions.lua
+Payouts.lua
+Workflow.lua
+BagTooltips.lua
+Layout.lua
+UI.lua
+ShoppingUI.lua
+AuctionUI.lua
+AuctionSearch.lua
+AuctionSearch.xml
+AuctionPresets.lua
+ProfessionList.lua
+ProfessionUI.lua
+ProfessionInline.lua
+SellingUI.lua
+ToolsUI.lua
+PlannerUI.lua
+RecipeMarketUI.lua
+WorkflowUI.lua
+VendorDealsUI.lua
+DisenchantBuyUI.lua
+DisenchantQueueUI.lua
+EnchantQueueUI.lua
+Navigation.lua
+Wishlist.lua
+Events.lua

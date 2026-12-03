@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: Forever Set Builder
+## Notes: Plan level-appropriate PvE and PvP gear for both talent groups. Open with /fsb.
+## Author: Shamus
+## Version: 1.5.0
+## IconTexture: Interface\Icons\INV_Chest_Plate04
+## SavedVariablesPerCharacter: ForeverSetBuilderDB
+## OptionalDeps: ForeverProfit
+
+Catalog.lua
+Upgrades.lua
+Profiles.lua
+TalentData.lua
+TalentEngine.lua
+LevelTalents.lua
+Recommendations.lua
+StatConversions.lua
+Scoring.lua
+Enhancements.lua
+Planner.lua
+SetBonuses.lua
+RunPlan.lua
+RunWindow.lua
+Wizard.lua
+Window.lua

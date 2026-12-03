@@ -1,0 +1,77 @@
+function ShoppingLayoutFixture()
+    local recipe = ShoppingFlowFixture()
+    NewAH(); FP.ahAttached=nil; FP.ahOpen=true
+    recipe.reagents={{itemID=20,quantity=3},{itemID=30,quantity=2},{itemID=40,quantity=1}}
+    FACTS[20]={name='Vendor thread'};FACTS[30]={name='Auction leather'};FACTS[40]={name='Auction dye'}
+    save(40,20,100); FP.market.vendors[20]={unit=2,at=NOW}
+    FP.ShowWindow('shopping')
+    return AuctionHouseFrame.ForeverProfitShopping,recipe
+end
+
+test('grouped shopping keeps AH materials before vendor supplies and shows both unit prices',function()
+    local f=ShoppingLayoutFixture()
+    local needed=f.groups[3].rows
+    near(#needed,3);near(needed[1].itemID,30);near(needed[2].itemID,40);near(needed[3].itemID,20)
+    local vendor
+    for _,row in ipairs(f.rows) do if row.data.itemID==20 then vendor=row end end
+    assert(vendor and vendor.state:GetText():find('Vendor ',1,true) and vendor.state:GetText():find('Auction ',1,true))
+    near(f.list.total,92); assert(f.searchNext:GetText()=='Search next')
+end)
+
+test('Search next rechecks bags and moves to vendor directions only after AH materials are covered',function()
+    local f=ShoppingLayoutFixture()
+    TEST_INV[0]={{itemID=30,stackCount=4}} -- The first displayed AH material was just collected.
+    Click(f.searchNext);near(AuctionHouseFrame.selection.itemKey.itemID,40)
+    near(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay:GetQuantitySelected(),2)
+    TEST_INV[0][2]={itemID=40,stackCount=2};FP.ShowWindow('shopping')
+    assert(f.searchNext:GetText()=='Find vendor')
+    local find,show=FP.FindMaterialVendor,FP.ShowVendorOnMap
+    local called,selection=false,AuctionHouseFrame.selection
+    FP.FindMaterialVendor=function() return {name='Supplies merchant',zone='Test town',key='test',mapID=1,x=.5,y=.5,
+        items={{itemID=20,quantity=6,at=NOW}}} end
+    FP.ShowVendorOnMap=function(vendor) called=vendor.name;return true end
+    Click(f.searchNext);assert(called=='Supplies merchant' and selection==AuctionHouseFrame.selection)
+    FP.ShowVendorOnMap=function() return false,'Map marker unavailable here.' end
+    Click(f.searchNext);assert(FP.shoppingMessage:find('(50.0, 50.0)',1,true) and FP.shoppingMessage:find('Map marker unavailable',1,true))
+    FP.FindMaterialVendor,FP.ShowVendorOnMap=find,show
+end)
+
+test('intermediate products stay separate from purchase needs without dropping any ingredients',function()
+    local recipe=PlanningFixture();FP.db.plan={[recipe.id]=3}
+    NewAH();FP.ahAttached=nil;FP.ShowWindow('shopping')
+    local f=AuctionHouseFrame.ForeverProfitShopping
+    near(#f.groups[2].rows,1);near(f.groups[2].rows[1].itemID,20);near(f.groups[2].rows[1].make,10)
+    near(#f.groups[3].rows,1);near(f.groups[3].rows[1].itemID,30);near(f.groups[3].rows[1].missing,10)
+    local before=f.list.total
+    Click(f.rowPool[1]);assert(f.collapsed.recipes);near(f.list.total,before)
+    Click(f.rowPool[1]);assert(not f.collapsed.recipes)
+    Click(f.planRows[1].plus);near(FP.db.plan[recipe.id],4)
+    Click(f.planRows[1].minus);near(FP.db.plan[recipe.id],3)
+    Click(f.planRows[1].remove);assert(not FP.db.plan[recipe.id] and f.empty:IsShown())
+end)
+
+test('shopping scrolling reuses row frames and cached plans while actions follow the selected row',function()
+    local f,recipe=ShoppingLayoutFixture();recipe.reagents={}
+    for i=1,45 do local id=10000+i;recipe.reagents[#recipe.reagents+1]={itemID=id,quantity=1};save(id,10,100) end
+    FP.Refresh();local frames=#FRAMES
+    local build,calls=FP.BuildShoppingList,0
+    FP.BuildShoppingList=function(...) calls=calls+1;return build(...) end
+    f.scroll:SetVerticalScroll(850);assert(#f.rows>0)
+    local row=f.rows[1];local id=row.data.itemID;Click(row)
+    near(calls,0);near(#FRAMES,frames);assert(f.selection.data.itemID==id)
+    FP.BuildShoppingList=build
+    Click(f.find);near(AuctionHouseFrame.selection.itemKey.itemID,id)
+    recipe.reagents={{itemID=20,quantity=1}};FP.ShowWindow('shopping')
+    near(f.scroll:GetVerticalScroll(),0)
+    for _,pooled in ipairs(f.rowPool) do if not pooled:IsShown() then assert(not pooled.data and not pooled.entry) end end
+end)
+
+test('already owned materials move to Ready and enable crafting only when the bags are ready',function()
+    local f=ShoppingLayoutFixture()
+    TEST_INV[0]={{itemID=20,stackCount=6},{itemID=30,stackCount=4},{itemID=40,stackCount=2}}
+    FP.Refresh()
+    near(#f.groups[3].rows,0);near(#f.groups[4].rows,3)
+    assert(not f.searchNext.enabled and f.craft.enabled)
+    for _,row in ipairs(f.rows) do assert(row.check:GetChecked() and row.check:IsShown()) end
+    near(f.list.total,0)
+end)

@@ -1,0 +1,96 @@
+local _, FP = ...
+
+-- Actual auction observations only, without manual or merchant purchase prices.
+local function auctionPrice(itemID, itemLink, exactKey, facts)
+    local now = time()
+    local key = FP.AuctionKey(exactKey or FP.ItemKey(itemID, itemLink))
+    local observation = key and FP.SharedObservation(FP.KeyString(key))
+    if observation then FP.NotePriceDeadline(observation.at + FP.db.settings.maxAge + 1) end
+    local price
+    if observation and FP.Positive(observation.unit) then
+        local age = now - observation.at
+        price = { unit = observation.unit, age = age, source = observation.source,
+            quantity = observation.quantity, levels = observation.levels, itemKey = observation.itemKey,
+            vendorSell = facts.sellPrice, incomplete = not observation.complete,
+            stale = not observation.complete or age < 0 or age > FP.db.settings.maxAge }
+    end
+    return price
+end
+
+function FP.GetAuctionPrice(itemID, itemLink, exactKey)
+    return auctionPrice(itemID, itemLink, exactKey, FP.ItemFacts(itemID))
+end
+
+function FP.GetPrice(itemID, itemLink, purpose, quantity, exactKey)
+    local now = time()
+    local override = FP.market.overrides[itemID]
+    local facts = FP.ItemFacts(itemID)
+    if override and FP.Positive(override.unit) then
+        FP.NotePriceDeadline(override.at + FP.db.settings.maxAge + 1)
+        return { unit = override.unit, source = "Manual", age = now - override.at,
+            stale = now < override.at or now - override.at > FP.db.settings.maxAge,
+            vendorSell = facts.sellPrice }
+    end
+    local price = auctionPrice(itemID, itemLink, exactKey, facts)
+    if purpose == "reagent" then
+        local vendor = FP.market.vendors[itemID]
+        if vendor and FP.Positive(vendor.unit) then
+            FP.NotePriceDeadline(vendor.at + FP.db.settings.maxAge + 1)
+            local age = now - vendor.at
+            -- Vendor observations expire too: discounts and availability can change.
+            local vendorPrice = { unit = vendor.unit, source = "Vendor", age = age,
+                stale = age < 0 or age > FP.db.settings.maxAge, vendorSell = facts.sellPrice }
+            local auctionCost = price and FP.QuoteCost(price, quantity or 1)
+            if not price or (price.stale and not vendorPrice.stale) or
+                (price.stale == vendorPrice.stale and (not auctionCost or vendor.unit * (quantity or 1) <= auctionCost)) then
+                price = vendorPrice
+            end
+        end
+    end
+    return price
+end
+
+function FP.ObserveMerchant()
+    local count = FP.Call(GetMerchantNumItems) or 0
+    local saved, stock, savedItems, complete = 0, {}, {}, count > 0
+    if type(GetMerchantFilter) == "function" then
+        complete = complete and LE_LOOT_FILTER_ALL ~= nil and FP.Call(GetMerchantFilter) == LE_LOOT_FILTER_ALL
+    end
+    for index = 1, count do
+        local itemID = tonumber((FP.Call(GetMerchantItemLink, index) or ""):match("item:(%d+)"))
+        local info = FP.Call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, index)
+        if not info and type(GetMerchantItemInfo) == "function" then
+            local name, _, price, stackCount, available, usable, extended = FP.Call(GetMerchantItemInfo, index)
+            info = name and { price = price, stackCount = stackCount, numAvailable = available,
+                isPurchasable = true, isUsable = usable, hasExtendedCost = extended }
+        end
+        if itemID and info then
+            local gold = not info.hasExtendedCost and not info.currencyID and
+                FP.Positive(info.price) and FP.Positive(info.stackCount)
+            stock[itemID] = {gold = gold == true, purchasable = info.isPurchasable == true,
+                available = info.numAvailable, unit = gold and info.price / info.stackCount or nil}
+        else complete = false end
+        if itemID and info and info.isPurchasable and not info.hasExtendedCost and
+            not info.currencyID and info.numAvailable == -1 and
+            FP.Positive(info.price) and FP.Positive(info.stackCount) then
+            FP.market.vendors[itemID] = { unit = info.price / info.stackCount, at = time() }
+            savedItems[itemID] = true
+            saved = saved + 1
+        end
+    end
+    local vendorID = FP.ObserveVendorLocation(stock, complete)
+    if vendorID then
+        for itemID in pairs(savedItems) do FP.market.vendors[itemID].npcID = vendorID end
+    end
+    if saved > 0 or vendorID then FP.Refresh() end
+end
+
+function FP.SetOverride(itemID, unit)
+    if not FP.Positive(itemID) or itemID ~= math.floor(itemID) then return false end
+    if unit == nil then FP.market.overrides[itemID] = nil
+    elseif FP.Positive(unit) and unit < 100000000000 then
+        FP.market.overrides[itemID] = { unit = unit, at = time() }
+    else return false end
+    FP.Refresh()
+    return true
+end

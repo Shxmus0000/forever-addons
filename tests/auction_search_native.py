@@ -1,0 +1,12 @@
+# Shared native integration setup for the full runner and focused development check.
+lua.execute((ROOT / "addons/tests/auction_search_mock.lua").read_text(encoding="utf-8"))
+lua.execute((ref / "TableBuilder.lua").read_text(encoding="utf-8"))
+lua.execute("AuctionHouseTableHeaderStringMixin = {}; AuctionHouseTableBuilder = {}")
+lua.execute(native_block("Blizzard_AuctionHouseTableBuilder.lua", "function AuctionHouseTableHeaderStringMixin:OnClick(", "AuctionHouseTableBuilder = {}"))
+lua.execute("PRICE_DISPLAY_PADDING = 0; STANDARD_PADDING = 8")
+lua.execute(native_block("Blizzard_AuctionHouseTableBuilder.lua", "function AuctionHouseTableBuilder.GetBrowseListLayout(", "function AuctionHouseTableBuilder.GetCommoditiesBuyListLayout("))
+lua.execute(native_block("Blizzard_AuctionHouseItemList.lua", "function AuctionHouseItemListMixin:SetTableBuilderLayout(", "function AuctionHouseItemListMixin:SetRefreshCallback("))
+lua.execute(native_block("Blizzard_AuctionHouseItemList.lua", "function AuctionHouseItemListMixin:UpdateTableBuilderLayout(", "function AuctionHouseItemListMixin:SetSelectionCallback("))
+lua.execute(native_block("Blizzard_AuctionHouseUtil.lua", "function AuctionHouseSortOrderSystemMixin:UpdateHeaders(", "function AuctionHouseSortOrderSystemMixin:SetSearchContext("))
+lua.execute((ref / "Blizzard_AuctionHouseCategoriesList.lua").read_text(encoding="utf-8"))
+lua.execute("AuctionFrameFilters_Update = function() end")

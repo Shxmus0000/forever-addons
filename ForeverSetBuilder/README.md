@@ -1,0 +1,120 @@
+# Forever Set Builder
+
+Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Drag the icon around the minimap to move it.
+
+## Use the planner
+
+1. Choose **PvE** or **PvP**, then **Choose level**.
+2. Choose a level and a **Plan: profession** option, then **Review recommended talents**. Select **Engineering** to include gear you intend to train for, including goggles, before learning the profession.
+3. Review the automatically suggested specialization and spend points in the displayed order for that target build. **View allocation** shows the resulting ranks by talent. **Change role** selects a different role, including healing or tanking. **Use recommendation** restores the default. Set **Legacy Talented** to your unlocked rank, from 0 to 5, to include early talent points.
+4. Click **Show gear + enchants**. Select a slot for up to three recommended alternatives, each showing its eligible enchant and the change in complete-plan score. Hover for sources, requirements, score contributions and effect assumptions. Random-suffix items display the target roll. Click an item to pin it; **Unpin slot** restores the automatic pick. **Reset picks** clears all pins for the current level/role/activity plan. **Browse all items** pages through every eligible candidate, including situational effects and lower-scoring alternatives.
+
+**Setup** returns to these steps. **Primary plan** and **Secondary plan** have independent settings once dual spec is available. Opening setup follows your active talent group. Inspecting a plan never changes your active spec or spends talent points. Existing manual role selections are retained until you click **Use recommendation**.
+
+**Gear runs + costs** opens the acquisition planner. **Gear runs** groups pieces by dungeon, quest area, crafting route or vendor. Mark **Acquired** when you have the required item and random suffix. **Enchants** shows the highest-scoring eligible permanent enchant on each piece; **Next enchant** cycles alternatives and **Applied** marks completion. **Shopping** combines materials, crafting fees, enchant fees and purchase estimates. Enter **gold per unit**, then click **Save** or press Enter. For example, 1.25 means 1 gold and 25 silver. Enter 0 for a free service or clear the field to resume an available quote.
+
+In the gear view, **All sources** cycles through PvE and PvP acquisition routes. PvP activity changes stat weights; its gear can still come from dungeons. The level control can select another target or **Follow current level**. Levels keep separate pins and acquisition checklists.
+
+## Recommended talents
+
+The addon has 21,600 independently computed allocations covering levels 1–60, all 30 supported roles, PvE/PvP and Legacy Talented ranks 0–5. It optimizes the full available point budget at the selected level. Changing the target can move previously allocated points to unlock a stronger ability. The displayed order builds the selected target allocation from zero; a character with a different allocation may need a respec.
+
+Automatic specialization choices favor damage roles. A level-19 hunter defaults to Beast Mastery. PvP hunters switch to the Marksmanship recommendation once their point budget can reach Scatter Shot, including earlier access through Legacy Talented. Healing and tanking can be chosen explicitly and kept in separate plans. Survival has separate melee and ranged profiles.
+
+For example, the default level-19 Hunter with no Legacy Talented uses these allocations:
+
+| Talent | PvP | PvE |
+| --- | --- | --- |
+| Deadly Aspects | 5/5 | 5/5 |
+| Endurance Training | 2/5 | — |
+| Hawk Eye | 3/3 | — |
+| Focused Fire | — | 2/2 |
+| Lethal Attacks | — | 3/5 |
+
+PvP favors range and pet durability; PvE favors throughput. With Legacy Talented rank 5, the level-19 PvP recommendation is 5 Deadly Aspects, 3 Endurance Training, 2 Focused Fire, 1 Bestial Swiftness and 4 Unleashed Fury, matching the 15-point Beast Mastery utility reference in Forever Twinking's level-19 guide.
+
+The optimizer maximizes a documented additive utility score under tree tiers, prerequisites, rank caps and recorded ability unlocks. Its policy favors control/survival/burst for PvP, throughput/resource efficiency for PvE, and role-specific healing or mitigation for support roles. From ten points onward it retains at least half in the selected role's tree when available. Early cross-tree utility remains possible, including a leveling priest's initial wand points.
+
+These utility scores are authored planning estimates. They are not a combat simulation or a guarantee of the strongest build against every matchup, pet choice or gear set. The algorithm finds the exact best allocation for those scores and constraints. The 44 bundled published builds inform role preferences; their level-60 spending order is never used to generate these recommendations. **Role reference** reveals the supporting role guide, whose published allocation can differ from the computed target build.
+
+**Legacy Talented** is a manual planning setting and defaults to rank 0. At level 19 that gives 10 points; rank 5 gives 15. The total remains capped at 51. Set it to the rank available to the character you are planning.
+
+## Target-level assumptions
+
+A target plan uses your class, faction and race with the selected level and role. Armor and dual-wield unlocks follow the target level. The plan assumes that your current crafting professions can be trained to the target level's skill cap and that Fishing is trained. At level 19 the crafting cap used is 150. Choose one planned profession in step 2 or in the run window to replace those existing profession assumptions. Engineering 150 includes Green Tinted Goggles and Minor Recombobulator, while excluding goggles requiring higher skill. The override also works while following the character's current level. This plans equip eligibility; crafting a piece can require a higher-skill helper.
+
+Primary and secondary talent groups retain separate settings. A manually selected role remains a planning preference when the target level changes. Automatic recommendations use the planned level and activity.
+
+## Enchants and budgets
+
+The catalogue includes 167 permanent enchant options and 1,231 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
+
+Gear scores include the best eligible enchant. A manual enchant choice applies to that chosen piece. Items, suffixes, effects, set bonuses and enchants share stat units and level scaling. Movement speed and some procs use estimated weights. Crusader assumes continuous melee contact with approximately 23% uptime. Fiery Weapon and modeled direct weapon-damage procs assume one proc per minute. This rate is an explicit estimate, not a verified Forever proc rate. The tooltip labels such estimates.
+
+The default shopping list budgets materials for crafting gear and kits plus crafter fees. **Buy finished crafts** switches eligible crafts to finished-item purchases. Bound crafted items still require crafting. **Subtract bags + bank** deducts available quantities of purchased items and tradable materials after combining duplicate requirements. Marking gear acquired or an enchant applied removes its pending cost.
+
+The summary shows the subtotal of priced entries and the number of unpriced entries. Honor and battleground marks remain separate requirements. Random-suffix crafts budget the minimum crafts and include a separate estimate for extra attempts. Bound reagents appear as collection tasks for the crafter.
+
+Manual prices take priority. With Forever Profit loaded, the planner can read its manual estimates and complete Auction House observations for the same region, realm and faction. Observations must meet its freshness limit and be at most six hours old. These are unit-price estimates. Stock and the cost of buying the full quantity can differ. Random-suffix gear requires a specific manual estimate.
+
+Base vendor prices and libram turn-in fees come from reference data. Confirm discounts, stock and extra tokens in game. Unrecorded PvP costs remain unpriced. The estimate covers listed gear and permanent upgrades. Travel, training, formula purchases, ammunition, consumable buffs and repeated farming require additional budgeting.
+
+The enchant snapshot has incomplete coverage for profession-exclusive upgrades and newer content. Necklace enchant unlocks below level 60 remain unverified and are excluded below that level. The catalogue is not a guarantee of absolute best-in-slot gear: stat caps, effect stacking, unmodeled talent/gear interactions and many situational effects are not simulated.
+
+The specialization button in the gear view can also override the recommendation. For example, select **Feral • Bear** for a tanking set or **Feral • Cat** for melee damage.
+
+## How the rankings work
+
+The planner scores individual stats, spell schools, weapon damage and supported effects using the policy in `Profiles.lua` and `Scoring.lua`. It compares both hands together. Unique items, shared equip limits and competing choices from the same quest reserve their places across the set. Rings and trinkets can use two copies when both equip rules and acquisition permit it. Duplicate copies count only once toward a set bonus.
+
+Version 1.5 converts primary stats into their class-specific combat benefits before scoring them. This applies to all nine classes, all 30 roles, every target level and both activities. Strength and Agility no longer receive separate hand-assigned scores. Direct AP, primary stats, random suffixes, set bonuses and enchants use the same derived values.
+
+| Stat | Contribution used by the planner |
+| --- | --- |
+| Strength | 1 melee AP for Rogue/Hunter/Priest/Mage/Warlock; 2 for Warrior/Paladin/Shaman/Druid. Shield roles also receive 1 block value per 20 Strength. |
+| Agility | 1 melee AP for Rogue/Hunter/Cat; 2 ranged AP for Hunter/Rogue/Warrior; 2 armour; class- and level-specific crit. Only the role's attack channel is scored. Bear does not receive Cat's AP. |
+| Stamina | 15 health per point above 20 total Stamina, following the December 1 hotfix. |
+| Intellect | 15 mana per point above 20 total Intellect and class-/level-specific spell crit for mana classes. No mana value for Warrior or Rogue. |
+| Generic item AP | Same AP value as the role's melee or ranged AP. It is not counted twice. Feral-only AP scores only in Cat/Bear roles. |
+
+For example, without a stat-multiplying talent, 10 Strength and 10 AP score equally for a Rogue. For a Warrior damage role, 10 Strength equals 20 AP. Agility can be worth more per point because it also adds crit and armour, but enough direct AP can win the comparison. These equations establish consistent units; the relative priority of damage, survival and mana is still an authored role/activity policy.
+
+The tooltip shows these conversions and their points. Published crit denominators are rounded to one decimal, so their resulting percentages are approximate. Gear is valued as an incremental contribution assuming total Stamina and Intellect are already above 20. Very low-level characters below those thresholds need separate judgment. Agility-to-dodge coefficients have not been verified for Forever and are not assigned invented values; Spirit regeneration retains an explicitly estimated utility value.
+
+Recorded primary-stat talents are applied from the selected target allocation: Careful Aim, Lightning Reflexes (Hunter), Survivalist, Divine Strength/Intellect, Ancestral Knowledge, Mental Dexterity, Heart of the Wild, Living Spirit, Mental Strength and Spiritual Guidance. The selected role controls Cat/Bear effects. Flat healing is not multiplied by a maximum-health talent. Other talent interactions, racial modifiers, temporary buffs and party buffs are not included in these conversions.
+
+Mixed AP effects retain their unconditional portion: Rune of the Guard Captain contributes its base 14 AP, while its extra terrain-dependent bonus stays flagged. Entirely creature-restricted AP does not count as always-on AP. Supported on-use AP buffs use their recorded duration/cooldown assumptions.
+
+The catalogue preserves equip/use text even when an item has no ordinary stats. Supported passive effects include combined healing/spell damage, regeneration, percentage haste, hit, crit and defensive bonuses. Mana regeneration for physical profiles with Intellect weights is valued as 30 seconds of extra mana in PvP or 60 seconds in PvE. Unsupported triggers remain visible with **Not included in points**. Conditional effects are never parsed as unconditional stats just because they mention attack power or critical strikes. Browse all items to inspect effects outside the recommended three; an item with no scored value is browseable but is not automatically equipped just to fill an empty slot.
+
+Set metadata covers 113 sets present in the catalogue. Starting from individual picks, the planner searches combinations of each set's eligible pieces, keeping improvements until none remain. It can accept several individually weaker pieces to unlock a stronger bonus, while retaining pins and equip constraints. This is an improving bundle search, not an exhaustive global search over all possible outfits. Alternative cards compare complete plans using the individual top three, available scored set pieces and the current selection. Their **set** delta includes changed enchants, weapon partners and set bonuses; **item pts** is the standalone piece score. Browse mode orders standalone scores.
+
+For the level-19 PvP Hunter, the Fang gloves/belt/legs/boots are now evaluated together: 10 Intellect, 10 Attack Power and the four-piece emergency health/mana effect. PvP values one ready emergency trigger; PvE averages the effect over its five-minute cooldown. Minor Recombobulator similarly values a ready friendly-target cleanse/heal for PvP and averaged restoration for PvE. Its ten charges and replacement cost are noted in the run plan; the budget covers one item. These are explicit planning assumptions, not simulated uptime or a guaranteed survival benefit.
+
+Hunter ranged slots accept bows, guns and crossbows. Throwing weapons are excluded, including previously pinned choices. Arms, Retribution and melee Survival use two-handed main weapons; Assassination uses daggers. Feral profiles value weapon stats and feral attack power without counting ordinary weapon DPS or melee weapon procs as form damage.
+
+The score estimates value for the selected activity. The tooltip breaks it into base stats, suffix, equip/use effects and enchant, followed by each effect's value and assumptions. Existing pins reserve choices but never change their calculated score. Reset picks to compare an unrestricted automatic plan. Earlier chat recommendations are not treated as ranking overrides: for example, Twisted Chanter's Staff is available for comparison, but higher-scoring stat combinations can outrank it under this policy.
+
+## Gear and sources
+
+The English launch catalogue bundles 8,467 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
+
+The item snapshot is from build **1.60.1.71037**, with supplemental suffix and source records from **1.60.1.70245**. The catalogue targets the pre-raid launch period. Later raid loot and crafts requiring raid-only Malleable Essence of Nature need a catalogue update. Some community source records predate subsequent hotfixes. Sources and credits are in `DataNotices.txt`.
+
+## Installation
+
+Extract the `ForeverSetBuilder` folder into `World of Warcraft/_forever_/Interface/AddOns/` and start the game. Enable **Forever Set Builder** in the character selection AddOns menu. The addon runs standalone with interface 16001.
+
+## Development
+
+After regenerating the gear catalogue, run **python addons/tools/build_set_upgrades.py "<Forever Interface/AddOns directory>"** to regenerate enchant, recipe, reagent and cost facts. It uses the cached build-71037 spell and item CSV files in the workspace. Only the generated Lua tables load in game.
+
+Run `python addons/tests/run_set_builder_tests.py` to exercise the shipped manifest with the project's Lua 5.1 runtime and WoW UI mock. Run `python addons/tools/package_set_builder.py` to build and verify the release ZIP.
+
+Run `python addons/tools/build_set_stat_conversions.py` to regenerate the class/level tables from `work/set-builder-reference/stat-conversions-71139.json`. The source is ForeverDB's original extraction of the Forever client tables. The health hotfix is separately attributed to Blizzard. Regression checks enforce equivalent primary/direct-stat scores for all 30 roles, all 60 levels and both modes, plus real AP-only gear, enchants, suffixes and selected talents.
+
+Run `python addons/tools/build_set_talents.py` to refresh the bundled talent snapshot and reference allocation engine from the workspace's Forever Party Quest addon. Then run `python addons/tools/build_set_level_talents.py` to compile the exact-budget allocations. `addons/tools/set_talent_policy.py` contains the utility ratings, role preferences and ability gates. Compilation takes a few seconds; only the resulting Lua tables load in game.
+
+Tests validate all 21,600 allocations, activity differences, ability unlocks against client data, target-level respecs, all 44 reference routes, class equipment restrictions and the guided setup. A small exhaustive search independently checks the optimizer. A content signature catches stale generated allocations. The mock does not replace a live client check.
+
+To regenerate the catalogue, run `python addons/tools/build_set_catalog.py "<Forever Interface/AddOns directory>"` with QuestieDB 1.1.7 and ForeverDungeonJournal 2.1.8 installed. The offline build uses Python with `cbor2` and `lupa.lua51`, the workspace ItemSparse CSV and the snapshots in `work/set-builder-reference`. The reference folder contains the gear and source JSON, the English tooltip table, and the IDs appearing in the 27 Forever Spec pre-raid lists. Only the generated catalogue loads in game.

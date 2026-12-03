@@ -1,0 +1,85 @@
+name: Build and release addons
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build only, or publish the current version of one addon
+        type: choice
+        default: build-only
+        options: [build-only, ForeverMeter, ForeverPartyQuest, ForeverProfit, ForeverSetBuilder]
+      notes:
+        description: Player-facing changes for a manually selected release
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      releases: ${{ steps.plan.outputs.releases }}
+      packages: ${{ steps.packages.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: addons
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and verify all four ZIPs
+        working-directory: addons
+        run: |
+          python3 tests/test_release.py
+          python3 tools/release.py build
+      - name: Identify version increases on main
+        id: plan
+        working-directory: addons
+        env:
+          BEFORE: ${{ github.event.before }}
+          SELECTION: ${{ inputs.release }}
+        run: python3 tools/release.py plan "$BEFORE" "$SELECTION" >> "$GITHUB_OUTPUT"
+      - name: Keep verified ZIPs for download
+        id: packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: addon-packages-${{ github.run_attempt }}
+          path: outputs/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: ${{ fromJSON(needs.build.outputs.releases) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: curseforge-${{ matrix.addon }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: addons
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Retrieve the verified ZIPs
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.packages }}
+          path: outputs
+          merge-multiple: true
+      - name: Publish to CurseForge and GitHub Releases
+        working-directory: addons
+        env:
+          ADDON: ${{ matrix.addon }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py publish "$ADDON"

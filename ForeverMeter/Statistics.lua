@@ -1,0 +1,287 @@
+local _, Meter = ...
+
+-- Statistic IDs identify Blizzard's counters across client languages.
+local maps = {
+    {name = "All battlegrounds", played = 839, won = 840},
+    {name = "Alterac Valley", zone = 30, played = 53, won = 49},
+    {name = "Arathi Basin", zone = 529, played = 55, won = 51},
+    {name = "Darkspear Islands", played = 64179, won = 64176},
+    {name = "Warsong Gulch", zone = 489, played = 52, won = 105},
+}
+local fields = {battles = "played", played = "played", victories = "won", won = "won",
+    losses = "lost", lost = "lost", draws = "draws"}
+
+local function counter(raw)
+    if type(raw) == "string" and LARGE_NUMBER_SEPERATOR and LARGE_NUMBER_SEPERATOR ~= "" then
+        raw = raw:gsub(LARGE_NUMBER_SEPERATOR:gsub("(%W)", "%%%1"), "")
+    end
+    local n = tonumber(raw)
+    if n and n >= 0 and n == math.floor(n) then return n end
+end
+
+local function categoryPath(id, categories)
+    local parts, seen = {}, {}
+    while categories[id] and not seen[id] do
+        seen[id] = true
+        table.insert(parts, 1, categories[id].name)
+        id = categories[id].parent
+    end
+    return table.concat(parts, " / ")
+end
+
+local function battlegroundRows(stats, byID)
+    local rows, byName, knownIDs, bgCategories = {}, {}, {}, {}
+    for _, map in ipairs(maps) do
+        local played, won = byID[map.played], byID[map.won]
+        if played or won then
+            local name = map.zone and GetRealZoneText and GetRealZoneText(map.zone)
+            if not name or name == "" then name = map.name end
+            local row = {name = name, played = played and counter(played.value), won = won and counter(won.value)}
+            rows[#rows + 1] = row
+            byName[map.name:lower()] = row
+            byName[name:lower()] = row
+            if map == maps[1] then byName.battlegrounds = row end
+            knownIDs[map.played], knownIDs[map.won] = true, true
+            bgCategories[(played or won).category] = true
+        end
+    end
+    -- Pick up additional named counters and new maps published in the BG category.
+    for _, stat in ipairs(stats) do
+        if not knownIDs[stat.id] and (bgCategories[stat.category] or stat.path:lower():find("battleground", 1, true)) then
+            local name, suffix = stat.name:match("^(.-)%s+(%S+)$")
+            local field = suffix and fields[suffix:lower()]
+            if field then
+                local row = byName[name:lower()]
+                if not row then
+                    row = {name = name}
+                    byName[name:lower()] = row
+                    rows[#rows + 1] = row
+                end
+                row[field] = counter(stat.value)
+            end
+        end
+    end
+    for _, row in ipairs(rows) do
+        if row.played and row.won and row.won <= row.played then
+            if not row.lost then
+                local result = row.played - row.won - (row.draws or 0)
+                if result >= 0 then row.lost, row.derived = result, true end
+            end
+            if row.played > 0 then row.rate = ("%.1f%%"):format(100 * row.won / row.played) end
+        end
+    end
+    return rows
+end
+
+local function readStatistics()
+    local stats, byID, categories = {}, {}, {}
+    if not (GetStatisticsCategoryList and GetCategoryInfo and GetCategoryNumAchievements and
+        GetStatistic and GetAchievementInfo) then return stats, {}, "Character statistics are unavailable on this client." end
+    for key, id in pairs(GetStatisticsCategoryList() or {}) do
+        if type(key) == "number" and type(id) == "number" then
+            local name, parent = GetCategoryInfo(id)
+            categories[id] = {name = name or ("Category " .. id), parent = parent}
+        end
+    end
+    for id in pairs(categories) do
+        local path = categoryPath(id, categories)
+        for index = 1, GetCategoryNumAchievements(id) or 0 do
+            local value, skip, statID = GetStatistic(id, index)
+            if statID and not skip then
+                local name = select(2, GetAchievementInfo(statID)) or ("Statistic " .. statID)
+                local stat = {id = statID, category = id, name = name, path = path, value = value}
+                stats[#stats + 1], byID[statID] = stat, stat
+            end
+        end
+    end
+    table.sort(stats, function(a, b)
+        if a.path ~= b.path then return a.path < b.path end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.id < b.id
+    end)
+    return stats, battlegroundRows(stats, byID)
+end
+
+local PAGE, WIDTH, HEIGHT = 9, 568, 430
+local function display(value)
+    if value == nil or value == "" then return "—" end
+    return tostring(value)
+end
+
+function Meter.colourStatisticsTabs(p)
+    local active, inactive = p.bgButton, p.statsButton
+    if p.tab ~= "pvp" then active, inactive = inactive, active end
+    active.caption:SetTextColor(unpack(Meter.colour, 1, 3))
+    inactive.caption:SetTextColor(1, 1, 1)
+end
+
+local function draw(p)
+    local bg = p.tab == "pvp"
+    local query = p.search:GetText():lower():match("^%s*(.-)%s*$")
+    local matches = {}
+    for _, entry in ipairs(bg and p.battlegrounds or p.stats) do
+        if query == "" or entry.name:lower():find(query, 1, true) or
+            (entry.path and entry.path:lower():find(query, 1, true)) then matches[#matches + 1] = entry end
+    end
+    p.offset = math.min(p.offset, math.max(0, math.floor((#matches - 1) / PAGE) * PAGE))
+    p.prev:SetEnabled(p.offset > 0)
+    p.next:SetEnabled(p.offset + PAGE < #matches)
+    Meter.colourStatisticsTabs(p)
+    p.heading:SetText(bg and "Battleground" or "Statistic")
+    for i, header in ipairs(p.headers) do header:SetText(bg and ({"Played", "Won", "Lost", "Win %"})[i] or (i == 4 and "Value" or "")) end
+    for i, row in ipairs(p.rows) do
+        local entry = matches[p.offset + i]
+        row.entry = entry
+        row:SetShown(entry ~= nil)
+        if entry then
+            row.name:SetWidth(bg and 253 or 345)
+            row.name:ClearAllPoints()
+            row.name:SetPoint("LEFT", row, "LEFT", 7, bg and 0 or 6)
+            row.name:SetText(entry.name)
+            row.path:SetText(entry.path or "")
+            row.path:SetShown(not bg)
+            for col, cell in ipairs(row.cells) do
+                if bg then
+                    local value = entry[({"played", "won", "lost", "rate"})[col]]
+                    cell:SetText(display(value) .. (col == 3 and entry.derived and "*" or ""))
+                else cell:SetText(col == 4 and display(entry.value) or "") end
+                cell:SetWidth(not bg and col == 4 and 166 or 65)
+            end
+        end
+        Meter.hideTooltip(row)
+    end
+    p.note:SetText(bg and "* Calculated from played and won. Includes draws if unreported." or "")
+    p.status:SetText(#matches > 0 and ("%d–%d of %d"):format(p.offset + 1, math.min(#matches, p.offset + PAGE), #matches) or "")
+    p.empty:SetText(p.reason or (query ~= "" and "No matching statistics." or "No statistics available yet."))
+    p.empty:SetShown(#matches == 0)
+end
+
+local function refresh(p)
+    p.stats, p.battlegrounds, p.reason = readStatistics()
+    draw(p)
+end
+
+local function createPanel()
+    local p = CreateFrame("Frame", "ForeverMeterStatistics", UIParent)
+    p:Hide()
+    p:SetSize(WIDTH, HEIGHT)
+    p:SetPoint("CENTER")
+    p:SetFrameStrata("DIALOG")
+    p:SetClampedToScreen(true)
+    p:EnableMouse(true)
+    p:EnableMouseWheel(true)
+    p:SetMovable(true)
+    p:RegisterForDrag("LeftButton")
+    p:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    p:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    table.insert(UISpecialFrames, "ForeverMeterStatistics")
+    Meter.colourFill(p, "BACKGROUND", "panel", 0.99)
+    local title = Meter.label(p, "GameFontNormalLarge")
+    Meter.accentText(title)
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText("Character statistics")
+    local close = Meter.button(p, "Close", function() p:Hide() end)
+    close:SetPoint("TOPRIGHT", -12, -8)
+    close:SetSize(52, 23)
+    p.bgButton = Meter.button(p, "Battlegrounds", function() Meter.openStatistics("pvp") end)
+    p.bgButton:SetSize(116, 24)
+    p.bgButton:SetPoint("TOPLEFT", 12, -43)
+    p.statsButton = Meter.button(p, "All statistics", function() Meter.openStatistics("stats") end)
+    p.statsButton:SetSize(108, 24)
+    p.statsButton:SetPoint("LEFT", p.bgButton, "RIGHT", 4, 0)
+    local searchLabel = Meter.label(p)
+    searchLabel:SetPoint("LEFT", p.statsButton, "RIGHT", 15, 0)
+    searchLabel:SetText("Search")
+    p.search = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
+    p.search:SetAutoFocus(false)
+    p.search:SetHeight(24)
+    p.search:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
+    p.search:SetPoint("RIGHT", p, "RIGHT", -17, 0)
+    p.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    p.search:SetScript("OnTextChanged", function() p.offset = 0; if p.stats then draw(p) end end)
+    p.heading = Meter.label(p, "GameFontNormal")
+    p.heading:SetPoint("TOPLEFT", 17, -78)
+    p.headers, p.rows = {}, {}
+    for col = 1, 4 do
+        local header = Meter.label(p, "GameFontNormal", "RIGHT")
+        header:SetPoint("TOPRIGHT", p, "TOPRIGHT", -16 - (4 - col) * 68, -78)
+        p.headers[col] = header
+    end
+    for i = 1, PAGE do
+        local row = CreateFrame("Frame", nil, p)
+        row:SetPoint("TOPLEFT", 10, -98 - (i - 1) * 31)
+        row:SetSize(WIDTH - 20, 30)
+        row:EnableMouse(true)
+        Meter.colourFill(row, "BACKGROUND", "row", i % 2 == 1 and 1 or 0.5)
+        row.name = Meter.label(row, "GameFontHighlight")
+        row.path = Meter.label(row)
+        row.path:SetTextColor(0.64, 0.8, 0.8)
+        row.path:SetPoint("BOTTOMLEFT", 7, 1)
+        row.path:SetWidth(345)
+        row.cells = {}
+        for col = 1, 4 do
+            local cell = Meter.label(row, "GameFontHighlight", "RIGHT")
+            cell:SetPoint("RIGHT", row, "RIGHT", -6 - (4 - col) * 68, 0)
+            row.cells[col] = cell
+        end
+        row:SetScript("OnEnter", function(self)
+            local e = self.entry
+            if not e then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(e.name)
+            if e.path then
+                GameTooltip:AddLine(e.path, 0.7, 0.85, 0.85, true)
+                GameTooltip:AddLine(display(e.value), 1, 1, 1, true)
+            elseif e.derived then GameTooltip:AddLine("Losses are inferred from played and won, less any recorded draws.", 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", Meter.hideTooltip)
+        row:SetScript("OnHide", Meter.hideTooltip)
+        p.rows[i] = row
+    end
+    p.empty = Meter.label(p, "GameFontHighlight", "CENTER")
+    p.empty:SetPoint("CENTER")
+    p.note = Meter.label(p)
+    p.note:SetPoint("BOTTOMLEFT", 14, 36)
+    p.status = Meter.label(p)
+    p.status:SetPoint("BOTTOMLEFT", 14, 12)
+    local function page(delta) p.offset = math.max(0, p.offset + delta * PAGE); draw(p) end
+    p.next = Meter.button(p, "Next", function() page(1) end)
+    p.next:SetPoint("BOTTOMRIGHT", -12, 7)
+    p.next:SetSize(55, 23)
+    p.prev = Meter.button(p, "Previous", function() page(-1) end)
+    p.prev:SetPoint("RIGHT", p.next, "LEFT", -4, 0)
+    p.prev:SetSize(70, 23)
+    p:SetScript("OnMouseWheel", function(_, delta) page(delta > 0 and -1 or 1) end)
+    local function fit() p:SetScale(math.min(1, UIParent:GetWidth() / WIDTH, UIParent:GetHeight() / HEIGHT)) end
+    p:SetScript("OnShow", function()
+        fit()
+        p:RegisterEvent("CRITERIA_UPDATE")
+        p:RegisterEvent("DISPLAY_SIZE_CHANGED")
+        p:RegisterEvent("UI_SCALE_CHANGED")
+        refresh(p)
+    end)
+    p:SetScript("OnEvent", function(_, event)
+        if event ~= "CRITERIA_UPDATE" then fit(); return end
+        if p:IsShown() then p:SetScript("OnUpdate", function()
+            p:SetScript("OnUpdate", nil)
+            refresh(p)
+        end) end
+    end)
+    p:SetScript("OnHide", function()
+        p:UnregisterEvent("CRITERIA_UPDATE")
+        p:UnregisterEvent("DISPLAY_SIZE_CHANGED")
+        p:UnregisterEvent("UI_SCALE_CHANGED")
+        p:SetScript("OnUpdate", nil)
+        p.search:ClearFocus()
+    end)
+    return p
+end
+
+function Meter.openStatistics(tab)
+    local p = Meter.statistics or createPanel()
+    Meter.statistics = p
+    p.tab, p.offset = tab, 0
+    p.search:SetText("")
+    if p:IsShown() then draw(p) else p:Show() end
+end

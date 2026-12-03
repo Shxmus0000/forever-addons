@@ -1,0 +1,245 @@
+local _, FP = ...
+local gold, muted = FP.Palette.heading, FP.Palette.muted
+local LIST_WIDTH, LIST_HEIGHT, POOL_SIZE = 416, 294, 16
+
+local function busy()
+    return FP.scanner.job ~= nil or FP.FullScanActive() or FP.DealBuyBusy() or FP.CancelBatchBusy()
+end
+
+local function keyFor(kind, data)
+    if kind == "recipes" then return "recipe:" .. data.owner .. ":" .. data.recipe.id end
+    return (kind == "intermediate" and "intermediate:" or "material:") .. data.itemID
+end
+
+local function prices(entry)
+    if entry.priceText then return entry.priceText end
+    local id = entry.data.itemID
+    local ah, vendor = FP.GetPrice(id, nil, "output"), FP.market.vendors[id]
+    local age = vendor and time() - vendor.at
+    local oldVendor = age and (age < 0 or age > FP.db.settings.maxAge)
+    local vendorText = vendor and (FP.CostText(vendor.unit) .. (oldVendor and "*" or "")) or FP.ColorText("--", "muted")
+    local ahText = FP.CostText(ah and ah.unit) .. (ah and ah.stale and "*" or "")
+    entry.ah, entry.vendor = ah, vendor
+    entry.priceText = (vendor and ("Vendor " .. vendorText .. "   ") or "") ..
+        (ah and ah.source == "Manual" and "Manual " or "Auction ") .. ahText
+    entry.priceDetails = "Vendor buy / item: " .. vendorText .. "\n" ..
+        (ah and ah.source == "Manual" and "Manual / item: " or "AH buy / item: ") .. ahText
+    if oldVendor or (ah and ah.stale) then entry.priceDetails = entry.priceDetails .. "\n" .. FP.ColorText("* Old or incomplete price; refresh before buying.", "warning") end
+    return entry.priceText
+end
+
+local function selectedItems(entry)
+    local ids = {}
+    if entry then
+        if entry.kind == "recipes" then
+            if entry.data.recipe.outputID then ids[#ids + 1] = entry.data.recipe.outputID end
+            for _, reagent in ipairs(entry.data.recipe.reagents or {}) do ids[#ids + 1] = reagent.itemID end
+        else ids[1] = entry.data.itemID end
+    end
+    return ids
+end
+
+function FP.RenderShoppingSelection(f)
+    local entry = f.byKey[f.selected]
+    f.selection = entry
+    f.detailIcon:SetShown(entry ~= nil)
+    f.detailTitle:ClearAllPoints(); f.detailTitle:SetPoint("TOPLEFT", entry and 500 or 466, -109)
+    f.detailTitle:SetWidth(entry and 268 or 302)
+    local lines = {}
+    if not entry then
+        f.detailTitle:SetText("Shopping list")
+        lines[1] = "Add recipes from the Recipes tab or your profession. Shared ingredients and owned stock are counted once."
+    elseif entry.kind == "recipes" then
+        local plan, recipe = entry.data, entry.data.recipe
+        f.detailIcon:SetTexture(FP.RecipeIcon(recipe)); f.detailTitle:SetText(recipe.name)
+        lines = {"Crafter: " .. FP.CrafterName(plan.owner),
+            "Crafts: " .. FP.ColorText(plan.crafts, "price"),
+            "Output: " .. FP.ColorText(plan.crafts * (recipe.outputCount or 1), "price"), "", FP.ColorText("Materials for these crafts", "heading")}
+        for _, reagent in ipairs(recipe.reagents or {}) do
+            lines[#lines + 1] = FP.ItemLabel(reagent.itemID, reagent.quantity * plan.crafts .. "x " .. FP.ItemName(reagent.itemID))
+        end
+    else
+        local row = entry.data
+        f.detailIcon:SetTexture(FP.ItemIcon(row.itemID)); f.detailTitle:SetText(FP.ItemName(row.itemID))
+        local status, covered = FP.ShoppingRowStatus(row)
+        prices(entry)
+        lines = {FP.ColorText(status, covered and "positive" or "warning"),
+            "Needed: " .. FP.ColorText(row.needed, "price") .. " / have: " .. FP.ColorText(math.min(row.needed, row.reserved or 0), "price"),
+            "To buy: " .. FP.ColorText(row.missing, row.missing > 0 and "warning" or "positive"),
+            "Buy cost: " .. FP.CostText(row.cost), "", entry.priceDetails}
+        if row.make > 0 then
+            lines[#lines + 1] = "\n" .. FP.ColorText("Queued ingredients: +" .. row.make, "heading")
+            for _, step in ipairs(f.list.steps) do
+                if step.prerequisite and step.recipe.outputID == row.itemID then
+                    lines[#lines + 1] = step.crafts .. "x " .. FP.RecipeLabel(step.recipe) .. " / " .. FP.CrafterName(step.owner)
+                    lines[#lines + 1] = "Material purchases: " .. FP.CostText(step.cashCost)
+                end
+            end
+        end
+        if row.missing > 0 and row.covered == false then lines[#lines + 1] = FP.ColorText("Available price depth does not cover the full quantity.", "warning") end
+        if row.stored > 0 or (row.incoming or 0) > 0 then lines[#lines + 1] = "\n" .. FP.StockDescription(row.itemID) end
+    end
+    lines[#lines + 1] = "\n" .. FP.ColorText(f.craftState.message, "muted")
+    f.detailText:SetText(table.concat(lines, "\n"))
+    f.detailContent:SetHeight(math.max(244, f.detailText:GetStringHeight() + 8))
+    local recipe = entry and entry.kind == "recipes"
+    f.find:SetText(recipe and "Open recipe" or "Find on AH")
+    f.find:SetEnabled(entry ~= nil and (recipe and entry.data.owner == FP.CharacterKey() and
+        FP.IsRecipeAvailable(entry.data.recipe) and not FP.Call(InCombatLockdown) or
+        not recipe and FP.ahOpen and not busy() and entry.data.missing > 0))
+    f.prices:SetEnabled(#selectedItems(entry) > 0)
+end
+
+local function rowFrame(f)
+    local row = CreateFrame("Button", nil, f.content)
+    row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
+    row.icon = FP.CreateItemIcon(row, 26, 4, -3)
+    row.name = FP.Label(row, "", 36, -1, 254); row.name:SetWordWrap(false)
+    row.state = FP.Label(row, "", 36, -17, 374, nil, muted); row.state:SetWordWrap(false)
+    row.quantities = FP.Label(row, "", 316, -7, 94); row.quantities:SetJustifyH("RIGHT"); row.quantities:SetWordWrap(false)
+    row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+    row.check:SetPoint("TOPLEFT", 294, -1); row.check:SetSize(18, 18); row.check:EnableMouse(false)
+    row.minus = FP.Button(row, "-", 294, -5, 20, function()
+        local plan = row.entry.data; FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, -1)
+    end)
+    row.plus = FP.Button(row, "+", 358, -5, 20, function()
+        local plan = row.entry.data; FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, 1)
+    end)
+    row.remove = FP.Button(row, "x", 388, -5, 20, function()
+        local plan = row.entry.data; FP.PlanTable(plan.owner)[plan.recipe.id] = nil; FP.Refresh()
+    end)
+    for _, button in ipairs({row.minus, row.plus, row.remove}) do button:SetHeight(20) end
+    row:SetScript("OnClick", function()
+        local entry = row.entry
+        if entry.header then
+            f.collapsed[entry.kind] = not f.collapsed[entry.kind]; FP.LayoutShoppingList(f)
+        else
+            f.selected = entry.key; f.detailScroll:SetVerticalScroll(0)
+            FP.RenderShoppingRows(f); FP.RenderShoppingSelection(f)
+        end
+    end)
+    row:SetScript("OnEnter", function(self)
+        local entry = self.entry
+        if not entry or entry.header or not GameTooltip then return end
+        local id = entry.kind == "recipes" and entry.data.recipe.outputID or entry.data.itemID
+        if id then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show() end
+    end)
+    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return row
+end
+
+function FP.RenderShoppingRows(f, offset)
+    if not f.entries then return end
+    offset = offset or f.scroll:GetVerticalScroll()
+    f.rows, f.planRows = {}, {}
+    local used = 0
+    for _, entry in ipairs(f.entries) do
+        if entry.top >= offset + LIST_HEIGHT then break end
+        if entry.top + entry.height > offset then
+            used = used + 1
+            local row = f.rowPool[used]
+            row.entry, row.data = entry, entry.data
+            row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -entry.top); row:SetSize(LIST_WIDTH, entry.height); row:Show()
+            local recipe = entry.kind == "recipes" and not entry.header
+            row.icon:SetShown(not entry.header); row.state:SetShown(not entry.header and not recipe)
+            row.quantities:SetShown(not entry.header)
+            row.check:SetShown(entry.kind == "covered" and not entry.header); row.check:SetChecked(entry.kind == "covered")
+            for _, button in ipairs({row.minus, row.plus, row.remove}) do button:SetShown(recipe) end
+            row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", entry.header and 7 or 36, entry.header and -4 or recipe and -8 or -1)
+            row.name:SetWidth(entry.header and 400 or 254)
+            row.quantities:ClearAllPoints(); row.quantities:SetPoint("TOPLEFT", 316, -8)
+            row.quantities:SetWidth(recipe and 34 or 94); row.quantities:SetJustifyH(recipe and "CENTER" or "RIGHT")
+            row.name:SetTextColor(unpack(entry.header and gold or FP.Palette.body))
+            if entry.header then
+                row.name:SetText((f.collapsed[entry.kind] and "+ " or "- ") .. entry.title .. " (" .. entry.count .. ")")
+                row.bg:SetColorTexture(.13, .14, .14, 1)
+            else
+                local data = entry.data
+                row.bg:SetColorTexture(f.selected == entry.key and .29 or .035, f.selected == entry.key and .15 or .045, f.selected == entry.key and .045 or .05, 1)
+                if recipe then
+                    row.recipeID, row.owner = data.recipe.id, data.owner
+                    row.name:SetText(data.recipe.name); row.icon:SetTexture(FP.RecipeIcon(data.recipe))
+                    row.quantities:SetText(FP.ColorText(data.crafts, "heading")); f.planRows[#f.planRows + 1] = row
+                else
+                    row.name:SetText(FP.ItemName(data.itemID)); row.icon:SetTexture(FP.ItemIcon(data.itemID))
+                    local intermediate = entry.kind == "intermediate"
+                    row.quantities:SetText(intermediate and FP.ColorText("+" .. data.make, "positive") or
+                        FP.ColorText(math.min(data.reserved or 0, data.needed) .. " / " .. data.needed, entry.kind == "covered" and "positive" or "body"))
+                    row.state:SetText(intermediate and "Queued ingredient" or entry.kind == "covered" and FP.ShoppingRowStatus(data) or prices(entry))
+                    if not intermediate then f.rows[#f.rows + 1] = row end
+                end
+            end
+        end
+    end
+    for i = used + 1, #f.rowPool do f.rowPool[i]:Hide(); f.rowPool[i].entry, f.rowPool[i].data = nil, nil end
+end
+
+function FP.LayoutShoppingList(f)
+    local y = 0
+    f.entries, f.byKey = {}, {}
+    for _, group in ipairs(f.groups) do
+        if #group.rows > 0 then
+            f.entries[#f.entries + 1] = {header = true, kind = group.key, title = group.title, count = #group.rows, top = y, height = 22}
+            y = y + 22
+            for _, data in ipairs(group.rows) do
+                local entry = {kind = group.key, key = keyFor(group.key, data), data = data, top = y, height = 34}
+                f.byKey[entry.key] = entry
+                if not f.collapsed[group.key] then f.entries[#f.entries + 1] = entry; y = y + entry.height end
+            end
+        end
+    end
+    if not f.byKey[f.selected] then
+        local data = f.groups[3].rows[1] or f.groups[4].rows[1]
+        f.selected = data and keyFor("needed", data) or (f.list.recipes[1] and keyFor("recipes", f.list.recipes[1]))
+    end
+    f.content:SetHeight(math.max(LIST_HEIGHT, y))
+    f.scroll:SetVerticalScroll(math.min(f.scroll:GetVerticalScroll(), math.max(0, y - LIST_HEIGHT)))
+    f.empty:SetShown(#f.list.recipes == 0)
+    FP.RenderShoppingRows(f); FP.RenderShoppingSelection(f)
+end
+
+function FP.CreateShoppingPanel(parent, embedded)
+    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    f.kind, f.embedded = "shopping", embedded
+    f:SetSize(784, 472); FP.Background(f); FP.PanelHeader(f, "Shopping List")
+    FP.Label(f, "All characters", 12, -108, 205, "GameFontNormal", gold)
+    local caption = FP.Label(f, "Unit prices / have vs need", 220, -108, 212, nil, muted); caption:SetJustifyH("RIGHT")
+    f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    f.scroll:SetPoint("TOPLEFT", 12, -132); f.scroll:SetSize(LIST_WIDTH, LIST_HEIGHT)
+    f.content = CreateFrame("Frame", nil, f.scroll); f.content:SetSize(LIST_WIDTH, LIST_HEIGHT); f.scroll:SetScrollChild(f.content)
+    f.rowPool, f.collapsed, f.byKey = {}, {}, {}
+    for i = 1, POOL_SIZE do f.rowPool[i] = rowFrame(f); f.rowPool[i]:Hide() end
+    f.scroll:HookScript("OnVerticalScroll", function(_, offset) FP.RenderShoppingRows(f, offset) end)
+    f.empty = FP.Label(f, "Your shopping list is empty.\n\nAdd a recipe from your profession or the Recipes tab.", 24, -171, 390, nil, muted)
+    f.detailIcon = FP.CreateItemIcon(f, 26, 466, -106)
+    f.detailTitle = FP.Label(f, "", 500, -109, 268, "GameFontNormal", gold); f.detailTitle:SetWordWrap(false)
+    f.detailScroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    f.detailScroll:SetPoint("TOPLEFT", 466, -143); f.detailScroll:SetSize(280, 240)
+    f.detailContent = CreateFrame("Frame", nil, f.detailScroll); f.detailContent:SetSize(280, 240); f.detailScroll:SetScrollChild(f.detailContent)
+    f.detailText = FP.Label(f.detailContent, "", 0, 0, 277); f.detailText:SetSpacing(3)
+    f.find = FP.Button(f, "Find on AH", 466, -396, 145, function()
+        local entry = f.selection
+        if not entry then return end
+        if entry.kind == "recipes" then FP.SelectQueuedRecipe(entry.data.recipe) else FP.FindShoppingItem(entry.data.itemID) end
+    end)
+    f.prices = FP.Button(f, "Edit prices", 623, -396, 145, function() FP.ShowPriceEditor(selectedItems(f.selection)) end)
+    f.total = FP.Label(f, "", 12, -444, 249, "GameFontNormal", gold); f.total:SetWordWrap(false)
+    f.searchNext = FP.Button(f, "Search next", 274, -437, 154, FP.SearchNextShoppingItem)
+    f.craft = FP.Button(f, "Craft next", 466, -437, 302, function() FP.CraftShoppingNext(f.craftState) end)
+    f:SetScript("OnShow", function() FP.RenderShoppingPanel(f) end)
+    FP.panels[#FP.panels + 1] = f
+    return f
+end
+
+function FP.RenderShoppingPanel(f)
+    f.list = FP.BuildShoppingList()
+    f.groups = FP.ShoppingGroups(f.list)
+    f.craftState = FP.ShoppingCraftState(f.list)
+    f.craft:SetText(f.craftState.label); f.craft:SetEnabled(f.craftState.enabled)
+    f.total:SetText((f.list.complete and "To buy: " or "Known subtotal: ") .. FP.CostText(f.list.total) .. (not f.list.fresh and "*" or ""))
+    local nextRow = f.groups[3].rows[1]
+    local vendor = nextRow and FP.ShoppingVendorPurchase(nextRow)
+    f.searchNext:SetText(not nextRow and "Shopping complete" or vendor and "Find vendor" or "Search next")
+    f.searchNext:SetEnabled(nextRow ~= nil and (vendor or FP.ahOpen and not busy()))
+    FP.LayoutShoppingList(f)
+end

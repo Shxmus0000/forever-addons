@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: Forever Party Quest
+## Notes: Group quest routes, dungeon quests and talent guidance. Click the minimap map icon.
+## Author: Shamus
+## X-Curse-Project-ID: 1810727
+## Version: 0.6.0
+## Dependencies: Questie, QuestieDB
+## OptionalDeps: TomTom
+## SavedVariablesPerCharacter: ForeverPartyQuestDB
+
+Core.lua
+TalentData.lua
+Icons.lua
+Talents.lua
+Provider.lua
+Dungeons.lua
+InstanceLevels.lua
+Protocol.lua
+Planner.lua
+Sharing.lua
+UI.lua
+TalentUI.lua
+Events.lua

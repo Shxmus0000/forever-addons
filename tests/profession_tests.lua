@@ -1,0 +1,196 @@
+local samples={
+    {id=171,name='Alchemy'}, {id=164,name='Blacksmithing'}, {id=333,name='Enchanting'},
+    {id=202,name='Engineering'}, {id=165,name='Leatherworking'}, {id=197,name='Tailoring'},
+    {id=186,name='Mining'}, {id=185,name='Cooking'}, {id=129,name='First Aid'},
+    {id=182,name='Herbalism',gathering=true}, {id=393,name='Skinning',gathering=true},
+    {id=356,name='Fishing',gathering=true},
+}
+local meta, spells, schematics, owners, changing, foreign, current
+local function setup(selected)
+    resetMarket();FP.db.professions={};FP.db.recipes={};FP.db.plan={};FP.recipeSession={}
+    FP.ownedProfessions={};FP.professionsReady=false;FP.professionFilter=nil
+    FP.discoveryJob=nil;FP.discoveryDue=nil;FP.discoveryRetries=0;FP.newRecipeIDs={}
+    FP.rosterSignature=nil;FP.rosterCheckDue=nil
+    ROSTER={};PROFESSION_ROWS={};meta={};spells={};schematics={};owners={};changing=false;foreign=false;current=nil
+    for slot,prof in pairs(selected or {}) do
+        ROSTER[slot]=slot;PROFESSION_ROWS[slot]={id=prof.id,name=prof.name,rank=140,max=225}
+        local id=prof.id*100
+        spells[prof.id]=prof.gathering and {} or {id,id+1}
+        if not prof.gathering then
+            meta[id]={name=prof.name .. ' recipe',learned=true}
+            meta[id+1]={name='Unlearned recipe',learned=false}
+            owners[id]={professionID=prof.id};owners[id+1]={professionID=prof.id}
+            schematics[id]={quantityMin=1,quantityMax=1,outputItemID=10,
+                reagentSlotSchematics={{required=true,quantityRequired=2,reagents={{itemID=20}}}}}
+        end
+    end
+    C_TradeSkillUI={
+        GetProfessionSpells=function(id) return spells[id] end,
+        GetProfessionInfoByRecipeID=function(id) return owners[id] end,
+        GetProfessionInfoBySkillLineID=function(id) return {professionID=id,profession=id+1000} end,
+        GetRecipeInfo=function(id) return meta[id] end,
+        GetRecipeSchematic=function(id) return schematics[id] end,
+        GetRecipeOutputItemData=function(id) local s=schematics[id];return s and {itemID=s.outputItemID} end,
+        GetBaseProfessionInfo=function() return current and {professionID=current,professionName='Open profession'} end,
+        IsDataSourceChanging=function() return changing end,
+        IsTradeSkillLinked=function() return foreign end,
+        OpenTradeSkill=function(id) current=id;return true end,
+    }
+    FP.RefreshProfessions()
+end
+local function discover()
+    FP.ScheduleDiscovery();CLOCK=CLOCK+0.5;FP.ProfessionTick()
+    for _=1,100 do if not FP.discoveryJob then break end;CLOCK=CLOCK+0.1;FP.ProfessionTick() end
+end
+for _,prof in ipairs(samples) do
+    test('automatic discovery supports '..prof.name,function()
+        setup({[1]=prof});discover()
+        assert(FP.ownedProfessions[prof.id]);near(FP.ownedProfessions[prof.id].skill,140)
+        if prof.gathering then assert(next(FP.db.recipes)==nil)
+        else
+            local r=FP.db.recipes[prof.id*100];assert(r and FP.IsRecipeAvailable(r));near(r.professionID,prof.id)
+            assert(not FP.db.recipes[prof.id*100+1]);assert(current==nil,'discovery opened a profession window')
+        end
+    end)
+end
+test('client-reported profession IDs work without a hardcoded allowlist',function()
+    setup({[1]={id=9999,name='New crafting profession'}});discover()
+    assert(FP.IsRecipeAvailable(FP.db.recipes[999900]));near(FP.db.recipes[999900].professionID,9999)
+end)
+test('empty primary slots do not hide secondary professions',function()
+    setup({[1]=samples[1],[4]=samples[8],[7]=samples[9]});discover()
+    near(#FP.ProfessionList(),3);assert(FP.db.recipes[18500] and FP.db.recipes[12900])
+end)
+test('profession enum fallback is read and assigned to the real skill line',function()
+    setup({[1]=samples[1]});spells[1171]=spells[171];spells[171]={};discover();assert(FP.IsRecipeAvailable(FP.db.recipes[17100]))
+end)
+test('same recipe IDs from different discovery paths are processed once',function()
+    setup({[1]=samples[1]});spells[171]={17100,17100};discover();near(#FP.RankedRecipes(),1)
+end)
+test('foreign profession returned by recipe metadata cannot be relabelled as owned',function()
+    setup({[1]=samples[1]});owners[17100]={professionID=197};discover();assert(not FP.db.recipes[17100])
+end)
+test('child skill line is attached to the learned parent profession',function()
+    setup({[1]=samples[1]});owners[17100]={professionID=2500,parentProfessionID=171};discover()
+    near(FP.db.recipes[17100].professionID,171);near(FP.db.recipes[17100].skillLineID,2500)
+end)
+test('zero parent ID falls back to the actual profession ID',function()
+    setup({[1]=samples[1]});owners[17100]={professionID=171,parentProfessionID=0};discover();assert(FP.db.recipes[17100])
+end)
+test('linked or NPC profession view blocks automatic ownership discovery',function()
+    setup({[1]=samples[1]});foreign=true;discover();assert(next(FP.db.recipes)==nil)
+    foreign=false;C_TradeSkillUI.IsNPCCrafting=function() return true end;discover();assert(next(FP.db.recipes)==nil)
+end)
+test('switching recipe source defers rather than committing stale source data',function()
+    setup({[1]=samples[1]});changing=true;discover();assert(next(FP.db.recipes)==nil)
+    changing=false;events.dispatch(nil,'TRADE_SKILL_DATA_SOURCE_CHANGED');discover();assert(FP.db.recipes[17100])
+end)
+test('new recipe event discovers a learned recipe without opening its profession',function()
+    setup({[1]=samples[1]});discover();meta[17102]={name='New potion',learned=true};owners[17102]={professionID=171};schematics[17102]=schematics[17100]
+    events.dispatch(nil,'NEW_RECIPE_LEARNED',17102);CLOCK=CLOCK+0.5;FP.ProfessionTick()
+    assert(FP.db.recipes[17102] and current==nil)
+end)
+test('late new-recipe metadata is retried after the learning event',function()
+    setup({[1]=samples[1]});events.dispatch(nil,'NEW_RECIPE_LEARNED',17102);CLOCK=CLOCK+0.5;FP.ProfessionTick()
+    assert(FP.discoveryDue)
+    meta[17102]={name='Delayed potion',learned=true};owners[17102]={professionID=171};schematics[17102]=schematics[17100]
+    CLOCK=CLOCK+2.1;FP.ProfessionTick();assert(FP.db.recipes[17102])
+end)
+test('unknown recipe metadata never turns into proof of learning',function()
+    setup({[1]=samples[1]});meta[17100].learned=nil;discover();assert(not FP.db.recipes[17100])
+end)
+test('delayed login roster triggers discovery when it becomes available',function()
+    setup({[1]=samples[1]});ROSTER={};discover();assert(next(FP.db.recipes)==nil)
+    ROSTER={1};CLOCK=CLOCK+1.1;FP.ProfessionTick();CLOCK=CLOCK+0.5;FP.ProfessionTick()
+    assert(FP.db.recipes[17100])
+end)
+test('busy profession source at login is automatically retried',function()
+    setup({[1]=samples[1]});changing=true;discover();assert(FP.discoveryDue)
+    changing=false;CLOCK=CLOCK+2.1;FP.ProfessionTick();assert(FP.db.recipes[17100])
+end)
+test('known recipe can be shown loading but never costed from missing reagents',function()
+    setup({[1]=samples[1]});local saved=schematics[17100];schematics[17100]=nil;discover()
+    local r=FP.db.recipes[17100];assert(FP.IsRecipeAvailable(r) and r.loading and not FP.CanPlan(r))
+    schematics[17100]=saved;CLOCK=CLOCK+2.1;FP.ProfessionTick();assert(FP.CanPlan(FP.db.recipes[17100]))
+end)
+test('item-data event finishes recipe pricing even with the profession window closed',function()
+    setup({[1]=samples[1]});FACTS[10]={loading=true};discover();assert(FP.db.recipes[17100].pendingItemData)
+    FACTS[10]=nil;FP.professionOpen=false;events.dispatch(nil,'GET_ITEM_INFO_RECEIVED',10)
+    CLOCK=CLOCK+.11;FP.FlushDeferredScanWork()
+    CLOCK=CLOCK+0.5;FP.ProfessionTick();assert(not FP.db.recipes[17100].pendingItemData)
+end)
+test('opening a profession uses its actual detected skill ID',function()
+    setup({[1]=samples[6]});assert(FP.OpenProfession(197));near(current,197);assert(not FP.OpenProfession(165))
+end)
+test('filtered lists never remove other learned recipes',function()
+    setup({[1]=samples[1]});discover();meta[17102]={name='Filtered potion',learned=true};owners[17102]={professionID=171};schematics[17102]=schematics[17100]
+    current=171;C_TradeSkillUI.GetFilteredRecipeIDs=function() return {17102} end;FP.ScanRecipes()
+    assert(FP.db.recipes[17100] and FP.db.recipes[17102] and FP.db.professions[171].filtered)
+    C_TradeSkillUI.GetFilteredRecipeIDs=function() return {} end;FP.ScanRecipes();assert(FP.db.recipes[17100] and FP.db.recipes[17102])
+end)
+test('learned recipes are remembered separately for each profession',function()
+    setup({[1]=samples[1],[2]=samples[6],[5]=samples[8]});discover();near(#FP.RankedRecipes(),3)
+    FP.professionFilter=197;near(#FP.RankedRecipes(),1);near(FP.RankedRecipes()[1].recipe.professionID,197)
+    for _,target in ipairs(FP.ScanTargets('recipes')) do assert(target.itemID==10 or target.itemID==20) end
+end)
+test('changing professions hides old recipes and removes their plans after stable confirmation',function()
+    setup({[1]=samples[1],[2]=samples[6]});discover();FP.AddToPlan(17100,2)
+    ROSTER={[2]=2};FP.RefreshProfessions()
+    assert(not FP.IsRecipeAvailable(FP.db.recipes[17100]));near(#FP.BuildShoppingList().recipes,0)
+    CLOCK=CLOCK+1;FP.RefreshProfessions();assert(not FP.db.recipes[17100] and not FP.db.plan[17100]);assert(FP.db.recipes[19700])
+end)
+test('temporary empty login roster never deletes saved recipes',function()
+    setup({[1]=samples[1]});discover();ROSTER={};FP.RefreshProfessions();CLOCK=CLOCK+1;FP.RefreshProfessions()
+    assert(FP.db.recipes[17100] and not FP.IsRecipeAvailable(FP.db.recipes[17100]))
+end)
+test('explicit unlearned state removes recipe and its shopping plan',function()
+    setup({[1]=samples[1]});discover();FP.AddToPlan(17100,2);meta[17100].learned=false;discover()
+    assert(not FP.db.recipes[17100] and not FP.db.plan[17100])
+end)
+test('a saved recipe is not exposed before current-session verification',function()
+    setup({[1]=samples[1]});discover();FP.recipeSession={};assert(#FP.RankedRecipes()==0);discover();near(#FP.RankedRecipes(),1)
+end)
+test('character DB switch cannot supply another characters profession recipes',function()
+    setup({[1]=samples[1]});discover();local first=ForeverProfitDB
+    ForeverProfitDB={};FP.recipeSession={};FP.ownedProfessions={};FP.Init();FP.RefreshProfessions()
+    assert(next(FP.db.recipes)==nil)
+    ForeverProfitDB=first;FP.Init();FP.recipeSession={};assert(#FP.RankedRecipes()==0)
+end)
+test('enchant services support material costs and plans without a fabricated AH profit',function()
+    setup({[1]=samples[3]});meta[33300].isEnchantingRecipe=true;schematics[33300].outputItemID=nil;discover();save(20,100)
+    local r=FP.db.recipes[33300];assert(FP.CanPlan(r));local result=FP.Calculate(r,FP.GetPrice,FP.db.settings,FP.BagCount)
+    near(result.cost,200);assert(result.materialsComplete and not result.profit and not result.complete)
+    assert(FP.AddToPlan(33300,2));near(FP.BuildShoppingList().rows[1].needed,4)
+    local targets=FP.ScanTargets('recipes');near(#targets,1);near(targets[1].itemID,20)
+end)
+test('tradeable enchanting output is priced as an item when provided by the client',function()
+    setup({[1]=samples[3]});meta[33300].isEnchantingRecipe=true;discover();save(20,100);save(10,1000)
+    local result=FP.Calculate(FP.db.recipes[33300],FP.GetPrice,FP.db.settings,FP.BagCount)
+    assert(result.complete);near(result.profit,750)
+end)
+test('zero item ID for an enchant service does not wait for nonexistent item data',function()
+    setup({[1]=samples[3]});meta[33300].isEnchantingRecipe=true;schematics[33300].outputItemID=0;discover()
+    local r=FP.db.recipes[33300];assert(FP.CanPlan(r) and not r.outputID and not r.pendingItemData)
+    assert(r.unsupported=='Enchant service: no AH item output')
+end)
+test('bound crafts support material plans but no AH profit',function()
+    setup({[1]=samples[4]});FACTS[10]={bind=1};discover();save(20,100)
+    local r=FP.db.recipes[20200];assert(FP.CanPlan(r));local result=FP.Calculate(r,FP.GetPrice,FP.db.settings,FP.BagCount)
+    near(result.cost,200);assert(not result.profit)
+end)
+test('missing materials do not make a learned recipe unavailable for analysis',function()
+    setup({[1]=samples[1]});meta[17100].craftable=false;discover();assert(FP.CanPlan(FP.db.recipes[17100]))
+end)
+test('complex required ingredient alternatives stay explicitly unsupported',function()
+    setup({[1]=samples[1]});schematics[17100].reagentSlotSchematics[1].reagents[2]={itemID=21};discover()
+    assert(FP.IsRecipeAvailable(FP.db.recipes[17100]) and not FP.CanPlan(FP.db.recipes[17100]))
+end)
+test('large discovery yields after 20 recipes instead of blocking a frame',function()
+    setup({[1]=samples[1]});spells[171]={}
+    for i=1,65 do local id=20000+i;spells[171][i]=id;meta[id]={name='Potion '..i,learned=true};owners[id]={professionID=171};schematics[id]=schematics[17100] end
+    FP.BeginDiscovery();FP.ProfessionTick();assert(FP.discoveryJob);near(FP.discoveryJob.index,21)
+    FP.ProfessionTick();FP.ProfessionTick();FP.ProfessionTick();assert(not FP.discoveryJob);near(#FP.RankedRecipes(),65)
+end)
+-- Restore a normal character for the rest of the scanner and UI suite.
+setup({[1]=samples[5],[2]=samples[11],[4]=samples[8]})
+FP.discoveryJob=nil;FP.discoveryDue=nil;FP.newRecipeIDs={};FP.professionFilter=nil

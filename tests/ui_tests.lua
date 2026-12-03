@@ -1,0 +1,105 @@
+resetMarket();FP.db.recipes={};FP.db.plan={}
+FP.db.settings.batch=1
+test('minimap opens a standalone UI without slash commands',function()
+    FP.ahOpen=false;FP.CreateLauncher();assert(FP.launcher);Click(FP.launcher)
+    assert(FP.frame:IsVisible() and FP.frame.recipes:IsVisible() and not FP.frame.shopping)
+end)
+test('all recipe and shopping controls build with the expected frame API',function()
+    assert(FP.frame.recipes.full and FP.frame.recipes.add)
+    assert(not FP.frame.recipes.full.enabled);FP.ShowWindow('shopping');assert(FP.frame.shopping.scan and FP.frame.shopping:IsVisible())
+end)
+test('settings validation and apply work through UI buttons',function()
+    FP.ShowSettings();local inputs={};for _,f in ipairs(FP.settingsFrame.children) do if f.kind=='EditBox' then inputs[#inputs+1]=f end end
+    inputs[1]:SetText('200');Click(FindButton(FP.settingsFrame,'Apply settings'));assert(FP.settingsFrame:IsShown())
+    inputs[1]:SetText('5');inputs[2]:SetText('6');inputs[3]:SetText('0');Click(FindButton(FP.settingsFrame,'Apply settings'))
+    assert(not FP.settingsFrame:IsShown());near(FP.db.settings.cut,.05)
+end)
+test('profession picker displays detected primary and secondary skills',function()
+    FP.ShowProfessions();assert(FP.professionsFrame:IsShown());near(#FP.professionsFrame.rows,3)
+    local ids={};for _,row in ipairs(FP.professionsFrame.rows) do ids[row.id]=true end
+    assert(ids[165] and ids[393] and ids[185])
+    FP.professionsFrame:Hide()
+end)
+test('selling settings reject fractional failures and accept a whole retry budget',function()
+    FP.ShowSettings();local inputs={}
+    for _,f in ipairs(FP.settingsFrame.children) do if f.kind=='EditBox' then inputs[#inputs+1]=f end end
+    inputs[4]:SetText('1.5');Click(FindButton(FP.settingsFrame,'Apply settings'));assert(FP.settingsFrame:IsShown())
+    inputs[4]:SetText('2');Click(FindButton(FP.settingsFrame,'Apply settings'));near(FP.db.settings.failedListings,2)
+    FP.db.settings.failedListings=1;inputs[4]:SetText('1')
+end)
+test('profession filter and reset work through UI controls',function()
+    FP.ShowProfessions();local scroll
+    for _,f in ipairs(FP.professionsFrame.children) do if f.kind=='ScrollFrame' then scroll=f end end
+    Click(FindButton(FP.professionsFrame.rows[1],'Show recipes'));assert(FP.professionFilter)
+    FP.ShowProfessions();Click(FindButton(FP.professionsFrame,'All professions'));assert(not FP.professionFilter)
+end)
+test('native AH gets six focused addon tabs and registration is idempotent',function()
+    NewAH();FP.ahOpen=true;FP.ahAttached=nil;assert(FP.AttachAuctionUI());near(#AuctionHouseFrame.Tabs,9)
+    assert(FP.AttachAuctionUI());near(#AuctionHouseFrame.Tabs,9)
+    assert(AuctionHouseFrame.tabsForDisplayMode[FP.recipeMode]==4 and AuctionHouseFrame.tabsForDisplayMode[FP.shoppingMode]==5)
+end)
+test('switching native modes shows only the selected panel',function()
+    FP.ShowWindow('recipes');assert(AuctionHouseFrame.ForeverProfitRecipes:IsShown());assert(not AuctionHouseFrame.ForeverProfitShopping:IsShown())
+    FP.ShowWindow('shopping');assert(AuctionHouseFrame.ForeverProfitShopping:IsShown());assert(not AuctionHouseFrame.ForeverProfitRecipes:IsShown())
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy);assert(not AuctionHouseFrame.ForeverProfitShopping:IsShown())
+end)
+test('automatic scan readiness follows the actual native addon tabs',function()
+    FP.ShowWindow('recipes');assert(FP.AutoPanelVisible())
+    FP.ShowWindow('shopping');assert(FP.AutoPanelVisible())
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy);assert(not FP.AutoPanelVisible())
+end)
+test('automatic scan button exposes pause, resume and disabled states',function()
+    FP.ShowWindow('recipes');local panel=AuctionHouseFrame.ForeverProfitRecipes
+    FP.PauseRecipeScan();FP.Refresh();assert(panel.auto:GetText()=='Resume auto scan')
+    Click(panel.auto);assert(not FP.autoScan.paused and FP.db.settings.autoRecipeScan)
+    Click(panel.auto);assert(not FP.db.settings.autoRecipeScan and panel.auto:GetText()=='Auto scan: off')
+    Click(panel.auto);assert(FP.db.settings.autoRecipeScan)
+    assert(#panel.coverage:GetText()>0)
+end)
+test('recipe selection and add-to-shopping button populate saved plan',function()
+    TestRecipes({[1]={id=1,name='Handstitched Leather Vest',outputID=10,outputCount=1,skillUp=true,reagents={{itemID=20,quantity=6},{itemID=30,quantity=2}}}})
+    FACTS[10]={name='Handstitched Leather Vest'};FACTS[20]={name='Light Leather'};FACTS[30]={name='Coarse Thread'}
+    save(10,2000,10);save(20,100,100);FP.market.vendors[30]={unit=10,at=NOW}
+    FP.ShowWindow('recipes');local panel=AuctionHouseFrame.ForeverProfitRecipes
+    Click(panel.rows[1]);panel.quantity:SetText('3');Click(panel.add);near(FP.db.plan[1],3)
+    FP.ShowWindow('shopping');local list=FP.BuildShoppingList();near(list.rows[1].needed,18)
+end)
+test('price editing is item-name based and has working save/clear buttons',function()
+    FP.ShowPriceEditor({20});local scroll
+    for _,f in ipairs(FP.priceFrame.children) do if f.kind=='ScrollFrame' then scroll=f end end
+    local content=scroll.scrollChild;local edit
+    for _,f in ipairs(content.children) do if f.kind=='EditBox' then edit=f end end
+    edit:SetText('0.0150');Click(FindButton(content,'Save'));near(FP.GetPrice(20,nil,'reagent').unit,150)
+    Click(FindButton(content,'Clear'));near(FP.GetPrice(20,nil,'reagent').unit,100)
+end)
+test('selling UI shows vendor comparison and saves a scoped batch deposit',function()
+    FACTS[10].sell=1900;FP.ShowSelling(1);local f=FP.sellingFrame;assert(f:IsShown())
+    assert(f.details:GetText():find('Sell to vendor',1,true))
+    f.deposit:SetText('0.0300');Click(f.save)
+    near(FP.GetSaleInfo(FP.db.recipes[1],FP.db.settings).deposit.total,300)
+    Click(f.clear);assert(FP.GetSaleInfo(FP.db.recipes[1],FP.db.settings).deposit.source~='Manual')
+    f:Hide();FACTS[10].sell=0
+end)
+test('batch controls follow applied settings while preserving uncommitted typing',function()
+    local panel=AuctionHouseFrame.ForeverProfitRecipes;FP.ShowWindow('recipes')
+    FP.db.settings.batch=2;FP.Refresh();assert(panel.quantity:GetText()=='2')
+    panel.quantity:SetText('5');FP.Refresh();assert(panel.quantity:GetText()=='5')
+    FP.db.settings.batch=3;FP.Refresh();assert(panel.quantity:GetText()=='3')
+end)
+test('shopping Find opens native purchase view without issuing a purchase',function()
+    FP.scanner.job=nil;assert(FP.FindOnAH(20));near(AuctionHouseFrame.selection.itemKey.itemID,20);near(AuctionHouseFrame.query.key.itemID,20)
+    assert(not C_AuctionHouse.PlaceBid and not C_AuctionHouse.StartCommoditiesPurchase)
+end)
+test('Find is disabled away from the auction house',function()
+    FP.ahOpen=false;assert(not FP.FindOnAH(20));FP.ahOpen=true
+end)
+test('switching to normal auction tab preserves a background scan',function()
+    C_AuctionHouse.SendSearchQuery=function() end;FP.ShowWindow('recipes');FP.StartTargetScan('recipes');assert(FP.scanner.job)
+    local job=FP.scanner.job
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy);assert(FP.scanner.job==job)
+end)
+test('native frame hide cancels work and marks AH closed',function()
+    FP.ShowWindow('recipes');FP.StartTargetScan('recipes');AuctionHouseFrame:Hide();assert(not FP.ahOpen and not FP.scanner.job)
+end)
+-- Leave a populated scene for optional geometry-based rendering of the actual Lua UI.
+AuctionHouseFrame:Show();FP.ahOpen=true;FP.ShowWindow('recipes')
