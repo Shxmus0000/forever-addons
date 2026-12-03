@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
-| Forever Profession Plans | Local package | [Profession routes](../ForeverProfessionPlans/README.md) |
+| Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
 | Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
 

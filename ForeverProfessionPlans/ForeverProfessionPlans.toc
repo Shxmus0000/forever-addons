@@ -2,6 +2,7 @@
 ## Title: Forever Profession Plans
 ## Notes: Profession leveling routes from 1 to 300 with shopping lists priced from Forever Profit. Open with /profplans.
 ## Author: Shamus
+## X-Curse-Project-ID: 1850021
 ## Version: 1.2.0
 ## OptionalDeps: ForeverProfit
 ## SavedVariablesPerCharacter: ForeverProfessionPlansDB
