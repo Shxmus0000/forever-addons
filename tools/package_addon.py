@@ -1,6 +1,7 @@
 """Build and verify a distributable containing only addon files and its usage guide."""
 from pathlib import Path
 import re
+import struct
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ADDONS = Path(__file__).resolve().parents[1]
@@ -13,6 +14,13 @@ assert all((source / name).is_file() for name in names)
 assert "AuctionMaster" not in manifest
 for name in names:
     assert "AuctionMaster" not in (source / name).read_text(encoding="utf-8")
+media = sorted(path.relative_to(source).as_posix() for path in (source / "Media").glob("*.tga"))
+assert "Media/Logo.tga" in media, "The branded UI requires its logo texture"
+logo = (source / "Media/Logo.tga").read_bytes()
+width, height = struct.unpack_from("<HH", logo, 12)
+assert logo[1:3] == bytes((0, 2)) and logo[16] in (24, 32), "Logo must be an uncompressed true-color TGA"
+assert width == height == 256 and len(logo) >= 18 + width * height * (logo[16] // 8)
+names += media
 archive = ADDONS.parent / "outputs" / f"ForeverProfit-{version}.zip"
 archive.parent.mkdir(exist_ok=True)
 with ZipFile(archive, "w", ZIP_DEFLATED) as z:

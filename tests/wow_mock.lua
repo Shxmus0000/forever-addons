@@ -146,8 +146,10 @@ function M:SetHitRectInsets(...) self.hitRectInsets={...} end
 function M:SetShown(v) if v then self:Show() else self:Hide() end end
 function M:SetID(v) self.id=v end
 function M:GetID() return self.id end
-function M:CreateFontString(_,_,font) local f=newFrame('FontString',nil,self); f.font=font; return f end
-function M:CreateTexture() return newFrame('Texture',nil,self) end
+function M:CreateFontString(_,layer,font) local f=newFrame('FontString',nil,self); f.font=font; f.drawLayer=layer; return f end
+function M:CreateTexture(_,layer,template,sublevel)
+    local f=newFrame('Texture',nil,self);f.drawLayer=layer;f.drawSublevel=sublevel;return f
+end
 function M:SetTexture(value) self.texture=value end
 function M:SetAtlas(value) self.atlas=value end
 function M:SetTexCoord(...) self.texCoords={...} end

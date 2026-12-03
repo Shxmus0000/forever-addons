@@ -93,6 +93,7 @@ end
 local function rowFrame(f)
     local row = CreateFrame("Button", nil, f.content)
     row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
+    FP.StyleRow(row)
     row.icon = FP.CreateItemIcon(row, 26, 4, -3)
     row.name = FP.Label(row, "", 36, -1, 254); row.name:SetWordWrap(false)
     row.state = FP.Label(row, "", 36, -17, 374, nil, muted); row.state:SetWordWrap(false)
@@ -152,10 +153,10 @@ function FP.RenderShoppingRows(f, offset)
             row.name:SetTextColor(unpack(entry.header and gold or FP.Palette.body))
             if entry.header then
                 row.name:SetText((f.collapsed[entry.kind] and "+ " or "- ") .. entry.title .. " (" .. entry.count .. ")")
-                row.bg:SetColorTexture(.13, .14, .14, 1)
+                row.bg:SetColorTexture(unpack(FP.Theme.header)); row.fpRowState = nil; row.fpSelection:Hide()
             else
                 local data = entry.data
-                row.bg:SetColorTexture(f.selected == entry.key and .29 or .035, f.selected == entry.key and .15 or .045, f.selected == entry.key and .045 or .05, 1)
+                FP.PaintRow(row, f.selected == entry.key, used)
                 if recipe then
                     row.recipeID, row.owner = data.recipe.id, data.owner
                     row.name:SetText(data.recipe.name); row.icon:SetTexture(FP.RecipeIcon(data.recipe))
@@ -202,6 +203,9 @@ function FP.CreateShoppingPanel(parent, embedded)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     f.kind, f.embedded = "shopping", embedded
     f:SetSize(784, 472); FP.Background(f); FP.PanelHeader(f, "Shopping List")
+    FP.Surface(f, 10, -100, 422, 26, "header")
+    FP.Surface(f, 458, -100, 314, 326)
+    FP.Surface(f, 10, -432, 762, 34, "header")
     FP.Label(f, "All characters", 12, -108, 205, "GameFontNormal", gold)
     local caption = FP.Label(f, "Unit prices / have vs need", 220, -108, 212, nil, muted); caption:SetJustifyH("RIGHT")
     f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -226,6 +230,7 @@ function FP.CreateShoppingPanel(parent, embedded)
     f.total = FP.Label(f, "", 12, -444, 249, "GameFontNormal", gold); f.total:SetWordWrap(false)
     f.searchNext = FP.Button(f, "Search next", 274, -437, 154, FP.SearchNextShoppingItem)
     f.craft = FP.Button(f, "Craft next", 466, -437, 302, function() FP.CraftShoppingNext(f.craftState) end)
+    FP.Emphasize(f.find, "price"); FP.Emphasize(f.craft); FP.Emphasize(f.searchNext, "price")
     f:SetScript("OnShow", function() FP.RenderShoppingPanel(f) end)
     FP.panels[#FP.panels + 1] = f
     return f

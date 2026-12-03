@@ -135,6 +135,7 @@ function FP.RefreshToolsUI()
         local index = (f.page - 1) * 6 + i; local data = rows[index]
         row.index, row.data = index, data; row:SetShown(data ~= nil)
         if data then
+            FP.PaintRow(row, f.selected == index, i)
             local itemRow = not profit or f.group == "item"
             row.icon:SetShown(itemRow)
             row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", itemRow and 26 or 0, -3)
@@ -180,6 +181,9 @@ function FP.OpenToolsView(mode)
     local f = FP.toolsFrame
     if not f then
         f = FP.Dialog("Forever Profit / Stock, history and crafting", 760, 650); FP.toolsFrame = f
+        FP.Surface(f, 15, -119, 730, 42)
+        FP.Surface(f, 15, -163, 730, 24, "header")
+        FP.Surface(f, 15, -395, 730, 166)
         f.group, f.page, f.rows, f.groups = "item", 1, {}, {}
         f.queueTabs = FP.CreateSectionTabs(f, "shopping", 18, -50, "queue")
         f.intro = FP.Label(f, "", 20, -54, 720, nil, {.67, .71, .75})
@@ -208,6 +212,7 @@ function FP.OpenToolsView(mode)
         f.columnC = FP.Label(f, "", 605, -169, 130, "GameFontNormalSmall", gold)
         for i = 1, 6 do
             local row = CreateFrame("Button", nil, f); row:SetPoint("TOPLEFT", 20, -193 - (i - 1) * 28); row:SetSize(720, 26)
+            FP.StyleRow(row, i)
             row.icon = FP.CreateItemIcon(row, 20, 0, 0)
             row.name = FP.Label(row, "", 26, -3, 239); row.name:SetWordWrap(false)
             row.a = FP.Label(row, "", 280, -3, 125); row.b = FP.Label(row, "", 420, -3, 135); row.c = FP.Label(row, "", 585, -3, 130)
@@ -233,6 +238,7 @@ function FP.OpenToolsView(mode)
         f.footer = FP.Label(f, "", 20, -605, 720); f.footer:SetHeight(40)
     end
     f.mode, f.page, f.selected = mode or "stock", 1, nil
+    f.fpTitleIcon:SetTexture(FP.ThemeIcon(f.mode == "profit" and "history" or f.mode == "stock" and "stock" or "queue"))
     f.title:SetText(f.mode == "stock" and "Stored inventory" or f.mode == "profit" and "Actual profit history" or "Craft queue")
     for _, tab in pairs(f.queueTabs) do tab:SetShown(f.mode == "queue") end
     f.intro:SetShown(f.mode ~= "queue")

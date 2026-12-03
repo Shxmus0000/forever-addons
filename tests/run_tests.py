@@ -202,5 +202,6 @@ lua.execute((ROOT / "addons/tests/buy_speed_tests.lua").read_text(encoding="utf-
 lua.execute((ROOT / "addons/tests/buy_chain_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/disenchant_queue_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/enchant_queue_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/theme_tests.lua").read_text(encoding="utf-8"))
 lua.execute("io.flush()")
 print(f"\n{lua.globals().TEST_COUNT} tests passed under Lua 5.1. All addon modules loaded.", flush=True)

@@ -10,6 +10,7 @@ function FP.ShowDisenchantQueue()
     local f = FP.disenchantQueueFrame
     if not f then
         f = FP.Dialog("Disenchant bag items", 600, 630, true);FP.disenchantQueueFrame = f
+        f.fpTitleIcon:SetTexture(FP.Icons.disenchant)
         FP.Label(f, "Select the items to destroy, then click once for each disenchant.\nThe game controls cast time and loot; no repeated casting is automated.", 20, -50, 560, nil, FP.Palette.muted)
         f.status = FP.Label(f, "", 20, -94, 560, nil, FP.Palette.heading)
         FP.Label(f, "ITEMS IN YOUR BAGS", 20, -121, 400, nil, FP.Palette.heading)

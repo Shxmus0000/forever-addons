@@ -6,7 +6,9 @@ function FP.CreateRecipeMarketPanel(parent)
     f:SetSize(784, 472); FP.Background(f)
     f.page, f.rows, f.headers, f.actions = 1, {}, {}, {}
     f.mode, f.recipeMarketOnly, f.professionID = "learn", true, parent.professionID
-    FP.Label(f, "Buy recipes", 12, -9, 360, "GameFontNormalLarge", gold)
+    f.title = FP.PageTitle(f, "Buy recipes", "learning", 320)
+    FP.Surface(f, 10, -132, 760, 23, "header")
+    FP.Surface(f, 10, -333, 760, 109)
     FP.Label(f, "Compare recipe cost with the profit from crafting", 380, -12, 388, nil, muted):SetJustifyH("RIGHT")
     f.controls = {learn = {}}; local u = f.controls.learn
     u.scan = FP.Button(f, "Scan AH recipes", 12, -38, 152, function()
@@ -48,6 +50,7 @@ function FP.CreateRecipeMarketPanel(parent)
         local row = CreateFrame("Button", nil, f)
         row:SetPoint("TOPLEFT", 12, -159 - (i - 1) * 27); row:SetSize(756, 25); row.labels = {}
         row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
+        FP.StyleRow(row, i)
         row.icon = FP.CreateItemIcon(row, 21, 1, -1)
         for col = 1, 4 do
             row.labels[col] = FP.Label(row, "", xs[col] + (col == 1 and 27 or 0), 0, widths[col] - (col == 1 and 27 or 0))
@@ -117,7 +120,7 @@ function FP.RefreshRecipeMarketUI()
         button.index, button.data = index, row; button:SetShown(row ~= nil)
         if row then
             button.icon:SetTexture(FP.ItemIcon(row.itemID))
-            button.bg:SetColorTexture(.88, .73, .44, f.selected == index and .16 or (i % 2 == 0 and .025 or .055))
+            FP.PaintRow(button, f.selected == index, i)
             button.labels[1]:SetText(row.marketItem.name or FP.ItemName(row.itemID))
             button.labels[2]:SetText(row.offer and (FP.CostText(row.offer.cost) .. (row.offer.stale and " (old)" or "")) or row.offerState or "Scan price")
             button.labels[3]:SetText(row.quote and row.quote.actionable and FP.ProfitText(row.quote.profit) or "Data needed")

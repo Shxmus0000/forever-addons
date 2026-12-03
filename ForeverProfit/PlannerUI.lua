@@ -343,7 +343,7 @@ function FP.RefreshPlannerUI()
     for i, button in ipairs(f.rows) do
         local index = (f.page - 1) * 5 + i; local row = rows[index]
         button.index = index; button:SetShown(row ~= nil and f.mode ~= "charts")
-        button.bg:SetColorTexture(.88, .73, .44, f.selected == index and .16 or (i % 2 == 0 and .025 or .055))
+        FP.PaintRow(button, f.selected == index, i)
         if row then
             for col, label in ipairs(button.labels) do label:SetText(row.columns[col] or "") end
             -- Market rows represent recipe books; other recipe rows represent
@@ -406,6 +406,10 @@ function FP.OpenPlannerView(mode, recipe, itemID)
     local f = FP.plannerFrame
     if not f then
         f = FP.Dialog("Forever Profit / Planning tools", 820, 720); FP.plannerFrame = f
+        f.fpTitleIcon:SetTexture(FP.Icons.planning)
+        FP.Surface(f, 15, -184, 790, 69)
+        FP.Surface(f, 15, -257, 790, 24, "header")
+        FP.Surface(f, 15, -462, 790, 156)
         f.page, f.rows, f.headers, f.actions, f.chartDays = 1, {}, {}, {}, 7
         f.tabs = {}
         for i, spec in ipairs(modes) do
@@ -418,6 +422,7 @@ function FP.OpenPlannerView(mode, recipe, itemID)
         for i = 1, 5 do
             local row = CreateFrame("Button", nil, f); row:SetPoint("TOPLEFT", 20, -288 - (i - 1) * 27); row:SetSize(780, 25); row.labels = {}
             row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
+            FP.StyleRow(row, i)
             row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(21, 21); row.icon:SetPoint("TOPLEFT", 0, -1)
             row.icon:SetTexCoord(.07, .93, .07, .93)
             for col = 1, 4 do row.labels[col] = FP.Label(row, "", xs[col], 0, widths[col]); row.labels[col]:SetWordWrap(false) end

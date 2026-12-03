@@ -4,6 +4,7 @@ function FP.ShowDealBuyUI()
     local f = FP.dealBuyFrame
     if not f then
         f = FP.Dialog("Buy deals", 570, 375);FP.dealBuyFrame = f
+        FP.Surface(f, 14, -76, 542, 89)
         f.icon = FP.CreateItemIcon(f, 26, 20, -50)
         f.item = FP.Label(f, "", 54, -52, 496, "GameFontNormalLarge", FP.Palette.heading)
         f.progress = FP.Label(f, "", 20, -82, 530)
@@ -12,6 +13,7 @@ function FP.ShowDealBuyUI()
         f.buy = FP.Button(f, "Buy next", 20, -235, 250, FP.BuyNextDealAuction)
         f.refresh = FP.Button(f, "Refresh prices", 280, -235, 140, function() FP.RefreshDealBuy(true) end)
         f.stop = FP.Button(f, "Close", 430, -235, 120, function() f:Hide() end)
+        FP.Emphasize(f.buy)
         f.chain = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
         f.chain:SetSize(26, 26);f.chain:SetPoint("TOPLEFT", 17, -269)
         f.chainLabel = FP.Label(f, "Prepare next confirmation", 48, -275, 490)
@@ -41,6 +43,7 @@ function FP.RefreshDealBuyUI()
     f.chain:SetChecked(FP.db.settings.chainBuyConfirmations == true)
     f.chain:SetEnabled(not job.commodity)
     f.title:SetText(job.mode == "item" and "Buy quantity" or job.mode == "vendor" and "Buy for vendoring" or "Buy for disenchanting")
+    f.fpTitleIcon:SetTexture(FP.ThemeIcon(job.mode == "item" and "shopping" or job.mode == "vendor" and "vendor" or "disenchant"))
     f.footer:SetText(job.mode == "item" and "Cheapest whole auctions first. Confirm each buyout in WoW; collect purchases from mail." or
         job.mode == "vendor" and "Confirm each purchase in WoW. Collect the items from mail, then sell to a vendor." or
         "Confirm each buyout in WoW. Purchases arrive by mail. DE values are estimates.")

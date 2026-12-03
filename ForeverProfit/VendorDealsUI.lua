@@ -33,7 +33,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         if embedded then FP.SelectAuctionDeals(detail) else FP.Navigate("deals", detail, true) end
     end
     if embedded then
-        FP.Label(f, de and "Disenchanting deals" or "Vendor deals", 12, -9, 420, "GameFontNormalLarge", gold)
+        f.title = FP.PageTitle(f, de and "Disenchanting deals" or "Vendor deals", de and "disenchant" or "vendor", 420)
     else
         f.vendorTab = FP.TabButton(f, "Vendor deals", 12, -5, 148, function() navigate("vendor") end)
         f.disenchantTab = FP.TabButton(f, "Disenchanting", 166, -5, 148, function() navigate("disenchant") end)
@@ -53,6 +53,8 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     local function width(value) return value - (embedded and 16 or 0) end
     local function label(text, x, top, w, font, color) return FP.Label(body, text, x, y(top), w, font, color) end
     local function button(text, x, top, w, fn) return FP.Button(body, text, x, y(top), w, fn) end
+    FP.Surface(body, 10, y(-169), width(779), 23, "header")
+    FP.Surface(body, 10, y(-431), width(779), 70)
     if not embedded then FP.Label(body, de and "Disenchanting deals" or "Vendor deals", 12, -10, 450, "GameFontNormalLarge", gold) end
     label(de and "Buy equipment for less than its expected disenchant material value, after the AH cut." or
         "Buy below vendor value, then collect the item and sell it to a merchant.", 12, -33, width(775), nil, muted)
@@ -117,6 +119,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     for i = 1, f.pageSize do
         local row = CreateFrame("Button", nil, body)
         row:SetPoint("TOPLEFT", 12, y(-196 - (i - 1) * 32)); row:SetSize(width(776), 31)
+        FP.StyleRow(row, i)
         row.icon = FP.CreateItemIcon(row, 26, 6, -2)
         row.name = FP.Label(row, "", 38, -1, de and 224 or 268); row.name:SetWordWrap(false)
         row.status = FP.Label(row, "", 38, -16, de and 224 or 268, nil, muted); row.status:SetWordWrap(false)
@@ -182,6 +185,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             FP.ShowHelpTooltip(self, "Buy selected quantity", "Recent complete listings open WoW's confirmation immediately. Otherwise, the helper checks prices first. You confirm every purchase in WoW.", "ANCHOR_TOP")
         end)
         f.buy:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        FP.Emphasize(f.buy)
         f.buyQuantity:SetScript("OnTextChanged", function() FP.RefreshVendorDealsUI() end)
         f.buyQuantity:SetScript("OnEnterPressed", function(self) self:ClearFocus();FP.RefreshVendorDealsUI() end)
     end
@@ -257,7 +261,8 @@ local function refresh(f)
         button:SetShown(row ~= nil); button.identity = row and row.identity; button.data = row
         if row then
             button.icon:SetTexture(FP.ItemIcon(row.itemID, row.link))
-            button.name:SetText((f.selected == row.identity and "> " or "") .. row.name)
+            FP.PaintRow(button, f.selected == row.identity, i)
+            button.name:SetText(row.name)
             button.status:SetText((de and not row.liveScan and (row.estimate.floor and "Conservative / " or "Estimated / ") or "") .. FP.VendorDealStatus(row))
             button.cost:SetText(FP.CostText(row.unit))
             button.available:SetText((row.liveScan and "Found: " or "At price: ") .. availableText(row))

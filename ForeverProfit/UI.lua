@@ -34,6 +34,7 @@ function FP.TabButton(parent, text, x, y, width, callback)
         self.caption:SetTextColor(unpack(selected and gold or muted))
     end
     b:SetSelected(false)
+    FP.DecorateTab(b, text)
     return b
 end
 local function entry(parent, x, y, width, text)
@@ -48,26 +49,26 @@ local function solidBacking(frame, inset)
     -- keeps world scenery and nameplates from showing through addon windows.
     if not frame.fpOpaqueBackground then
         frame.fpOpaqueBackground = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-        frame.fpOpaqueBackground:SetColorTexture(.045, .038, .028, 1)
+        frame.fpOpaqueBackground:SetColorTexture(unpack(FP.Theme.window))
     end
     local fill = frame.fpOpaqueBackground
     fill:ClearAllPoints(); fill:SetPoint("TOPLEFT", inset, -inset); fill:SetPoint("BOTTOMRIGHT", -inset, inset)
 end
 local function background(frame)
     solidBacking(frame, 3)
-    frame:SetBackdrop({bgFile = "Interface\\QuestFrame\\UI-TextBackground-BackdropBackground",
+    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12,
         insets = {left = 3, right = 3, top = 3, bottom = 3}})
-    frame:SetBackdropColor(.55, .48, .38, 1); frame:SetBackdropBorderColor(.62, .52, .36, 1)
+    frame:SetBackdropColor(unpack(FP.Theme.panel)); frame:SetBackdropBorderColor(unpack(FP.Theme.border))
 end
 
 function FP.WindowBackground(frame)
     frame.fpWoWWindow = true
     solidBacking(frame, 6)
-    frame:SetBackdrop({bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
         insets = {left = 6, right = 6, top = 6, bottom = 6}})
-    frame:SetBackdropColor(1, 1, 1, 1); frame:SetBackdropBorderColor(1, 1, 1, 1)
+    frame:SetBackdropColor(unpack(FP.Theme.window)); frame:SetBackdropBorderColor(.75, .66, .49, 1)
 end
 
 function FP.NextStepButton(parent, x, y, width)
@@ -100,7 +101,7 @@ local function dialog(title, width, height, secureDialog)
     f:SetSize(width, height); f:SetPoint("CENTER"); f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetClampedToScreen(true); f:EnableMouse(true); FP.WindowBackground(f)
     f:SetScale(math.min(1, UIParent:GetHeight() / (height + 50)))
-    f.title = label(f, title, 18, -18, width - 60, "GameFontNormalLarge", gold)
+    f.title = FP.DialogHeading(f, title)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -3, -3)
     close:SetScript("OnClick", function() f:Hide() end)
     f.close = close
@@ -137,8 +138,10 @@ function FP.PopulateProfessions(f)
         if not row then
             row = CreateFrame("Frame", nil, f.content); row:SetSize(550, 72)
             row:SetPoint("TOPLEFT", 0, -(index - 1) * 74)
-            row.title = label(row, "", 0, 0, 338, "GameFontNormal", gold)
-            row.status = label(row, "", 0, -25, 345, nil, muted)
+            FP.Surface(row, 0, 0, 550, 67, index % 2 == 0 and "stripe" or "inset")
+            row.icon = FP.CreateItemIcon(row, 28, 7, -8)
+            row.title = label(row, "", 44, -6, 301, "GameFontNormal", gold)
+            row.status = label(row, "", 44, -29, 301, nil, muted)
             button(row, "Open", 355, 0, 80, function() if FP.OpenProfession(row.id) then f:Hide() end end)
             button(row, "Show recipes", 443, 0, 106, function()
                 FP.professionFilter, FP.selectedID = row.id, nil; FP.ShowWindow("recipes")
@@ -146,6 +149,7 @@ function FP.PopulateProfessions(f)
             f.rows[index] = row
         end
         row.id = profession.id; row:Show()
+        row.icon:SetTexture(profession.icon and profession.icon ~= 0 and profession.icon or FP.Icons.professions)
         row.title:SetText(profession.name .. "  " .. profession.skill .. " / " .. profession.maxSkill)
     end
     for index = #professions + 1, #f.rows do f.rows[index].id = nil; f.rows[index]:Hide() end
@@ -412,7 +416,7 @@ local function recipeDetails(result)
 end
 
 local function header(f, title)
-    f.title = label(f, title, 12, -9, 350, "GameFontNormalLarge", gold)
+    f.title = FP.PageTitle(f, title, f.kind)
     label(f, "Scan > Buy > Collect > Craft > Sell", 510, -12, 258, nil, gold):SetJustifyH("RIGHT")
     f.full = button(f, "Scan AH", 12, -38, 88, FP.StartFullScan)
     f.scan = button(f, f.kind == "recipes" and "Scan all recipes" or "Scan shopping", 108, -38, 121,
@@ -425,6 +429,7 @@ local function header(f, title)
     f.auto = button(f, "Auto scan: on", 452, -38, 142, FP.ToggleRecipeScan)
     if not f.embedded then f.guide = FP.NextStepButton(f, 602, -38, 166) end
     f.status = label(f, "", 12, -70, 756, nil, muted)
+    FP.Emphasize(f.scan, "price")
 end
 
 FP.PanelHeader = header
@@ -432,6 +437,9 @@ FP.PanelHeader = header
 function FP.CreateRecipePanel(parent, embedded)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     f.kind, f.page, f.embedded = "recipes", 1, embedded; f:SetSize(784, 472); background(f); header(f, "Recipes")
+    FP.Surface(f, 12, -133, 445, 22, "header")
+    FP.Surface(f, 468, -97, 300, 349)
+    FP.Surface(f, 8, -449, 768, 20, "header")
     label(f, "Find", 12, -107, 30)
     local search = entry(f, 53, -99, 140)
     search:SetScript("OnTextChanged", function(self) FP.search = string.lower(self:GetText()); f.page = 1; FP.Refresh() end)
@@ -459,6 +467,7 @@ function FP.CreateRecipePanel(parent, embedded)
         local row = CreateFrame("Button", nil, f)
         row:SetPoint("TOPLEFT", 12, -159 - (i - 1) * 37); row:SetSize(445, 36)
         row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
+        FP.StyleRow(row, i)
         row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(26, 26); row.icon:SetPoint("TOPLEFT", 5, -5)
         row.icon:SetTexCoord(.07, .93, .07, .93)
         row.name = label(row, "", 37, -4, 155)
@@ -495,6 +504,7 @@ function FP.CreateRecipePanel(parent, embedded)
             FP.scanner.message = "Added " .. FP.db.settings.batch .. " crafts to the shopping list."; FP.Refresh()
         end
     end)
+    FP.Emphasize(f.add)
     f.scanOne = button(f, "Scan recipe", 478, -416, 96,
         function() if FP.selectedID then FP.StartTargetScan("recipes", FP.selectedID) end end)
     f.edit = button(f, "Prices", 582, -416, 84, function()
@@ -537,7 +547,7 @@ function FP.RenderRecipePanel(f)
             local de = r.disenchant
             row.profitBasis:SetText(de and (FP.ColorText("DE ~ ", "estimate") .. (de.profit ~= nil and money(de.profit) or
                 FP.ColorText(de.costStale and "Old costs" or de.estimate and "Scan prices" or "Check data", "warning"))) or estimate.basis)
-            row.bg:SetColorTexture(0.88, 0.73, 0.44, r == selected and 0.16 or (i % 2 == 0 and 0.025 or 0.055))
+            FP.PaintRow(row, r == selected, i)
         end
     end
     f.empty:SetShown(#results == 0)
@@ -597,7 +607,7 @@ function FP.CreateLauncher()
     b.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
     b.background:SetSize(20, 20); b.background:SetPoint("TOPLEFT", 7, -5)
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+    b.icon:SetTexture(FP.Icons.logo)
     b.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
     b.icon:SetSize(17, 17); b.icon:SetPoint("TOPLEFT", 7, -6)
     b.border = b:CreateTexture(nil, "OVERLAY")

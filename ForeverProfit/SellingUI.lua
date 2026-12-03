@@ -122,7 +122,12 @@ function FP.CreateSellingPanel(ah, embedded)
     f:SetSize(784, 472); FP.Background(f)
     f.mode, f.page = "inventory", 1
     f.embedded = embedded
-    FP.Label(f, "Selling tools", 12, -9, 400, "GameFontNormalLarge", gold)
+    f.title = FP.PageTitle(f, "Selling tools", "selling")
+    FP.Surface(f, 10, -86, 206, 64)
+    FP.Surface(f, 220, -86, 550, 64)
+    FP.Surface(f, 12, -151, 446, 21, "header")
+    FP.Surface(f, 470, -151, 300, 275)
+    FP.Surface(f, 10, -426, 762, 40, "header")
     f.cancelActive = FP.Button(f, "Cancel all active", 576, -5, 194, function() FP.ShowCancelAll(nil, true) end)
     f.cancelActive:SetScript("OnEnter", function(self)
         FP.ShowHelpTooltip(self, "Cancel all active auctions",
@@ -160,6 +165,7 @@ function FP.CreateSellingPanel(ah, embedded)
     f.rows = {}
     for i = 1, 7 do
         local row = CreateFrame("Button", nil, f); row:SetPoint("TOPLEFT", 12, -176 - (i - 1) * 31); row:SetSize(446, 30)
+        FP.StyleRow(row, i)
         row.icon = FP.CreateItemIcon(row, 26, 6, -3)
         row.name = FP.Label(row, "", 38, -2, 262); row.name:SetWordWrap(false)
         row.state = FP.Label(row, "", 38, -18, 262, nil, muted); row.state:SetWordWrap(false)
@@ -177,6 +183,7 @@ function FP.CreateSellingPanel(ah, embedded)
         if f.mode == "listed" then FP.CancelOwnedAuction(f.current.auction.auctionID)
         else FP.OpenSaleItem(f.current.identity) end
     end)
+    FP.Emphasize(f.primary); FP.Emphasize(f.cancelActive, "negative")
     f.secondary = FP.Button(f, "Ignore", 622, -399, 143, function()
         if not f.current then return end
         if f.mode == "listed" then
@@ -290,7 +297,8 @@ function FP.RenderSellingTools(f)
         if row then
             frame.identity = listed and (row.listingID or row.auction.auctionID) or row.identity
             frame.icon:SetTexture(FP.ItemIcon(listed and row.auction.itemKey.itemID or row.itemID, listed and row.auction.itemLink or row.link))
-            frame.name:SetText((frame.identity == f.selected and "> " or "") .. FP.ItemName(listed and row.auction.itemKey.itemID or row.itemID) ..
+            FP.PaintRow(frame, frame.identity == f.selected, i)
+            frame.name:SetText(FP.ItemName(listed and row.auction.itemKey.itemID or row.itemID) ..
                 (listed and (" x" .. row.auction.quantity) or ""))
             frame.state:SetText(row.payout and ("|cff8cdaa0Sold #" .. row.auction.auctionID .. "|r") or (listed and listedColour(row) or row.essenceAdvice or row.advice))
             frame.value:SetText(row.payout and row.payout.short or (listed and FP.MoneyText(row.unit) or (FP.MoneyText(row.value) .. " / " .. row.count)))
@@ -371,8 +379,7 @@ local function sideRow(frame, row, listed, selected)
     frame.price:SetText(FP.MoneyText(sideUnitValue(row, listed), not listed and row.advice == "Disenchant" and "estimate" or "price"))
     frame.advice:SetText(listed and (row.payout and FP.ColorText(row.payout.short, "positive") or listedColour(row)) or
         FP.ColorText(row.essenceAdvice or row.advice, adviceRole[row.advice]))
-    frame.background:SetColorTexture(selected and .25 or .11, selected and .20 or .13, selected and .11 or .15,
-        selected and .95 or (frame.index % 2 == 0 and .50 or .18))
+    FP.PaintRow(frame, selected, frame.index)
 end
 
 function FP.RenderSellSideRows(side)
@@ -414,7 +421,7 @@ local function createSellSide(ah)
     side:SetSize(SIDE_WIDTH, ah:GetHeight()); side:SetPoint("TOPLEFT", ah, "TOPRIGHT", 10, 0)
     side:SetClampedToScreen(true); FP.WindowBackground(side)
     side.offset, side.filter, side.visibleRows = 0, "all", 10
-    side.title = FP.Label(side, "Forever Profit", 12, -12, 220, "GameFontNormalLarge", gold)
+    side.title = FP.PageTitle(side, "Forever Profit", "logo", 194)
     side.filters = FP.Button(side, "Filters", 246, -10, 86, function() side.filterMenu:SetShown(not side.filterMenu:IsShown()) end)
     side.activity = FP.Label(side, "", 12, -42, 320, nil, muted); side.activity:SetWordWrap(false)
     FP.Label(side, "ITEM / QUANTITY", 12, -63, 205, nil, gold)
@@ -425,6 +432,7 @@ local function createSellSide(ah)
         local row = CreateFrame("Button", nil, side)
         row.index = i; row:SetPoint("TOPLEFT", 10, -84 - (i - 1) * SIDE_ROW_HEIGHT); row:SetSize(310, SIDE_ROW_HEIGHT - 1)
         row.background = row:CreateTexture(nil, "BACKGROUND"); row.background:SetAllPoints()
+        row.bg = row.background; FP.StyleRow(row, i)
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(28, 28); row.icon:SetPoint("TOPLEFT", 3, -2); row.icon:SetTexCoord(.07, .93, .07, .93)
         row.name = FP.Label(row, "", 38, -1, 164); row.name:SetWordWrap(false)

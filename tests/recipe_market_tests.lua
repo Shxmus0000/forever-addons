@@ -365,6 +365,8 @@ test('expiring or removed recipe offers clear filtered selection and actions wit
 end)
 
 FP.db.settings.recipeMarketAvailableOnly=false
-if AuctionHouseFrame.ForeverProfitRecipeMarket.panel then AuctionHouseFrame.ForeverProfitRecipeMarket.panel:Hide() end
+if AuctionHouseFrame.ForeverProfitRecipeMarket and AuctionHouseFrame.ForeverProfitRecipeMarket.panel then
+    AuctionHouseFrame.ForeverProfitRecipeMarket.panel:Hide()
+end
 FP.recipeItemQueue={};FP.recipeInvestmentCache=nil
 C_TooltipInfo,C_Item.GetItemSpell,C_Item.GetItemSubClassInfo=savedTooltip,savedSpell,savedSubclass

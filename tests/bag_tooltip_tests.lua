@@ -75,7 +75,7 @@ local function contains(rows,text)
     return false
 end
 local function headers(tip)
-    local n=0;for _,line in ipairs(tip.lines) do if line.label=='Forever Profit / per item' then n=n+1 end end;return n
+    local n=0;for _,line in ipairs(tip.lines) do if TextOnly(line.label)=='Forever Profit / per item' then n=n+1 end end;return n
 end
 
 test('native bag tooltip shows craft cost, fee-adjusted profit with signs and percentages, and DE values',function()

@@ -132,7 +132,8 @@ end
 function FP.CreateWishlistPanel(parent)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     f:SetSize(784, 472); FP.Background(f); f.page = 1; f.rows = {}; FP.wishlistFrame = f
-    FP.Label(f, "Wishlist", 12, -10, 350, "GameFontNormalLarge", FP.Palette.heading)
+    f.title = FP.PageTitle(f, "Wishlist", "wishlist")
+    FP.Surface(f, 10, -133, 762, 23, "header")
     FP.Label(f, "Save items for later. This character's list is kept between sessions.", 12, -37, 756, nil, FP.Palette.muted)
     FP.Label(f, "Item / link", 12, -69, 74)
     f.input = FP.Entry(f, 90, -61, 360); f.input:SetMaxLetters(512)
@@ -164,7 +165,7 @@ function FP.CreateWishlistPanel(parent)
     for i = 1, 7 do
         local row = CreateFrame("Button", nil, f); f.rows[i] = row
         row:SetPoint("TOPLEFT", 12, -160 - (i - 1) * 37); row:SetSize(760, 36)
-        row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints(); row.bg:SetColorTexture(.88, .73, .44, i % 2 == 0 and .025 or .055)
+        FP.StyleRow(row, i)
         row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetPoint("TOPLEFT", 5, -5); row.icon:SetSize(26, 26); row.icon:SetTexCoord(.07, .93, .07, .93)
         row.name = FP.Label(row, "", 37, -3, 199); row.name:SetWordWrap(false)
         row.status = FP.Label(row, "", 37, -20, 199, "GameFontDisableSmall", FP.Palette.muted); row.status:SetWordWrap(false)
@@ -223,7 +224,7 @@ function FP.RefreshWishlistUI()
             local total, covered
             if price then total, covered = FP.QuoteCost(price, entry.quantity) end
             row.name:SetText(data.name); row.icon:SetTexture(FP.ItemIcon(entry.key.itemID, entry.link))
-            row.bg:SetColorTexture(.88, .73, .44, data.identity == f.selected and .16 or i % 2 == 0 and .025 or .055)
+            FP.PaintRow(row, data.identity == f.selected, i)
             if not row.quantity:HasFocus() then row.quantity:SetText(tostring(entry.quantity)) end
             row.unit:SetText(FP.MoneyText(price and price.unit, price and price.stale and "warning" or "price"))
             row.total:SetText(FP.CostText(covered and total or nil))

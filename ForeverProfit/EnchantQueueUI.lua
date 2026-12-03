@@ -12,6 +12,8 @@ function FP.ShowEnchantQueue(page, quantity)
     if job and job.pending then if f then f:Show() end;return false end
     if not f then
         f = FP.Dialog("Enchant quantity", 620, 605);FP.enchantQueueFrame = f
+        f.fpTitleIcon:SetTexture(FP.Icons.disenchant)
+        FP.Surface(f, 14, -329, 592, 87)
         f.recipe = FP.Label(f, "", 20, -52, 580, "GameFontNormalLarge", FP.Palette.heading)
         FP.Label(f, "Applications", 20, -89, 100)
         f.quantity = FP.Entry(f, 127, -81, 65, "1")
@@ -53,6 +55,7 @@ function FP.ShowEnchantQueue(page, quantity)
         f.replace:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.message = FP.Label(f, "", 20, -466, 580, nil, FP.Palette.muted)
         f.cast = FP.Button(f, "Enchant next", 20, -518, 280, FP.EnchantQueueNext)
+        FP.Emphasize(f.cast)
         f.reset = FP.Button(f, "Reset queue", 310, -518, 130, FP.ResetEnchantQueue)
         FP.Button(f, "Close", 450, -518, 150, FP.CloseEnchantQueue)
         FP.Label(f, "Each application consumes materials and replaces the item's existing enchant.\nBinding or delayed prompts stay manual. The queue never repeats casts automatically.", 20, -558, 580, nil, FP.Palette.muted)

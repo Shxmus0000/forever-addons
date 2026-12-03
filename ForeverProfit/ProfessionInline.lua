@@ -115,6 +115,7 @@ local function create(page)
         f.toolsOpen = not f.toolsOpen; FP.RefreshProfessionPrices()
     end)
     f.message = FP.Label(f.body, "", 10, 0, 330, nil, {.67, .71, .75})
+    FP.HeaderArt(f.body, 42); FP.Emphasize(f.add)
     return f
 end
 
@@ -170,9 +171,9 @@ function FP.RefreshInlineProfession(page, data, info)
     local id = info and info.recipeID
     local enchant = FP.IsRepeatEnchantRecipe(page) == true
     f.enchant:SetShown(enchant)
-    f.native:SetWidth(enchant and 80 or 106);f.native.caption:SetWidth(enchant and 68 or 82)
+    f.native:SetWidth(enchant and 80 or 106);FP.LayoutTab(f.native)
     f.costs:ClearAllPoints();f.costs:SetPoint("TOPLEFT", enchant and 85 or 111, 0)
-    f.costs:SetWidth(enchant and 115 or 142);f.costs.caption:SetWidth(enchant and 103 or 118)
+    f.costs:SetWidth(enchant and 115 or 142);FP.LayoutTab(f.costs)
     f.enchant:SetWidth(math.max(95, f:GetWidth() - 205))
     f.enchant:SetText(f:GetWidth() < 340 and "Enchant qty" or "Enchant quantity")
     if id ~= f.recipeID then

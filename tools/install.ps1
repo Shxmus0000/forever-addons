@@ -18,8 +18,13 @@ if (Test-Path -LiteralPath $addonDestination) {
     New-Item -ItemType Directory -Path $addonDestination | Out-Null
 }
 $files = @('ForeverProfit.toc') + @($manifest | Where-Object { $_ -like '*.lua' -or $_ -like '*.xml' })
+$mediaTarget = Join-Path $addonDestination 'Media'
+if (Test-Path -LiteralPath $mediaTarget) {
+    if ((Get-Item -LiteralPath $mediaTarget).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing a redirected Media folder.' }
+} else { New-Item -ItemType Directory -Path $mediaTarget | Out-Null }
+$files += @(Get-ChildItem -LiteralPath (Join-Path $addonSource 'Media') -File -Filter '*.tga' | ForEach-Object { 'Media/' + $_.Name })
 foreach ($name in $files) {
-    if ($name -notmatch '^[A-Za-z]+\.(lua|xml|toc)$') { throw ('Unexpected manifest filename: ' + $name) }
+    if ($name -notmatch '^(?:[A-Za-z]+\.(lua|xml|toc)|Media/[A-Za-z]+\.tga)$') { throw ('Unexpected addon filename: ' + $name) }
     $targetFile = Join-Path $addonDestination $name
     if ((Test-Path -LiteralPath $targetFile) -and ((Get-Item -LiteralPath $targetFile).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw ('Refusing to overwrite a redirected file: ' + $name)

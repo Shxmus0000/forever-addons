@@ -34,11 +34,15 @@ local function workspace()
     FP.frame = f
     f:SetSize(840, 556); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true); f:EnableMouse(true); FP.WindowBackground(f)
-    FP.Label(f, "FOREVER PROFIT", 16, -13, 440, "GameFontNormal", {0.88, .73, .44})
+    FP.HeaderArt(f, 44)
+    f.logo = FP.CreateItemIcon(f, 36, 15, -7); f.logo:SetTexture(FP.Icons.logo); f.logo:SetTexCoord(0, 1, 0, 1)
+    FP.Label(f, "FOREVER PROFIT", 62, -10, 440, "GameFontNormalLarge", FP.Palette.heading)
+    FP.Label(f, "Professions and auction tools", 63, -29, 440, nil, FP.Palette.muted)
+    FP.Label(f, "v" .. FP.version, 710, -17, 85, nil, FP.Palette.muted):SetJustifyH("RIGHT")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -3, -3); close:SetScript("OnClick", function() f:Hide() end)
-    f.tabs = FP.CreateNavigationTabs(f, "recipes", 12, -38, 816, true)
-    f.content = CreateFrame("Frame", nil, f); f.content:SetPoint("TOPLEFT", 10, -74); f.content:SetSize(820, 472)
+    f.tabs = FP.CreateNavigationTabs(f, "recipes", 12, -56, 816, true)
+    f.content = CreateFrame("Frame", nil, f); f.content:SetPoint("TOPLEFT", 10, -94); f.content:SetSize(820, 472)
     f.views = {}
     FP.RegisterLayoutDialog(f)
     table.insert(UISpecialFrames, "ForeverProfitFrame")
@@ -57,7 +61,7 @@ local function dock(host, view)
         host.views[#host.views + 1] = view
     end
     view:ClearAllPoints(); view:SetPoint("TOP", host.content, "TOP", 0, 0)
-    host.content:SetHeight(view:GetHeight()); host:SetHeight(view:GetHeight() + 84)
+    host.content:SetHeight(view:GetHeight()); host:SetHeight(view:GetHeight() + 104)
     host:SetScale(math.min(1, UIParent:GetWidth() / 880, UIParent:GetHeight() / (host:GetHeight() + 60)))
     host.activeView = view; view:Show()
 end

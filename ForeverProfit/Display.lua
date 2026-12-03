@@ -62,6 +62,9 @@ function FP.TooltipRow(lines, label, value, role, labelRole)
 end
 
 function FP.TooltipSection(lines, title, role)
+    if FP.Icons and type(title) == "string" and title:find("^Forever Profit") then
+        title = "|T" .. FP.Icons.logo .. ":18:18:0:0|t " .. title
+    end
     lines[#lines + 1] = {label = title, color = FP.Palette[role or "heading"], section = true, gap = #lines > 0}
 end
 

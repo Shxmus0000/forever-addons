@@ -32,7 +32,7 @@ local function contains(rows,text)
     for _,line in ipairs(rows) do if TextOnly(line.label..' '..(line.value or '')):find(text,1,true) then return true end end
 end
 local function headers(tip)
-    local n=0;for _,line in ipairs(tip.lines) do if line.label=='Forever Profit / per item' then n=n+1 end end;return n
+    local n=0;for _,line in ipairs(tip.lines) do if TextOnly(line.label)=='Forever Profit / per item' then n=n+1 end end;return n
 end
 
 test('normal bag tooltip includes material icons chances ranges prices and profit while yield totals stay expanded',function()
@@ -43,7 +43,13 @@ test('normal bag tooltip includes material icons chances ranges prices and profi
     assert(value(tip.lines,'Small Glimmering Shard')=='5% / 1x')
     assert(contains(tip.lines,'AH 1s 0c / Vendor 0s 1c') and not contains(tip.lines,'375 / 100 DE'))
     assert(not contains(tip.lines,'30 / 100 DE') and not contains(tip.lines,'5 / 100 DE'))
-    local icons=0;for _,line in ipairs(tip.lines) do if line.label:find('|T',1,true) then icons=icons+1 end end;near(icons,3)
+    for _,name in ipairs({'Strange Dust','Lesser Astral Essence','Small Glimmering Shard'}) do
+        local found=false
+        for _,line in ipairs(tip.lines) do
+            if TextOnly(line.label)==name and line.label:find('|T',1,true) then found=true end
+        end
+        assert(found,'Missing material icon: '..name)
+    end
     assert(value(tip.lines,'Avg DE profit / item')=='+2s 46c (+82.1%)')
     assert(value(tip.lines,'Expected profit / 100 DE')=='+2g 46s 25c')
     assert(contains(tip.lines,'Craft estimate') and contains(tip.lines,'results vary'))

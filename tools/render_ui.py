@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "addons/tests"))
-if "--manual-actions" in sys.argv or "--enchant-queue" in sys.argv:
+if "--manual-actions" in sys.argv or "--enchant-queue" in sys.argv or "--theme" in sys.argv:
     # Focused UI previews load the same native handlers and test fixtures without
     # rerunning the full scanner/performance suite for each layout adjustment.
     runner = ROOT / "addons/tests/run_tests.py"
@@ -18,7 +18,9 @@ if "--manual-actions" in sys.argv or "--enchant-queue" in sys.argv:
     exec(compile(source[:source.index('for name in ("profit_tests.lua"')], str(runner), "exec"), env)
     lua = env["lua"]
     lua.execute("events.dispatch(nil,'ADDON_LOADED','ForeverProfit');resetMarket();NewAH();test=function()end")
-    for name in ("vendor_deals_tests.lua", "disenchant_deals_tests.lua", "disenchant_buy_tests.lua", "disenchant_queue_tests.lua", "enchant_queue_tests.lua"):
+    for name in ("inventory_ledger_sourcing_tests.lua", "planning_tests.lua", "selling_tests.lua", "shopping_flow_tests.lua",
+                 "vendor_deals_tests.lua", "disenchant_deals_tests.lua", "disenchant_buy_tests.lua", "disenchant_queue_tests.lua",
+                 "enchant_queue_tests.lua", "recipe_market_tests.lua", "shopping_layout_tests.lua", "selling_side_tests.lua"):
         lua.execute((ROOT / "addons/tests" / name).read_text(encoding="utf-8"))
 else:
     import run_tests
@@ -124,6 +126,11 @@ def render(panel, path, tab=None, profession=False):
         fill, border = backdrop_colors(panel)
         rect(origin_x, origin_y, float(panel['width']), float(panel['height']), fill, border)
     positions = {identity(panel): (origin_x, origin_y, float(panel['width']), float(panel['height']))}
+    def children(f):
+        layers = {'BACKGROUND': 0, 'BORDER': 1, 'ARTWORK': 2, 'OVERLAY': 3, 'HIGHLIGHT': 4}
+        return sorted(f['children'].items(), key=lambda pair: (
+            layers.get(pair[1]['drawLayer'], 3) if pair[1]['kind'] in ('Texture','FontString') else 5,
+            pair[1]['drawSublevel'] or 0, pair[0]))
     def walk(f, px, py, clip_bottom=503, clip_top=29):
         if f["shown"] is False or f["alpha"] == 0:
             return
@@ -150,6 +157,17 @@ def render(panel, path, tab=None, profession=False):
             elif point[1] in ("TOP", "CENTER", "BOTTOM"): x-=w/2
             if "BOTTOM" in point[1]: y-=h
             elif point[1] in ("LEFT", "CENTER", "RIGHT"): y-=h/2
+        # Stretch regions between their native opposing anchors.
+        if len(f['points']) > 1:
+            second=f['points'][2]
+            if isinstance(second[2], (int,float)):
+                relative=positions.get(identity(f['parent']), (px,py,0,0)); target=second[1]; dx,dy=second[2],second[3]
+            else:
+                relative=positions.get(identity(second[2]), (px,py,0,0)); target=second[3]; dx,dy=second[4],second[5]
+            rx=relative[0]+(relative[2] if 'RIGHT' in target else 0)+dx
+            ry=relative[1]+(relative[3] if 'BOTTOM' in target else 0)-dy
+            if 'RIGHT' in second[1]: w=max(0,rx-x)
+            if 'BOTTOM' in second[1]: h=max(0,ry-y)
         positions[identity(f)]=(x,y,w,h)
         if y>=clip_bottom: return
         def region_rect(rx, ry, rw, rh, fill, outline=None):
@@ -170,13 +188,23 @@ def render(panel, path, tab=None, profession=False):
             parent=f["parent"];c=f["color"]
             alpha=c[4] if len(c)>=4 else 1
             color=tuple(int(c[i]*255*alpha+[11,14,17][i-1]*(1-alpha)) for i in (1,2,3))
-            region_rect(x,y,float(parent['width']) if f['allPoints'] else w,float(parent['height']) if f['allPoints'] else h,color)
+            # The solid safety backing sits below the native backdrop center.
+            # An opaque WHITE8X8 center was already drawn with the frame above.
+            backdrop=parent['backdrop']; tint=parent['backdropColor']
+            behind_center=(identity(f)==identity(parent['fpOpaqueBackground']) and backdrop and tint and
+                           'WHITE8X8' in str(backdrop['bgFile']) and tint[4]==1)
+            if not behind_center:
+                region_rect(x,y,float(parent['width']) if f['allPoints'] else w,float(parent['height']) if f['allPoints'] else h,color)
         elif kind=="Texture" and (f["texture"] or f["atlas"]):
             # Icon geometry only; native WoW file IDs supply the real artwork in game.
             iw, ih = (positions.get(identity(f['parent']), (x,y,w,h))[2:] if f['allPoints'] else (w,h))
             if iw>0 and ih>0:
-                region_rect(x,y,iw,ih,"#4f5b36","#b4a366")
-                if iw>=24 and y+4>=clip_top and y+16<=clip_bottom: txt(x+5,y+4,"*",12,"#ebce8d")
+                if str(f['texture'] or '').endswith('ForeverProfit\\Media\\Logo') and y>=clip_top and y+ih<=clip_bottom:
+                    logo=Image.open(ROOT/'addons/ForeverProfit/Media/Logo.tga').convert('RGB').resize((round(iw*SCALE),round(ih*SCALE)),Image.Resampling.LANCZOS)
+                    im.paste(logo,(round(x*SCALE),round(y*SCALE)))
+                else:
+                    region_rect(x,y,iw,ih,"#4f5b36","#b4a366")
+                    if iw>=24 and y+4>=clip_top and y+16<=clip_bottom: txt(x+5,y+4,"*",12,"#ebce8d")
         if kind in ("Button","EditBox"):
             if kind=="EditBox": region_rect(x,y,w,h,"#141b21","#4a5259")
             elif f["caption"]: region_rect(x,y,w,h,"#60251e" if f["selected"] else "#3d1714", "#c1a15f" if f["selected"] else "#70604a")
@@ -221,11 +249,11 @@ def render(panel, path, tab=None, profession=False):
                 if run: txt(x+offset,top,run,size,run_color)
         if kind=="ScrollFrame":
             clip_bottom=min(clip_bottom,y+h);clip_top=max(clip_top,y)
-        for _,child in f["children"].items():
+        for _,child in children(f):
             offset = float(f["verticalScroll"] or 0) if kind=="ScrollFrame" and identity(child)==identity(f["scrollChild"]) else 0
             walk(child,x,y-offset,clip_bottom,clip_top)
     # Panel itself has an AH-relative anchor. Child positions come from the real Lua UI.
-    for _,child in panel["children"].items():
+    for _,child in children(panel):
         if not progress or identity(child) != identity(progress):
             walk(child,origin_x,origin_y,503 if tab else height-30)
     if progress:
@@ -255,6 +283,55 @@ def render(panel, path, tab=None, profession=False):
 out = ROOT / "outputs"
 out.mkdir(exist_ok=True)
 version = lua.globals().FP.version
+if "--theme" in sys.argv:
+    lua.execute("""
+        PlanningFixture();NewAH();FP.ahAttached=nil;FP.ahOpen=true
+        local names={'Barbaric Harness','Fine Leather Tunic','Guardian Belt','Dark Leather Boots',"Hillman's Shoulders",'Handstitched Leather Cloak'}
+        local template=FP.db.recipes[1001];local recipes={}
+        for i,name in ipairs(names) do
+            local r=FP.Copy(template);r.id=1000+i;r.name=name;r.outputID=200+i;r.outputKey=key(r.outputID)
+            r.professionName='Leatherworking';r.professionID=165;recipes[r.id]=r
+            FACTS[r.outputID]={name=name,sell=120+i*25,class=4,level=20};save(r.outputID,400+i*120,50,20)
+        end
+        TestRecipes(recipes);FP.selectedID=1001;FP.search=nil;FP.onlyProfitable=false;FP.professionFilter=nil
+        FP.ShowWindow('recipes');FP.Refresh()
+    """)
+    render(lua.globals().AuctionHouseFrame.ForeverProfitRecipes, out / f"ForeverProfit-{version}-theme-ah-recipes.png", "Recipes")
+    lua.execute("FP.ahOpen=false;AuctionHouseFrame:Hide();FP.Navigate('recipes',nil,true)")
+    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-main.png")
+    lua.execute("FP.ShowPlanner('budget')")
+    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-planning.png")
+    lua.execute("FP.ShowSettings()")
+    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-settings.png")
+    lua.execute("FP.ShowProfessions()")
+    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-professions.png")
+    lua.execute("FP.ShowTools('profit')")
+    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-history.png")
+    lua.execute("ShoppingLayoutFixture();Click(AuctionHouseFrame.ForeverProfitShopping.rows[1])")
+    render(lua.globals().AuctionHouseFrame.ForeverProfitShopping, out / f"ForeverProfit-{version}-theme-shopping.png", "Shopping List")
+    lua.execute("SellingSideFixture();FP.Navigate('selling','inventory');Click(AuctionHouseFrame.ForeverProfitSelling.rows[1])")
+    render(lua.globals().AuctionHouseFrame.ForeverProfitSelling, out / f"ForeverProfit-{version}-theme-selling.png", "Selling tools")
+    lua.execute("AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.ItemSell);FP.RefreshSellingUI()")
+    render(lua.globals().AuctionHouseFrame.ForeverProfitSellSide, out / f"ForeverProfit-{version}-theme-sell-side.png")
+    lua.execute("""
+        FACTS[80001]={name='Fine Leather Tunic',sell=224,class=4,level=17,gear=true}
+        FACTS[80002]={name='Green Silk Pack',sell=750,class=1,level=0,gear=true}
+        VendorDealsFixture({{id=80001,buyout=100},{id=80002,buyout=700}}).full();FP.Navigate('deals','vendor')
+        Click(AuctionHouseFrame.ForeverProfitDeals.vendor.rows[1])
+    """)
+    render(lua.globals().AuctionHouseFrame.ForeverProfitDeals, out / f"ForeverProfit-{version}-theme-vendor.png", "Vendor")
+    lua.execute("DisenchantDealsFixture().finish();FACTS[90001].name='Scouting Gloves';FP.Navigate('deals','disenchant');Click(AuctionHouseFrame.ForeverProfitDeals.disenchant.rows[1])")
+    render(lua.globals().AuctionHouseFrame.ForeverProfitDeals, out / f"ForeverProfit-{version}-theme-disenchant.png", "Disenchanting")
+    lua.execute("RecipeMarketFixture();SaveRecipeOffer(1000);FP.ShowRecipeMarket(165);Click(AuctionHouseFrame.ForeverProfitRecipeMarket.panel.rows[1])")
+    render(lua.globals().AuctionHouseFrame.ForeverProfitRecipeMarket, out / f"ForeverProfit-{version}-theme-buy-recipes.png", "Buy recipes")
+    lua.execute("PREVIEW_ENCHANT=EnchantQueueFixture();FP.db.settings.oneClickEnchants=true;PREVIEW_ENCHANT.open(10);PREVIEW_ENCHANT.select('bag-bracers')")
+    render(lua.globals().FP.enchantQueueFrame, out / f"ForeverProfit-{version}-theme-enchant.png")
+    lua.execute("FP.CloseEnchantQueue();FP.nativeProfessionPage=nil;FP.AttachProfessionUI();FP.RefreshProfessionPrices()")
+    render(lua.globals().ProfessionsFrame, out / f"ForeverProfit-{version}-theme-profession.png", profession="Enchanting")
+    lua.execute("PREVIEW_BUY=DealBuyFixture();PREVIEW_BUY.start(3)")
+    render(lua.globals().FP.dealBuyFrame, out / f"ForeverProfit-{version}-theme-buy.png")
+    print("Rendered the branded workspace, AH pages, profession panels and action helpers.")
+    raise SystemExit
 if "--enchant-queue" in sys.argv:
     lua.execute("""
         PREVIEW_ENCHANT=EnchantQueueFixture()

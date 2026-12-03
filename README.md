@@ -1,6 +1,17 @@
-# Forever Profit 0.38.1 - One click per enchant
+# Forever Profit 0.39.0 - Branded UI overhaul
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.39.0
+
+- **A consistent visual theme:** dark opaque panels, bronze borders, gold headings and clearer separation between lists, selected-item details and totals. Applied across the standalone workspace, auction pages, profession panels, planning/history tools and action helpers.
+- **Forever Profit branding:** the addon logo now appears in the main window, minimap launcher and item-tooltip heading. Feature icons identify navigation tabs and page headings; professions have their own icons. The bundled logo is included in both the installer and release ZIP.
+- **Clearer navigation and selections:** icon tabs keep one native button label and automatically hide the icon when space is tight. Alternating item rows, a gold selection marker, hover highlights and action accents make the current selection and next action easier to locate. AH pages retain their focused controls and compact bottom tabs.
+- **Responsive and lightweight:** the profession detail background follows the available height. Decorations reuse existing frames and textures without adding polling, animation or scan work. The single-click enchanting and purchase workflows remain available.
+
+**Fully exit and restart WoW after updating** to load the new theme module and logo. Saved prices, recipes, shopping plans and settings are retained. Layout previews use the actual Lua controls with approximate native artwork; final font and texture appearance still needs verification in the live client.
+
+Validation: **1,415 offline Lua 5.1 checks** pass, including responsive tab captions, repeated selection/refresh without new frames, compact profession backgrounds and retained enchant actions. The release packager verifies the logo format and every archived file; all four release-pipeline tests pass.
 
 ## Changes in 0.38.1
 

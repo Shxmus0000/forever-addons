@@ -9,7 +9,7 @@ local function line(tip, label)
     for _, row in ipairs(tip.lines) do if TextOnly(row.label) == label then return TextOnly(row.value) end end
 end
 local function headers(tip)
-    local count=0;for _,row in ipairs(tip.lines) do if row.label=='Forever Profit / per item' then count=count+1 end end
+    local count=0;for _,row in ipairs(tip.lines) do if TextOnly(row.label)=='Forever Profit / per item' then count=count+1 end end
     return count
 end
 local function commodityQuote(id, unit)
