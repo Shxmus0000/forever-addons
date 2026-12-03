@@ -5,7 +5,7 @@
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
-| Forever Set Builder | Awaiting its first project ID | [Gear and talent planning](../ForeverSetBuilder/README.md) |
+| Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
 
 ## Release an update
 
@@ -15,13 +15,9 @@ The first push establishes a baseline. Pull requests and the default **Run workf
 
 To build locally, run `python tools/release.py build` from this checkout. The existing builders verify the ZIP members and write to the sibling `outputs` folder. For the full development tools and game tests, clone into a directory named `addons` alongside the workspace's `work` directory.
 
-## Connect GitHub and CurseForge
+## Publishing credentials
 
-From the addon checkout, sign in to GitHub CLI with `gh auth login --hostname github.com --web`. To create a new private repository using this checkout, run `gh repo create forever-addons --private --source . --remote origin --push`.
-
-Create an upload token under **API Tokens** in the CurseForge author account that owns the projects. From the connected checkout, run `gh secret set CF_API_TOKEN` and paste the token into its hidden prompt. GitHub also accepts this as a repository secret under **Settings → Secrets and variables → Actions**. The workflow reads the project IDs from the addon TOCs and resolves the matching WoW Forever patch at upload time. [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api)
-
-For Forever Set Builder, create or identify its CurseForge listing, add the line `## X-Curse-Project-ID: 123456` to its TOC using the assigned numeric ID, and commit it. Select Set Builder in **Run workflow** to publish its current version. Future version increases then release automatically.
+The four project IDs are stored in the addon TOCs. At upload time the workflow reads the matching WoW Forever patch from CurseForge. To replace the publishing credential, generate an upload token under **Author Settings → API Tokens** in the CurseForge account that owns the projects. From the connected checkout, run `gh secret set CF_API_TOKEN` and paste the new token into its hidden prompt. GitHub also accepts it under **Settings → Secrets and variables → Actions**. [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api)
 
 ## Recover an interrupted release
 
