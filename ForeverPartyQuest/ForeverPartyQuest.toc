@@ -1,17 +1,17 @@
 ## Interface: 16001
 ## Title: Forever Party Quest
-## Notes: Group quest routes, dungeon quests and talent guidance. Click the minimap map icon.
+## Notes: Group quest routes, sharing, dungeon and raid quests. Click the minimap map icon.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1810727
-## Version: 0.6.0
+## Version: 0.7.0
 ## Dependencies: Questie, QuestieDB
 ## OptionalDeps: TomTom
 ## SavedVariablesPerCharacter: ForeverPartyQuestDB
+## IconTexture: Interface\Icons\INV_Misc_Map_01
 
+SuiteUI.lua
 Core.lua
-TalentData.lua
 Icons.lua
-Talents.lua
 Provider.lua
 Dungeons.lua
 InstanceLevels.lua
@@ -19,5 +19,4 @@ Protocol.lua
 Planner.lua
 Sharing.lua
 UI.lua
-TalentUI.lua
 Events.lua

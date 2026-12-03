@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Forever Profession Plans
+## Notes: Profession leveling routes from 1 to 300 with shopping lists priced from Forever Profit. Open with /profplans.
+## Author: Shamus
+## Version: 1.2.0
+## OptionalDeps: ForeverProfit
+## SavedVariablesPerCharacter: ForeverProfessionPlansDB
+## IconTexture: Interface\Icons\INV_Scroll_03
+
+SuiteUI.lua
+Catalog.lua
+Routes.lua
+Prices.lua
+Planner.lua
+Window.lua

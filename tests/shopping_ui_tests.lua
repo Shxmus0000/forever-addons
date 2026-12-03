@@ -53,11 +53,15 @@ test('noncommodity Find preserves native individual auction selection',function(
     assert(not C_AuctionHouse.PlaceBid)
 end)
 
-test('busy or unloaded auction searches do not change the selected item or quantity',function()
-    local selection=AuctionHouseFrame.selection;local ready=C_AuctionHouse.IsThrottledMessageSystemReady
+test('Find opens native search while throttled but still waits for unloaded item identities',function()
+    local ready=C_AuctionHouse.IsThrottledMessageSystemReady
     C_AuctionHouse.IsThrottledMessageSystemReady=function() return false end
-    assert(not FP.FindOnAH(20,5));assert(selection==AuctionHouseFrame.selection)
+    local requests=AuctionHouseFrame.searchRequests
+    assert(FP.FindOnAH(20,5));near(AuctionHouseFrame.selection.itemKey.itemID,20)
+    near(AuctionHouseFrame.searchRequests,requests+1)
+    near(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay:GetQuantitySelected(),5)
     C_AuctionHouse.IsThrottledMessageSystemReady=ready
+    local selection=AuctionHouseFrame.selection
     local info=C_AuctionHouse.GetItemKeyInfo;C_AuctionHouse.GetItemKeyInfo=function() return nil end
     assert(not FP.FindOnAH(20,5));assert(selection==AuctionHouseFrame.selection)
     C_AuctionHouse.GetItemKeyInfo=info

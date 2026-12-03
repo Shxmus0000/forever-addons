@@ -231,9 +231,9 @@ test('bound outputs and unknown deposit advice never bypass a selling comparison
     near(stage('Sell').output.pending,2)
 end)
 
-test('guide exposes AH busy failures and does not silently advance',function()
+test('guide opens native shopping search while busy without counting an unconfirmed purchase',function()
     WorkflowFixture();C_AuctionHouse.IsThrottledMessageSystemReady=function() return false end
-    assert(not FP.WorkflowAction(stage('Buy')));assert(FP.workflowNotice:find('busy',1,true));stage('Buy')
+    assert(FP.WorkflowAction(stage('Buy')));assert(AuctionHouseFrame.selection);stage('Buy')
 end)
 
 test('guide persists visibility and dragged position and blocks actions in combat',function()

@@ -135,7 +135,7 @@ end
 function FP.WantsDealBuyResults(key)
     if not FP.DealBuyBusy() then return false end
     local job, identity = FP.dealBuy, FP.KeyString(key)
-    if job.mode == "vendor" and FP.KeyString(FP.AuctionKey(job.key)) == identity then
+    if (job.mode == "vendor" or job.checkout) and FP.KeyString(FP.AuctionKey(job.key)) == identity then
         job.key, job.identity = FP.Copy(key), identity
     end
     return job.identity == identity
@@ -144,7 +144,7 @@ end
 function FP.CaptureDealBuyResults(key, rows, commodity)
     if not FP.WantsDealBuyResults(key) then return end
     local job = FP.dealBuy
-    if job.mode == "vendor" and type(commodity) == "boolean" then job.commodity = commodity end
+    if (job.mode == "vendor" or job.checkout) and type(commodity) == "boolean" then job.commodity = commodity end
     job.rows, job.quotedAt, job.dirty = rows, GetTime(), true
 end
 
@@ -175,7 +175,9 @@ local function replan(job)
         job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + QUOTE_AGE - age)
     end
     job.estimate = result
-    if job.mode == "item" then
+    if job.mode == "item" and job.commodity then
+        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney))
+    elseif job.mode == "item" then
         job.plan = FP.ItemPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.attempted)
     elseif job.commodity then
         job.plan = FP.CommodityDealPurchasePlan(job.rows, job.key, result.net, job.requested - job.done, FP.Call(GetMoney))
@@ -313,9 +315,6 @@ local function startBuy(group, quantity, mode, identity, reviewNow)
         return false
     end
     if FP.DealBuyBusy() then FP.ShowDealBuyUI();return false end
-    if mode == "item" and (FP.scanner.job or FP.FullScanActive()) then
-        FP.ScannerStatus("Finish the current scan before opening the normal item buyer.");return false
-    end
     if not AuctionHouseFrame or type(AuctionHouseFrame.StartItemBuyout) ~= "function" or type(StaticPopup_FindVisible) ~= "function" then
         FP.ScannerStatus("The buyout confirmation is unavailable. Use Find on AH.");return false
     end
@@ -325,9 +324,10 @@ local function startBuy(group, quantity, mode, identity, reviewNow)
         FP.dealBuyAttempts = attempts
     end
     FP.dealBuy = {identity = identity, key = FP.Copy(group.key), link = group.link, name = group.name,
-        mode = mode, commodity = mode == "vendor" and group.commodity == true,
+        mode = mode, commodity = group.commodity == true, checkout = group.checkout,
         requested = quantity, done = 0, spent = 0, phase = "paused", attempted = attempts.ids,
         market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
+    FP.HoldScanForPurchase()
     FP.ShowDealBuyUI()
     if prepareRecent(FP.dealBuy) then
         -- This shortcut only applies to the initial player click. Later popups
@@ -357,6 +357,18 @@ function FP.StartAuctionItemBuy(key, quantity, reviewNow)
     return startBuy({key = key, name = info.itemName or FP.ItemName(key.itemID)}, quantity, "item", identity, reviewNow)
 end
 
+function FP.StartPlanMaterialBuy(id, quantity, checkout)
+    local key = FP.ItemKey(id)
+    if not key then
+        FP.Call(C_Item and C_Item.RequestLoadItemDataByID, id)
+        return false
+    end
+    key = FP.AuctionKey(key)
+    local info = FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
+    return startBuy({key = key, name = FP.ItemName(id), checkout = checkout, commodity = info and info.isCommodity},
+        quantity, "item", FP.KeyString(key), false)
+end
+
 liveRows = function(job)
     local api, rows = C_AuctionHouse, {}
     local identity = job.commodity and job.key.itemID or job.key
@@ -376,6 +388,7 @@ end
 function FP.BuyNextDealAuction()
     local job = FP.dealBuy
     if not job or job.phase ~= "ready" or job.pending or not current(job) or FP.Call(InCombatLockdown) then return false end
+    if job.checkout and not FP.PlanOfferStillNeeded(job) then return false end
     if quoteExpired(job) then
         job.phase = "paused";update(job, "These listings need refreshing before another purchase.");return false
     end

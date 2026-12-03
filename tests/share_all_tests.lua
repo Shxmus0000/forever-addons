@@ -43,13 +43,13 @@ pqtest('Share all waits for another pending share and stops on API failure',func
     QuestLogPushQuest=function() error('Requires click') end
     CLOCK=CLOCK+16; Q.ShareTick(); eq(Q.shareAllQueue,nil); eq(SELECTION,7); assert(Q.networkError)
 end)
-pqtest('Share all button starts and stops the queue and is hidden on talent pages',function()
+pqtest('Share all button starts and stops the queue and is hidden on the party status page',function()
     setup(); if not Q.frame then Q.CreateUI() end
     Q.frame:Show(); Q.frame.tab='route'; Q.RefreshUI()
     assert(Q.frame.shareAll:IsShown() and Q.frame.shareAll.enabled)
     Click(Q.frame.shareAll); eq(#offers,1); eq(Q.frame.shareAll:GetText(),'Stop all'); assert(not Q.frame.share.enabled)
     Click(Q.frame.shareAll); eq(Q.shareAllQueue,nil); eq(Q.frame.shareAll:GetText(),'Share all')
-    Q.OpenTalents(); assert(not Q.frame.shareAll:IsShown())
+    Click(Q.frame.tabs.group); assert(not Q.frame.shareAll:IsShown() and not Q.frame.tabs.talents)
 end)
 QuestLogPushQuest,C_QuestLog.IsPushableQuest=originalPush,originalPushable
 Q.StopShareAll(); resetPQ()

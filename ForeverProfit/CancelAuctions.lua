@@ -75,7 +75,7 @@ function FP.StartCancelBatch(plan)
     if FP.CancelBatchBusy() or not plan or #plan.items == 0 or not FP.ahOpen or FP.Call(InCombatLockdown) or
         plan.character ~= FP.CharacterKey() or plan.market ~= FP.marketKey or plan.visit ~= FP.cancelVisit then return false end
     if not fullList() then FP.cancelNotice = "Refresh the auction list, then review Cancel all again."; FP.Refresh(); return false end
-    if FP.scanner.job then FP.CancelScan("Preparing auction cancellations.", false) end
+    FP.YieldScanToSearch("CancelAuction")
     FP.cancelBatch = {plan = FP.Copy(plan), index = 1, done = 0, skipped = 0, nextAt = GetTime()}
     FP.cancelNotice = "Waiting for the server. " .. describe(FP.cancelBatch)
     FP.CancelBatchTick() -- The first request also runs directly from the review button's click.

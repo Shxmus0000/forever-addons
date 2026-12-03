@@ -32,8 +32,15 @@ FP.ActiveSearchScan = searchJob
 function FP.IsScanActive(job) return job ~= nil and (S.job == job or S.purchaseJob == job) end
 
 function FP.ScanAllowsDealBuy()
-    return not S.purchaseJob and (not S.job or S.job.purchaseHold ~= nil or
-        S.job.kind == "full" and S.job.phase ~= "request")
+    return not S.purchaseJob and (not S.job or S.job.purpose ~= "dealBuy")
+end
+
+function FP.HoldScanForPurchase()
+    local job = S.job
+    if job and job.purpose ~= "dealBuy" and (job.kind ~= "full" or job.phase == "request") then
+        job.purchaseHold = job.purchaseHold or job.external and job.external.started or clock()
+        job.external = {kind = "purchase", started = job.purchaseHold, expires = clock() + SEARCH_TIMEOUT}
+    end
 end
 
 function FP.ReleasePurchaseScanHold()
@@ -203,7 +210,7 @@ function FP.ScanProgress(job, ended)
     end
     if job.purchaseHold then return title .. counts .. " - buying; resumes automatically", value, "warning" end
     if job.external and (job.kind ~= "full" or job.phase == "request") then
-        return title .. counts .. " - paused for AH search", value, "warning"
+        return title .. counts .. " - paused for auction controls", value, "warning"
     end
     if job.kind == "full" and (job.phase == "request" or job.phase == "waiting") then
         if job.phase == "request" then return title .. " - preparing", nil, "warning" end
@@ -271,7 +278,7 @@ function FP.CancelScan(reason, pauseAutomatic)
 end
 
 -- Merely changing tabs never abandons a scan. A native item/browse request
--- briefly owns the search channel; completed targets and the current target
+-- owns the search channel until the player leaves the native results; completed targets
 -- remain queued. Replication uses a separate result buffer and can keep reading.
 function FP.YieldScanToSearch(request, key)
     local job = searchJob() or S.lateFull
@@ -286,7 +293,7 @@ function FP.YieldScanToSearch(request, key)
         expires = clock() + SEARCH_TIMEOUT}
     S.nextRequest = math.max(S.nextRequest, clock() + REQUEST_GAP)
     if job.kind ~= "full" then
-        notify("Scan waiting for the current auction search; progress kept.")
+        notify("Scan paused for auction controls; progress kept. Return to an addon tab to resume.")
     end
 end
 
@@ -303,6 +310,24 @@ end
 
 local function resumeAfterSearch(job, now, api)
     local external = job.external
+    local ah, modes = AuctionHouseFrame, AuctionHouseFrameDisplayMode
+    if ah and ah:IsVisible() and job.purpose ~= "dealBuy" then
+        local search = ah.SearchBar and ah.SearchBar.SearchBox
+        local popup = ah.BuyDialog and ah.BuyDialog:IsShown() or FP.Call(StaticPopup_FindVisible, "BUYOUT_AUCTION") or
+            FP.Call(StaticPopup_FindVisible, "BID_AUCTION")
+        local mode = ah.GetDisplayMode and ah:GetDisplayMode()
+        local nativeResults = external and modes and mode and (mode == modes.Buy or mode == modes.ItemBuy or
+            mode == modes.CommoditiesBuy or mode == modes.ItemSell or mode == modes.CommoditiesSell or
+            mode == modes.WoWTokenBuy or mode == modes.WoWTokenSell)
+        if (search and search.HasFocus and search:HasFocus()) or popup or nativeResults or FP.CancelBatchBusy() then
+            -- Native pages share the search cache. A result event is not the end
+            -- of the interaction: the player may still select a row or buy it.
+            external = external or {kind = "interaction", started = now}
+            job.external = external
+            external.expires, external.readyAt = now + SEARCH_TIMEOUT, now + REQUEST_GAP
+            return false
+        end
+    end
     if not external then return true end
     local readyAt = external.readyAt or external.expires
     if now < readyAt or now < S.nextRequest then return false end
@@ -451,10 +476,7 @@ function FP.StartTargetScan(scope, recipeID, options)
         automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock() }
     if alongside then
         S.purchaseJob = job
-        if S.job and (S.job.kind ~= "full" or S.job.phase == "request") then
-            S.job.purchaseHold = S.job.purchaseHold or S.job.external and S.job.external.started or clock()
-            S.job.external = {kind = "purchase", started = S.job.purchaseHold, expires = clock() + SEARCH_TIMEOUT}
-        end
+        FP.HoldScanForPurchase()
     else S.job = job end
     if options.purpose == "listed" then
         for _, target in ipairs(targets) do FP.CompetitionCheck(target.key, "pending") end

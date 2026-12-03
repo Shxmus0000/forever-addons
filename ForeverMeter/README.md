@@ -1,5 +1,7 @@
 # Forever Meter
 
+Left-click the pocket watch on the minimap to toggle the primary meter. Right-click for character statistics. Drag to save its position for this character. New profiles use the suite's amber heading colour. Both meters keep the accent you select in **Menu → UI colour**.
+
 A standalone combat meter for **World of Warcraft: Forever** (interface 16001). It uses Blizzard's combat sessions and two independently positioned windows. The first opens on damage done. The optional second opens on healing done.
 
 ## Getting started
@@ -20,6 +22,7 @@ Install the `ForeverMeter` folder under `_forever_/Interface/AddOns/` and restar
 | Menu → UI colour | Select a preset to recolour both meters, ability breakdowns and character statistics. The same character preference is available under Settings → AddOns → Forever Meter. Player bars use their class colours. |
 | Drag title / bottom-right grip | Move or resize a window. Menu → Lock window fixes both in place. |
 | Menu → Show second meter | Keep two different metrics or fights visible together. |
+| Menu → Last activity recap or `/fm recap` | Reopen your latest battleground, dungeon or raid recap. |
 | Menu → Battleground statistics or `/fm pvp` | View lifetime matches played, wins, losses and win rate for each battleground. |
 | Menu → All character statistics or `/fm stats` | Browse every statistic listed by WoW. Search by name or category, then scroll or page through matching entries. |
 | `/fm`, `/fm show`, `/fm hide` | Toggle, show or hide the primary meter. `/fm second` toggles the second. |
@@ -32,6 +35,14 @@ In a battleground the rankings, totals, percentages, bars and copy report use fr
 The statistics browser reads the same character counters as WoW's Statistics page. It includes Alterac Valley, Arathi Basin, Darkspear Islands and Warsong Gulch when their counters are available. A star beside losses means the addon calculated played minus wins, subtracting separately reported draws when available. Unreported draws can therefore count toward starred losses. A dash means a value is unavailable or a win rate has no matches to use. [Blizzard's Forever statistics UI](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Statistics/Camelot/StatisticsFrame.lua)
 
 Forever Meter saves window settings per character. Upgrading removes the old saved fight exclusions and Overall snapshots. The client supplies any history available before the first Clear. Lifetime statistics stay with the character when combat is cleared. If the window suggests enabling tracking, search for **Damage Meter** in WoW Options.
+
+## Activity recaps
+
+At the end of a battleground, the recap shows the result, duration, honour gained, killing blows, deaths, and personal damage and healing with your rank among friendlies. Map-specific objectives appear with the names and values the scoreboard supplies, including zero flag returns. Late scoreboard updates refresh the recap in place. [Forever PvP scoreboard API](https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/PvpInfoDocumentation.lua)
+
+Dungeon and raid recaps combine tracked trash and boss pulls. They show your damage and healing, rank among observed group members, deaths, bosses defeated, failed boss attempts and time tracked. A recognised final boss, completed instance lockout or group-finder completion opens the recap. Leaving after activity without a completion signal shows **Left instance**. Tracking starts when you enter the instance, reload the UI or clear the meter. Tied totals share a rank. A dash marks an unavailable amount, and a rank appears once the comparison data is readable. [Forever combat sessions](https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/DamageMeterDocumentation.lua)
+
+Only the most recent recap is kept in memory. **Clear** discards it along with tracked pulls. Reloading the UI or logging out also discards it. Lifetime character statistics remain available under `/fm pvp` and `/fm stats`.
 
 ## Analysis of the installed Details build
 

@@ -26,6 +26,7 @@ function FP.ShowDealBuyUI()
         end)
         f.chain:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.footer = FP.Label(f, "", 20, -313, 530, nil, FP.Palette.muted)
+        f.skipMaterial = FP.Button(f, "Skip material", 402, -340, 148, function() FP.SkipCurrentPlanMaterial() end)
         f:HookScript("OnHide", function() if not f.suspended then FP.StopDealBuy() end end)
     end
     f:Show();FP.RefreshDealBuyUI()
@@ -42,9 +43,12 @@ function FP.RefreshDealBuyUI()
     if not f:IsVisible() then return end
     f.chain:SetChecked(FP.db.settings.chainBuyConfirmations == true)
     f.chain:SetEnabled(not job.commodity)
-    f.title:SetText(job.mode == "item" and "Buy quantity" or job.mode == "vendor" and "Buy for vendoring" or "Buy for disenchanting")
+    f.skipMaterial:SetShown(job.checkout ~= nil)
+    f.skipMaterial:SetEnabled(not job.pending and job.phase ~= "complete" and job.phase ~= "stopped")
+    f.title:SetText(job.checkout and "Buy profession plan" or job.mode == "item" and "Buy quantity" or job.mode == "vendor" and "Buy for vendoring" or "Buy for disenchanting")
     f.fpTitleIcon:SetTexture(FP.ThemeIcon(job.mode == "item" and "shopping" or job.mode == "vendor" and "vendor" or "disenchant"))
-    f.footer:SetText(job.mode == "item" and "Cheapest whole auctions first. Confirm each buyout in WoW; collect purchases from mail." or
+    f.footer:SetText(job.checkout and "Confirm the shown cost in WoW. Your next material opens after the purchase receipt." or
+        job.mode == "item" and "Cheapest whole auctions first. Confirm each buyout in WoW; collect purchases from mail." or
         job.mode == "vendor" and "Confirm each purchase in WoW. Collect the items from mail, then sell to a vendor." or
         "Confirm each buyout in WoW. Purchases arrive by mail. DE values are estimates.")
     -- Keep the native buyout popup above this helper without modifying its frame.

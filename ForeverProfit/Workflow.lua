@@ -226,7 +226,7 @@ function FP.WorkflowState()
         end
         return setStep(state, "Buy", "Buy remaining materials", row.missing .. "x " .. FP.ItemName(row.itemID) ..
             ". Find opens the buy screen with the missing quantity. Confirm the purchase there.",
-            "find", "Find " .. row.missing .. " on AH", FP.ahOpen and not FP.scanner.job)
+            "find", "Find " .. row.missing .. " on AH", FP.ahOpen)
     end
     local step = list.steps[1]
     if step then

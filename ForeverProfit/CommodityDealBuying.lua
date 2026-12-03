@@ -4,9 +4,9 @@ local function integer(value) return FP.Positive(value) and value == math.floor(
 
 -- Commodities buy from the cheapest price bands in order. Stop before an
 -- unprofitable or ownership-uncertain band; it cannot be skipped by the buyer.
-function FP.CommodityDealPurchasePlan(rows, key, vendor, quantity, gold)
+local function commodityPlan(rows, key, quantity, gold, vendor)
     local plan = {items = {}, quantity = 0, cost = 0, profit = 0, requested = quantity}
-    if not FP.DealBuyQuantity(quantity) or not FP.Positive(vendor) or not FP.Finite(gold) then return plan end
+    if not FP.DealBuyQuantity(quantity) or not FP.Finite(gold) then return plan end
     local bands = {}
     for _, row in ipairs(rows or {}) do
         if not integer(row.unitPrice) then return plan end
@@ -14,18 +14,27 @@ function FP.CommodityDealPurchasePlan(rows, key, vendor, quantity, gold)
     end
     table.sort(bands, function(a, b) return a.unitPrice < b.unitPrice end)
     for _, row in ipairs(bands) do
-        if not integer(row.quantity) or row.unitPrice >= vendor or
+        if not integer(row.quantity) or (vendor and row.unitPrice >= vendor) or
             row.containsOwnerItem ~= false or row.containsAccountItem ~= false then break end
         local count = math.min(row.quantity, quantity - plan.quantity, math.floor((gold - plan.cost) / row.unitPrice))
         if count <= 0 then break end
         plan.quantity, plan.cost = plan.quantity + count, plan.cost + count * row.unitPrice
         if plan.quantity == quantity then break end
     end
-    plan.profit = vendor * plan.quantity - plan.cost
+    if vendor then plan.profit = vendor * plan.quantity - plan.cost end
     if plan.quantity > 0 then
         plan.items[1] = {commodity = true, itemKey = key, quantity = plan.quantity, buyoutAmount = plan.cost, profit = plan.profit}
     end
     return plan
+end
+
+function FP.CommodityDealPurchasePlan(rows, key, vendor, quantity, gold)
+    if not FP.Positive(vendor) then return commodityPlan({}, key, quantity, gold) end
+    return commodityPlan(rows, key, quantity, gold, vendor)
+end
+
+function FP.CommodityMaterialPurchasePlan(rows, key, quantity, gold)
+    return commodityPlan(rows, key, quantity, gold)
 end
 
 function FP.OpenCommodityDealBuy(job, offer)
@@ -65,7 +74,8 @@ local function finish(job, pending, intent)
     job.done, job.spent = job.done + pending.offer.quantity, job.spent + cost
     if job.phase == "stopped" then FP.UpdateDealBuy(job, "Stopped. The last purchase was confirmed.")
     elseif job.done >= job.requested then
-        job.phase = "complete";FP.UpdateDealBuy(job, "Quantity purchased. Collect your items from mail, then sell to a vendor.")
+        job.phase = "complete";FP.UpdateDealBuy(job, job.mode == "vendor" and
+            "Quantity purchased. Collect your items from mail, then sell to a vendor." or "Quantity purchased. Collect your materials from mail.")
     else
         job.phase = "paused";FP.UpdateDealBuy(job, "Available quantity purchased. Refresh prices to check the remaining quantity.")
     end
@@ -95,7 +105,7 @@ function FP.CommodityDealBuyEvent(job, event, a, b)
     end
     if event == "COMMODITY_PRICE_UPDATED" and not pending.submitted and FP.DealBuyNativePopup(pending) then
         if not integer(a) or not integer(b) or b > pending.offer.buyoutAmount or b > (FP.Call(GetMoney) or 0) or
-            b >= job.estimate.net * pending.offer.quantity then
+            (job.mode == "vendor" and b >= job.estimate.net * pending.offer.quantity) then
             FP.RejectDealBuy(job, "The server quote changed. Refresh prices and review the new cost before buying.")
         else pending.quotedCost = b end
     elseif (event == "COMMODITY_PURCHASED" and a == job.key.itemID) or event == "COMMODITY_PURCHASE_SUCCEEDED" then

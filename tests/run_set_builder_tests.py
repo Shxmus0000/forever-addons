@@ -10,6 +10,7 @@ from lupa.lua51 import LuaRuntime
 runtime = LuaRuntime(unpack_returned_tuples=True)
 tests = ROOT / "addons/tests"
 runtime.execute((tests / "wow_mock.lua").read_text("utf-8"))
+runtime.execute((tests / "set_builder_model_mock.lua").read_text("utf-8"))
 folder = ROOT / "addons/ForeverSetBuilder"
 namespace = runtime.table()
 for line in (folder / "ForeverSetBuilder.toc").read_text().splitlines():
@@ -21,5 +22,7 @@ runtime.execute((tests / "set_builder_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_planning_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_guided_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_effect_tests.lua").read_text("utf-8"))
+runtime.execute((tests / "set_builder_preview_tests.lua").read_text("utf-8"))
+runtime.execute((tests / "talent_guide_tests.lua").read_text("utf-8"))
 subprocess.run([sys.executable,str(tests / "test_set_item_effects.py")],check=True)
 subprocess.run([sys.executable,str(tests / "test_set_level_talents.py")],check=True)

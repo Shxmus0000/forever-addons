@@ -3,7 +3,7 @@ local gold, muted = FP.Palette.heading, FP.Palette.muted
 local LIST_WIDTH, LIST_HEIGHT, POOL_SIZE = 416, 294, 16
 
 local function busy()
-    return FP.scanner.job ~= nil or FP.FullScanActive() or FP.DealBuyBusy() or FP.CancelBatchBusy()
+    return FP.DealBuyBusy() or FP.CancelBatchBusy()
 end
 
 local function keyFor(kind, data)

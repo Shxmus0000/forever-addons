@@ -2,36 +2,10 @@ local _,Q=...
 local root="Interface\\Icons\\"
 Q.icons={route=root.."INV_Misc_Map_01",pickup=root.."INV_Misc_Note_01",objective=root.."INV_Sword_04",
     turnin=root.."INV_Misc_Coin_01",share=root.."INV_Misc_Note_02",group=root.."INV_Misc_GroupNeedMore",
-    warnings=root.."Spell_Shadow_SoulLeech_3",dungeons=root.."INV_Misc_Key_14",raids=root.."INV_Helmet_06",
-    talents=root.."INV_Misc_Book_09"}
-Q.talentIcons={}
+    warnings=root.."Spell_Shadow_SoulLeech_3",dungeons=root.."INV_Misc_Key_14",raids=root.."INV_Helmet_06"}
 
 function Q.ClassIcon(class)
     return class and (root.."ClassIcon_"..class) or Q.icons.group
-end
-
-function Q.SpellIcon(spell)
-    if C_Spell and C_Spell.GetSpellTexture and spell then
-        local ok,icon=pcall(C_Spell.GetSpellTexture,spell)
-        if ok and icon and icon~=0 then return icon end
-    end
-end
-
-function Q.TalentIcon(plan,talent)
-    return Q.talentIcons[plan.class..":"..talent[1]] or Q.SpellIcon(talent[2]) or Q.ClassIcon(plan.class)
-end
-
-function Q.BuildIcon(plan)
-    -- Use the deepest selected talent in the build's most-invested tree.
-    local totals={0,0,0}
-    for _,t in ipairs(plan.data.talents) do totals[t[3]+1]=totals[t[3]+1]+(plan.target[t[1]] or 0) end
-    local tree=1
-    for i=2,3 do if totals[i]>totals[tree] then tree=i end end
-    local chosen
-    for _,t in ipairs(plan.data.talents) do
-        if t[3]+1==tree and (plan.target[t[1]] or 0)>0 and (not chosen or t[5]>chosen[5]) then chosen=t end
-    end
-    return chosen and Q.TalentIcon(plan,chosen) or Q.ClassIcon(plan.class)
 end
 
 function Q.MemberIcon(name)

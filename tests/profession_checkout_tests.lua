@@ -1,0 +1,154 @@
+local api = ForeverProfitPlansAPI
+local function findControl(root, kind, text)
+    if root.kind == kind and root:GetText() == text then return root end
+    for _, child in ipairs(root.children) do
+        local found = findControl(child, kind, text)
+        if found then return found end
+    end
+end
+
+test('workspace navigation generates a plan from live skill and credits bags and inbound mail', function()
+    resetMarket()
+    ROSTER, PROFESSION_ROWS = {1}, {{id=165, name="Leatherworking", rank=215, max=225}}
+    GetProfessions = function() return 1 end
+    GetProfessionInfo = function() return "Leatherworking", 0, PROFESSION_ROWS[1].rank, 225, 0, 0, 165 end
+    FP.AccountMarket().inventory = nil
+    BAGS[4304] = 10
+    C_Item.GetItemCount = function(id) return BAGS[id] or 0 end
+    FP.ConfirmShoppingPurchase(4304, 5)
+    near(api.CountStock(4304),15)
+    FP.Navigate("professions", nil, true)
+    Click(assert(findControl(FP.professionsFrame, "Button", "Skill plan")))
+    local view = ForeverProfessionPlansFrame
+    assert(FP.frame.activeView == view and view.fpDocked and view.fpTitleIcon and view.fpWoWWindow)
+    local range = ForeverProfessionPlansDB.ranges.Leatherworking
+    local target = assert(findControl(view, "EditBox", tostring(range.target)))
+    target:SetText("225")
+    Click(findControl(view, "Button", "Generate plan"))
+    assert(findControl(view, "FontString", "Leatherworking   215 to 225"))
+    Click(findControl(view, "Button", "Shopping list"))
+    local function hasRow(pattern)
+        for _, f in ipairs(FRAMES) do
+            if f.kind == "FontString" and f:IsVisible() and f:GetText():find(pattern,1,true) then return true end
+        end
+    end
+    assert(hasRow("125 x Thick Leather") and hasRow("40 x Silken Thread"))
+    FP.ahOpen = false
+    Click(findControl(view, "Button", "Buy entire plan"))
+    assert(api.Status("Leatherworking/current/225"):find("Open the auction house",1,true))
+    PROFESSION_ROWS[1].rank = 220
+    PLAN_EVENTS(nil,"SKILL_LINES_CHANGED"); CLOCK=CLOCK+2; view:GetScript("OnUpdate")(view)
+    assert(hasRow("55 x Thick Leather") and hasRow("20 x Silken Thread"))
+    target:SetText("221")
+    Click(findControl(view, "Button", "Buy entire plan"))
+    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221 and api.Status("Leatherworking/current/221"))
+    target:SetText("999")
+    Click(findControl(view, "Button", "Buy entire plan"))
+    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221)
+    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 225")
+    PROFESSION_ROWS[1].rank = 230
+    Click(findControl(view, "Button", "Generate plan"))
+    assert(hasRow("Target reached.") and ForeverProfessionPlansDB.ranges.Leatherworking.target==225)
+    FP.frame:Hide()
+end)
+
+test('215 to 225 Leatherworking scans and buys the missing thread and leather from one plan', function()
+    local s=VendorBuyFixture(true)
+    PROFESSION_ROWS[1].rank=215
+    BAGS[4304]=10; FP.ConfirmShoppingPurchase(4304,5)
+    C_AuctionHouse.GetNumCommoditySearchResults=function() return 1 end
+    C_AuctionHouse.GetCommoditySearchResultInfo=function(id)
+        return {unitPrice=id==4291 and 2 or 10,quantity=500,containsOwnerItem=false,containsAccountItem=false}
+    end
+    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 225")
+    local view=ForeverProfessionPlansFrame
+    Click(findControl(view,"Button","Refresh prices"))
+    assert(FP.scanner.job and FP.scanner.job.purpose=="professionPlans" and #FP.scanner.job.targets==2)
+    s.responses()
+    Click(findControl(view,"Button","Buy entire plan"))
+    for i, line in ipairs({{4291,40},{4304,125}}) do
+        s.responses()
+        local job=FP.dealBuy
+        near(job.key.itemID,line[1]); near(job.requested,line[2]); near(#s.buys,i-1)
+        Click(FP.dealBuyFrame.buy); s.acceptCommodity()
+        FP.PlanCheckoutTick(); assert(job.pending)
+        events.dispatch(nil,"COMMODITY_PURCHASED",line[1],line[2])
+        events.dispatch(nil,"COMMODITY_PURCHASE_SUCCEEDED")
+        s.commodityPopup:Hide(); s.tick(); FP.PlanCheckoutTick()
+        near(job.done,line[2])
+    end
+    near(api.CountStock(4304),140); near(api.CountStock(4291),40)
+    assert(api.Status("Leatherworking/current/225"):find("All materials covered",1,true))
+    assert(not FP.dealBuyFrame:IsShown())
+    FP.frame:Hide()
+end)
+
+test('plan checkout buys non-profitable commodities at reviewed prices and advances only on a receipt', function()
+    local s = VendorBuyFixture(true, {{unitPrice=500,quantity=10,containsOwnerItem=false,containsAccountItem=false}})
+    local needs = function()
+        return {[90001]=math.max(0,3-api.CountStock(90001)), [90002]=2}
+    end
+    api.Buy("materials", needs)
+    s.responses()
+    local first = FP.dealBuy
+    assert(first.commodity and first.mode=="item" and first.phase=="ready"); near(first.plan.cost,1500)
+    Click(FP.dealBuyFrame.buy); s.commodityPopup:Hide(); s.tick()
+    assert(first.phase=="ready"); near(#s.buys,0)
+    Click(FP.dealBuyFrame.buy); s.acceptCommodity()
+    FP.PlanCheckoutTick(); assert(FP.dealBuy==first and first.pending); near(#s.buys,1)
+    s.ackCommodity(); s.tick(); FP.PlanCheckoutTick()
+    near(first.done,3); near(api.CountStock(90001),3); near(FP.dealBuy.key.itemID,90002)
+    near(FP.dealBuy.requested,2); near(#s.buys,1)
+    Click(FP.dealBuyFrame.skipMaterial); assert(api.Status("materials"):find("1 material skipped",1,true))
+end)
+
+test('changing the target replaces an unsubmitted basket and respects a pending receipt', function()
+    local s=VendorBuyFixture(true)
+    api.Buy("target225",function() return {[90001]=8} end); s.responses()
+    local old=FP.dealBuy
+    api.Buy("target220",function() return {[90001]=3} end); s.responses()
+    assert(old.phase=="stopped" and old~=FP.dealBuy); near(FP.dealBuy.requested,3)
+    Click(FP.dealBuyFrame.buy); s.acceptCommodity()
+    api.Buy("target226",function() return {[90001]=12} end)
+    near(FP.dealBuy.requested,3); near(#s.buys,1)
+    s.ackCommodity(); s.tick(); FP.PlanCheckoutTick()
+end)
+
+test('individual plan auctions retain native buyout, receipt and quantity checks', function()
+    local s=AuctionBuyFixture()
+    local remaining=2
+    api.Buy("equipment",function() return {[90001]=remaining} end)
+    s.responses()
+    assert(FP.dealBuy.mode=="item" and not FP.dealBuy.commodity and FP.dealBuy.phase=="ready")
+    s.buy(); s.ack(101); FP.PlanCheckoutTick(); near(FP.dealBuy.done,1)
+    remaining=0
+    assert(not FP.BuyNextDealAuction() and FP.dealBuy.phase=="stopped"); near(#s.buys,1)
+    api.Buy("equipment",function() return {} end)
+    near(#s.buys,1)
+end)
+
+test('plan checkout splits large materials and preserves incomplete commodity demand', function()
+    local s=VendorBuyFixture(true, {{unitPrice=1,quantity=203,containsOwnerItem=false,containsAccountItem=false}})
+    api.Buy("large",function() return {[90001]=203} end); s.responses()
+    near(FP.dealBuy.requested,200)
+    Click(FP.dealBuyFrame.buy); s.acceptCommodity(); s.ackCommodity(); s.tick(); FP.PlanCheckoutTick()
+    near(FP.dealBuy.requested,3); s.bands[1].quantity=1; s.responses()
+    Click(FP.dealBuyFrame.buy); s.acceptCommodity(); s.ackCommodity(); s.tick(); FP.PlanCheckoutTick()
+    near(FP.dealBuy.done,1); assert(FP.dealBuy.phase=="paused"); near(#s.buys,2)
+    Click(FP.dealBuyFrame.skipMaterial)
+end)
+
+test('vendor-only patterns are bought at the matching merchant and await bag delivery', function()
+    resetMarket(); FP.AccountMarket().inventory=nil
+    local id, bought = 15725, 0
+    MerchantFrame=CreateFrame("Frame"); GetMerchantNumItems=function() return 1 end
+    GetMerchantItemLink=function() return "item:111" end
+    C_MerchantFrame={GetItemInfo=function() return {price=10000,stackCount=1,numAvailable=1,isPurchasable=true} end}
+    BuyMerchantItem=function(slot, qty) near(slot,1); near(qty,1); bought=bought+1 end
+    GetMoney=function() return 20000 end
+    local function needs() return BAGS[id] and {} or {[id]=1} end
+    api.Buy("pattern",needs); near(bought,0); assert(not FP.dealBuy)
+    GetMerchantItemLink=function() return "item:"..id end
+    api.Buy("pattern",needs); api.Buy("pattern",needs); near(bought,1)
+    BAGS[id]=1; FP.PlanCheckoutTick(); assert(api.Status("pattern"):find("All materials covered",1,true))
+end)

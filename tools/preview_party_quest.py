@@ -17,12 +17,7 @@ lua.execute('''
     PQ.Replan(); if not PQ.frame then PQ.CreateUI() end
     PQ.frame:Show(); PQ.frame.tab='route'; PQ.RefreshUI()
 ''')
-if '--talents' in sys.argv:
-    lua.execute('''
-        local p=TalentFixture(); PQ.OpenTalents(); PQ.frame.talentClass='MAGE'; PQ.frame.talentBuild=p.build.id
-        PQ.frame.talentOrder=false; PQ.frame.talentLevel=20; PQ.frame.talentControls.level:SetText('20'); PQ.RefreshUI()
-    ''')
-elif '--dungeons' in sys.argv:
+if '--dungeons' in sys.argv:
     lua.execute('''
         DungeonFixture(); PQ.OpenDungeons(); PQ.SelectDungeon(900)
         local peer=member({}, {[11]=true,[12]=true}); peer.dungeonChecked={[11]=true,[12]=true}
@@ -102,7 +97,7 @@ for _, control in lua.globals().FRAMES.items():
             for index,line in enumerate(lines[:2]): text(x,y+index*15,line,n,color,w)
         else: text(x,y,raw,n,color,w)
 text(20,height+34,'OFFLINE LAYOUT PREVIEW • Sample party • Actual Lua controls; fonts and native art approximated',10,'#879ca8')
-suffix='talents' if '--talents' in sys.argv else 'dungeons' if '--dungeons' in sys.argv else 'raids' if '--raids' in sys.argv else 'empty' if '--empty' in sys.argv else 'catalog' if '--catalog' in sys.argv else 'preview'
+suffix='dungeons' if '--dungeons' in sys.argv else 'raids' if '--raids' in sys.argv else 'empty' if '--empty' in sys.argv else 'catalog' if '--catalog' in sys.argv else 'preview'
 out=ROOT/f'outputs/ForeverPartyQuest-{lua.globals().PQ.version}-{suffix}.png'
 image.save(out)
 print(out)

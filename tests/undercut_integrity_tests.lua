@@ -99,6 +99,7 @@ test('native commodity and item refreshes yield the scan before unkeyed completi
     C_AuctionHouse.RefreshCommoditySearchResults=function() end;S.hooked=nil;FP.ScannerHooks()
     C_AuctionHouse.RefreshCommoditySearchResults(999);assert(job.external and job.external.itemID==999)
     s.received();near(job.done,0);FP.ScanForegroundEvent('item',999,true);tick()
+    assert(job.external);AuctionHouseFrame:SetDisplayMode(FP.sellingMode);tick()
     assert(not job.external);near(job.done,0);FP.CancelScan()
 end)
 

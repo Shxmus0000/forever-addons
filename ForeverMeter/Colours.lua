@@ -5,7 +5,7 @@ Meter.presets = {
     {name = "Blue",    0.44, 0.72, 1.00},
     {name = "Violet",  0.76, 0.64, 1.00},
     {name = "Rose",    1.00, 0.59, 0.73},
-    {name = "Amber",   1.00, 0.78, 0.39},
+    {name = "Amber",   unpack(Meter.SuiteUI.colors.heading)},
     {name = "Emerald", 0.44, 0.89, 0.57},
     {name = "Slate",   0.76, 0.81, 0.87},
 }
@@ -17,10 +17,9 @@ end
 
 for _, preset in ipairs(Meter.presets) do
     byName[preset.name] = preset
-    preset.panel = tint(preset, 0.016, 0.06)
-    preset.header = tint(preset, 0.010, 0.20)
-    preset.button = tint(preset, 0.044, 0.13)
-    preset.row = tint(preset, 0.05, 0.085)
+    local colors = Meter.SuiteUI.colors
+    preset.panel, preset.header = colors.window, colors.header
+    preset.button, preset.row = colors.stripe, colors.row
     preset.highlight = tint(preset, 0.025, 0.62)
     preset.bar = tint(preset, 0, 0.68)
 end
@@ -52,7 +51,7 @@ function Meter.colourBar(bar, alpha)
 end
 
 local function apply(name)
-    local preset = byName[name] or Meter.presets[1]
+    local preset = byName[name] or byName.Amber
     ForeverMeterDB.colour = preset.name
     if Meter.colour == preset then return end
     Meter.colour = preset
@@ -70,7 +69,7 @@ function Meter.initColours(saved)
     if not (Settings and Settings.RegisterProxySetting and Settings.CreateDropdown) then return end
     local category = Settings.RegisterVerticalLayoutCategory("Forever Meter")
     setting = Settings.RegisterProxySetting(category, "ForeverMeterUIColor", Settings.VarType.String,
-        "UI colour", Meter.presets[1].name, function() return Meter.colour.name end, apply)
+        "UI colour", byName.Amber.name, function() return Meter.colour.name end, apply)
     local function options()
         local list = Settings.CreateControlTextContainer()
         for _, preset in ipairs(Meter.presets) do

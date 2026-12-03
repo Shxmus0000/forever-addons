@@ -154,6 +154,7 @@ local function menuItems(view)
         {key = "colours", label = "UI colour", note = Meter.colour.name, swatch = Meter.colour},
         {key = "pvp", label = "Battleground statistics"},
         {key = "stats", label = "All character statistics"},
+        {key = "recap", label = "Last activity recap"},
         {key = "lock", label = view.saved.locked and "Unlock window" or "Lock window"},
         {key = "other", label = (other and other.saved.shown and "Hide " or "Show ") ..
             (view.index == 1 and "second meter" or "first meter")},
@@ -174,6 +175,9 @@ local function choose(view, item)
     elseif item.key == "pvp" or item.key == "stats" then
         leave(view)
         Meter.openStatistics(item.key)
+    elseif item.key == "recap" then
+        leave(view)
+        Meter.openRecap()
     elseif item.key == "report" then
         copyReport(view)
     elseif item.key == "lock" then
@@ -291,7 +295,9 @@ function Meter.render(view)
     view.back:SetShown(hasBack)
     view.clear:SetShown(page == "data")
     view.title:ClearAllPoints()
-    view.title:SetPoint("LEFT", view.header, "LEFT", hasBack and 54 or 8, 0)
+    local showLogo = not hasBack and not view.compact
+    view.logo:SetShown(showLogo)
+    view.title:SetPoint("LEFT", view.header, "LEFT", hasBack and 54 or showLogo and 31 or 8, 0)
     view.title:SetPoint("RIGHT", page == "data" and view.clear or view.menu, "LEFT", -4, 0)
     if page == "data" and view.actor then view.title:SetText(view.actor.name)
     else view.title:SetText(({metrics = "Choose metric", fights = "Choose fight", options = "Window options",
@@ -388,7 +394,7 @@ function Meter.setShown(view, visible)
 end
 
 function Meter.createWindow(index, saved)
-    local f = CreateFrame("Frame", "ForeverMeterWindow" .. index, UIParent)
+    local f = CreateFrame("Frame", "ForeverMeterWindow" .. index, UIParent, "BackdropTemplate")
     f:Hide()
     local v = {index = index, saved = saved, frame = f, rows = {}, metric = saved.metric,
         fight = saved.fight, fightLabel = saved.fight == "Current" and "Current fight" or "Overall",
@@ -399,7 +405,7 @@ function Meter.createWindow(index, saved)
     f:SetResizable(true)
     f:EnableMouse(true)
     f:EnableMouseWheel(true)
-    Meter.colourFill(f, "BACKGROUND", "panel", 0.95)
+    Meter.SuiteUI.surface(f)
     local header = CreateFrame("Frame", nil, f)
     v.header = header
     header:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2)
@@ -412,6 +418,7 @@ function Meter.createWindow(index, saved)
         if not saved.locked then v.moving = true; f:StartMoving() end
     end)
     header:SetScript("OnDragStop", function() finishMove(v) end)
+    v.logo = Meter.SuiteUI.icon(header, "Interface\\Icons\\INV_Misc_PocketWatch_01", 18, 7, -5)
     v.title = label(header, "GameFontNormal")
     Meter.accentText(v.title)
     v.back = button(header, "Back", function() leave(v) end)

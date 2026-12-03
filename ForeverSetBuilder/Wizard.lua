@@ -6,12 +6,13 @@ function B.createWizard(parent,label,button,surface,read,change)
     f:SetSize(786,530)
     f:SetFrameLevel(parent:GetFrameLevel()+20)
     f:EnableMouse(true)
-    surface(f,.052,.060,.073)
+    surface(f,"panel")
     f.step,f.page,f.order=1,1,true
     local render
     f.steps={}
     function f.setStep(step)
         f.step,f.page=step,1
+        if parent.preview then parent.preview:Hide() end
         if step==4 then
             parent.runWindow:Hide()
             f:Hide()
@@ -46,7 +47,7 @@ function B.createWizard(parent,label,button,surface,read,change)
     f.level.current=button(f.level,"Use character level",399,391,302,function()
         change("target",UnitLevel("player"))
     end)
-    f.level.professionNote=label(f.level,"GameFontHighlightSmall",83,430,620,{.68,.72,.76})
+    f.level.professionNote=label(f.level,"GameFontHighlightSmall",83,430,620,B.SuiteUI.colors.muted)
     f.level.professionNote:SetHeight(48)
     f.level.professionNote:SetJustifyV("TOP")
     f.talents=CreateFrame("Frame",nil,f)
@@ -72,16 +73,17 @@ function B.createWizard(parent,label,button,surface,read,change)
         local r=CreateFrame("Frame",nil,f.talents,"BackdropTemplate")
         r:SetPoint("TOPLEFT",f.talents,"TOPLEFT",18,-(202+(i-1)*33))
         r:SetSize(750,30)
-        surface(r,.10,.116,.132)
+        surface(r,"row")
         r.title=label(r,"GameFontHighlight",8,7,477)
         r.title:SetWordWrap(false)
-        r.tree=label(r,"GameFontHighlightSmall",490,9,195,{.68,.72,.76})
+        r.tree=label(r,"GameFontHighlightSmall",490,9,195,B.SuiteUI.colors.muted)
         r.rank=label(r,"GameFontNormal",692,7,50)
         f.talents.rows[i]=r
     end
     f.talents.previous=button(f.talents,"Previous",18,439,90,function() f.page=f.page-1; render() end)
     f.talents.next=button(f.talents,"Next",112,439,90,function() f.page=f.page+1; render() end)
     f.talents.page=label(f.talents,"GameFontHighlightSmall",217,446,90)
+    button(f.talents,"Live build guide",367,439,205,B.OpenTalents)
     f.talents.source=button(f.talents,"Role reference",580,439,188,function()
         f.source:SetShown(not f.source:IsShown())
     end)
@@ -107,8 +109,7 @@ function B.createWizard(parent,label,button,surface,read,change)
         if not info then return end
         local pref,ctx,rec=info.pref,info.ctx,info.recommendation
         for i,b in ipairs(f.steps) do
-            local title=({"1  Activity","2  Level","3  Talents","4  Gear + enchants"})[i]
-            b:SetText(i==f.step and "|cffffcf66"..title.."|r" or title)
+            B.SuiteUI.selectButton(b, i == f.step)
         end
         f.activity:SetShown(f.step==1)
         f.level:SetShown(f.step==2)
@@ -121,12 +122,12 @@ function B.createWizard(parent,label,button,surface,read,change)
         if f.step==1 then
             f.heading:SetText("Choose your activity")
             f.description:SetText("Plan a "..UnitClass("player").." for "..pref.mode..". Each talent group keeps a separate plan.")
-            f.activity.pve:SetText(pref.mode=="PvE" and "|cffffcf66PvE • Leveling and dungeons|r" or "PvE • Leveling and dungeons")
-            f.activity.pvp:SetText(pref.mode=="PvP" and "|cffffcf66PvP • Battlegrounds and world|r" or "PvP • Battlegrounds and world")
+            B.SuiteUI.selectButton(f.activity.pve, pref.mode == "PvE")
+            B.SuiteUI.selectButton(f.activity.pvp, pref.mode == "PvP")
         elseif f.step==2 then
             f.heading:SetText("Choose the target level")
             f.description:SetText(("Planning level %d • Character level %d • %s"):format(ctx.level,ctx.currentLevel or ctx.level,pref.mode))
-            for n,b in ipairs(f.level.buttons) do b:SetText(n==ctx.level and "|cffffcf66"..n.."|r" or tostring(n)) end
+            for n,b in ipairs(f.level.buttons) do B.SuiteUI.selectButton(b, n == ctx.level) end
             local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
             f.level.profession:SetText("Plan: "..profession[2])
             f.level.professionNote:SetText(profession[1]>0 and

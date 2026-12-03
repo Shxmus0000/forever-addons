@@ -12,40 +12,24 @@ FP.Icons = {
     budget = root .. "INV_Misc_Coin_01", gather = root .. "INV_Misc_Herb_01",
     alts = root .. "INV_Misc_GroupNeedMore", charts = root .. "INV_Misc_Note_02",
 }
-FP.Theme = {
-    window = {.035, .044, .052, 1}, panel = {.055, .066, .075, 1},
-    inset = {.035, .045, .052, 1}, header = {.095, .105, .112, 1},
-    stripe = {.078, .091, .101, 1}, row = {.058, .070, .080, 1},
-    selected = {.16, .155, .105, 1}, border = {.36, .31, .21, 1},
-}
+FP.Theme = FP.SuiteUI.colors
 local tabIcons = {Recipes = "recipes", Planning = "planning", Wishlist = "wishlist", History = "history",
     Professions = "professions", Settings = "settings", Materials = "shopping", ["Craft queue"] = "queue",
     General = "settings", Selling = "selling", ["Items in bags"] = "stock", ["Listed auctions"] = "selling",
     ["Vendor deals"] = "vendor", Disenchanting = "disenchant", Gathering = "gather", ["Alt crafting"] = "alts",
-    Budget = "budget", ["Gold budget"] = "budget", Charts = "charts", Levelling = "learning",
+    Budget = "budget", ["Gold budget"] = "budget", Charts = "charts", ["Skill-up costs"] = "learning",
     ["Learn recipes"] = "recipes", ["New recipes"] = "recipes", ["Costs & profit"] = "selling", Crafting = "queue"}
 
 function FP.ThemeIcon(key) return FP.Icons[key] or FP.Icons[tabIcons[key]] or FP.Icons.logo end
 
 -- Decoration uses fixed textures on existing frames, not per-frame animations
 -- or another event/update loop. None of these regions intercept mouse input.
-function FP.Surface(parent, x, y, width, height, role)
-    -- BackdropTemplate's opaque center occupies BACKGROUND. Place decoration
-    -- above it, below icons/text and below the native border's edge artwork.
-    local texture = parent:CreateTexture(nil, "BORDER", nil, -6)
-    texture:SetPoint("TOPLEFT", x, y); texture:SetSize(width, height)
-    texture:SetColorTexture(unpack(FP.Theme[role or "inset"]))
-    return texture
-end
+FP.Surface = FP.SuiteUI.region
 
 function FP.HeaderArt(frame, height)
     if frame.fpHeaderArt then return frame.fpHeaderArt end
-    local art = frame:CreateTexture(nil, "BORDER", nil, -5)
-    art:SetPoint("TOPLEFT", 4, -4); art:SetPoint("TOPRIGHT", -4, -4); art:SetHeight(height or 30)
-    art:SetColorTexture(unpack(FP.Theme.header)); frame.fpHeaderArt = art
-    local line = frame:CreateTexture(nil, "BORDER", nil, -4)
-    line:SetPoint("TOPLEFT", art, "BOTTOMLEFT", 0, 0); line:SetPoint("TOPRIGHT", art, "BOTTOMRIGHT", 0, 0)
-    line:SetHeight(1); line:SetColorTexture(.40, .33, .19, 1)
+    local art = FP.SuiteUI.header(frame, height or 30)
+    frame.fpHeaderArt = art
     return art
 end
 

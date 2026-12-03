@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.39.0"
+FP.version = "0.41.0"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)
@@ -56,6 +56,7 @@ function FP.Init()
     db.settings.duration = math.max(1, math.min(3, math.floor(db.settings.duration)))
     if type(db.settings.autoRecipeScan) ~= "boolean" then db.settings.autoRecipeScan = true end
     if type(db.settings.professionProfitableOnly) ~= "boolean" then db.settings.professionProfitableOnly = false end
+    if db.settings.recipeSort ~= "craft" and db.settings.recipeSort ~= "disenchant" then db.settings.recipeSort = "best" end
     if type(db.settings.auctionDisenchantProfit) ~= "boolean" then db.settings.auctionDisenchantProfit = false end
     if db.settings.auctionDisenchantSort ~= "desc" and db.settings.auctionDisenchantSort ~= "asc" then db.settings.auctionDisenchantSort = nil end
     for _, key in ipairs({"auctionSearchMinPrice", "auctionSearchMaxPrice"}) do

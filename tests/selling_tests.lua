@@ -279,11 +279,11 @@ test('uncertain account ownership never reports a clear market',function()
     local s=FP.AuctionCompetition(own);assert(s.status=='Ownership incomplete / rescan' and s.severity==-1)
 end)
 
-test('opening listed tools preserves recipe scans and queues the owned-list refresh',function()
+test('opening listed tools refreshes its independent owned buffer without replacing recipe scans',function()
     SellingFixture();NewAH();FP.ahAttached=nil;FP.AttachAuctionUI()
     local queries=0;C_AuctionHouse.QueryOwnedAuctions=function() queries=queries+1 end
     local job={kind='targets',automatic=true,purpose=nil,targets={}};FP.scanner.job=job
-    FP.ShowSellingTools('listed');assert(FP.scanner.job==job);near(queries,0);assert(FP.listed.needOwned)
+    FP.ShowSellingTools('listed');assert(FP.scanner.job==job);near(queries,1);assert(FP.listed.awaitOwned)
     local sent=0;C_AuctionHouse.SendSearchQuery=function() sent=sent+1 end
     FP.ListedTick();near(sent,0)
     FP.scanner.job=nil;FP.ListedTick();near(queries,1);assert(FP.listed.awaitOwned)

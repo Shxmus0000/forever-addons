@@ -1,8 +1,9 @@
-local Q=PQ
+local Q=B
 local tests=0
 local function test(name,fn) fn(); tests=tests+1; print("PASS talents: "..name) end
 function TalentFixture()
-    resetPQ()
+    Q.db = {}
+    UnitLevel = function() return 20 end
     C_SpecializationInfo=nil
     UnitClass=function() return "Mage","MAGE" end
     local c=Q.TalentData.classes.MAGE
@@ -124,15 +125,15 @@ test("native talent window shows advice and highlights next talent",function()
     assert(Q.talentOverlay.text:GetText():find("Respec needed"))
     Q.StopFollowingTalentBuild(); Q.RefreshTalentOverlay(); assert(not Q.talentOverlay:IsShown())
 end)
-test("talent browser keeps quest controls hidden and returns them on exit",function()
-    local p=TalentFixture(); Q.OpenTalents(); local f=Q.frame
-    f.talentClass="MAGE"; f.talentBuild=p.build.id; Q.RefreshUI()
-    assert(f.talentControls:IsVisible() and not f.auto:IsShown() and not f.sync:IsShown())
-    assert(f.rows[2].title:GetText()=="Live guidance")
-    Click(FindButton(f.talentControls,"View: allocation")); assert(f.talentOrder and f.total==53)
+test("live guide supports paging, switching views and clamping the preview level",function()
+    local p=TalentFixture(); Q.OpenTalents(); local f=Q.guideFrame
+    f.talentClass="MAGE"; f.talentBuild=p.build.id; Q.RefreshGuide()
+    assert(f.talentControls:IsVisible() and f.rows[2].name:GetText()=="Live guidance")
+    Click(FindButton(f.talentControls,"View: allocation")); assert(f.talentOrder and f.page:GetText()=="Page 1 of 8")
+    Click(f.nextPage); assert(f.offset==7 and f.previous:IsEnabled())
+    Click(f.previous); assert(f.offset==0)
     f.talentControls.level:SetText("99"); Click(FindButton(f.talentControls,"Set")); assert(f.talentLevel==60)
     f.talentControls.level:SetText("0"); Click(FindButton(f.talentControls,"Set")); assert(f.talentLevel==1)
-    f.tab="route"; Q.RefreshUI(); assert(f.sync:IsShown() and f.auto:IsShown() and not f.talentControls:IsShown())
 end)
 test("future talents are red, next is blue, and completed ranks retain final-rank tooltips",function()
     local p=TalentFixture()
@@ -168,7 +169,7 @@ test("future talents are red, next is blue, and completed ranks retain final-ran
 end)
 
 test("build browser tooltips report final rank independent of preview level",function()
-    local p=TalentFixture(); Q.OpenTalents(); local f=Q.frame
+    local p=TalentFixture(); Q.OpenTalents(); local f=Q.guideFrame
     f.talentClass="MAGE"; f.talentBuild=p.build.id; f.talentLevel=10
     for _,order in ipairs({false,true}) do
         f.talentOrder=order
@@ -242,8 +243,8 @@ test("unknown spec and unavailable target configuration suspend advice safely",f
 end)
 
 test("spec selector edits and clears an inactive guide without altering live guidance",function()
-    local first,second=dualFixture(); Q.OpenTalents(); local f=Q.frame
-    Q.SelectTalentGuideSpec(f,1); Q.RefreshUI()
+    local first,second=dualFixture(); Q.OpenTalents(); local f=Q.guideFrame
+    Q.SelectTalentGuideSpec(f,1); Q.RefreshGuide()
     Click(f.talentControls.spec); assert(f.talentSpec==2 and f.talentBuild==second.build.id)
     f.talentBuild=first.build.id; Click(f.talentControls.follow)
     assert(Q.FollowedTalentPlan(2)==first and Q.TalentAdvice().plan==first)
@@ -254,18 +255,17 @@ end)
 
 test("spec change event switches browser and native highlights to the active guide",function()
     local first,second,nodes=dualFixture()
-    Q.OpenTalents(); Q.SelectTalentGuideSpec(Q.frame,1); Q.RefreshUI()
+    Q.OpenTalents(); Q.SelectTalentGuideSpec(Q.guideFrame,1); Q.RefreshGuide()
     local native=PlayerSpellsFrame.TalentsFrame
     native.GetConfigID=function() return ACTIVE_SPEC==1 and 101 or 202 end
     -- Reuse pooled buttons, but no open tooltip in this test.
     GameTooltip=nil
     native:Show(); Q.RefreshTalentOverlay(); assert(Q.talentOverlay:IsShown())
-    local frame
-    for _,candidate in ipairs(FRAMES) do if candidate.scripts.OnEvent and candidate.scripts.OnUpdate then frame=candidate end end
+    local frame = ForeverSetBuilderTalentEvents
     assert(events.ACTIVE_TALENT_GROUP_CHANGED)
-    Q.initialized=true; ACTIVE_SPEC=2
+    ACTIVE_SPEC=2
     frame.scripts.OnEvent(frame,"ACTIVE_TALENT_GROUP_CHANGED",2,1)
-    assert(Q.frame.talentSpec==2 and Q.frame.talentBuild==second.build.id)
+    assert(Q.guideFrame.talentSpec==2 and Q.guideFrame.talentBuild==second.build.id)
     assert(Q.talentOverlay.title:GetText():find("Spec 2",1,true))
     assert(Q.talentOverlay.text:GetText():find("Build complete",1,true))
     for _,border in pairs(Q.talentBorders) do assert(not border:IsShown()) end
@@ -274,25 +274,29 @@ test("spec change event switches browser and native highlights to the active gui
     for i,t in ipairs(second.data.talents) do if t[1]==code then nodes[202][i].ranksPurchased=nodes[202][i].ranksPurchased-1 end end
     Q.RefreshTalentOverlay()
     assert(Q.talentHighlight:IsShown())
-    assert(Q.talentHighlight:GetParent().fpqTalentTip.build==second.build.name)
+    assert(Q.talentHighlight:GetParent().fsbTalentTip.build==second.build.name)
     ACTIVE_SPEC=1; frame.scripts.OnEvent(frame,"ACTIVE_TALENT_GROUP_CHANGED",1,2)
-    assert(Q.frame.talentSpec==1 and Q.frame.talentBuild==first.build.id)
-    assert(Q.talentHighlight:GetParent().fpqTalentTip.build==first.build.name)
+    assert(Q.guideFrame.talentSpec==1 and Q.guideFrame.talentBuild==first.build.id)
+    assert(Q.talentHighlight:GetParent().fsbTalentTip.build==first.build.name)
 end)
 test("main talent rows use native definition icons in both allocation and point order",function()
     local plan=TalentFixture(); local get=C_Traits.GetDefinitionInfo
     C_Traits.GetDefinitionInfo=function(id) local def=get(id); def.overrideIcon=10000+id; return def end
-    Q.OpenTalents(); local f=Q.frame; f.talentClass=plan.class; f.talentBuild=plan.build.id
+    Q.OpenTalents(); local f=Q.guideFrame; f.talentClass=plan.class; f.talentBuild=plan.build.id
     for _,order in ipairs({false,true}) do
-        f.talentOrder=order; Q.RefreshUI()
-        eq(f.rows[3].icon.texture,10002)
+        f.talentOrder=order; Q.RefreshGuide()
+        assert(f.rows[3].icon.texture == 10002)
     end
 end)
-test("main UI refresh replaces talent icons with quest and class icons",function()
-    TalentFixture(); Q.OpenTalents(); local f=Q.frame
-    f.tab='group'; Q.RefreshUI(); eq(f.rows[1].icon.texture,Q.ClassIcon('MAGE'))
-    f.tab='route'; Q.route={{id=1,key='objective:1:1',kind='objective',title='Wolves',text='Help',members={Q.me},progress={},point={map=100,x=.1,y=.1}}}
-    Q.shares={}; Q.RefreshUI(); eq(f.rows[1].icon.texture,Q.icons.objective)
-    for _,tab in pairs(f.tabs) do assert(tab.icon.texture) end
+test("imports Party Quest guides once and preserves the player's subsequent choices",function()
+    local first,second=dualFixture()
+    local old={talentBuilds={[1]={class="MAGE",id=first.build.id}},talentBuild={class="MAGE",id=second.build.id}}
+    local db={talentBuilds={[2]={class="MAGE",id=second.build.id}}}
+    Q.InitTalentGuide(db,old)
+    assert(Q.FollowedTalentPlan(1)==first and Q.FollowedTalentPlan(2)==second)
+    assert(Q.StopFollowingTalentBuild(1))
+    Q.InitTalentGuide(db,old)
+    assert(not Q.FollowedTalentPlan(1) and Q.FollowedTalentPlan(2)==second)
+    assert(old.talentBuilds[1].id==first.build.id)
 end)
 print(tests.." talent guide tests passed.")

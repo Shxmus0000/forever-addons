@@ -3,7 +3,8 @@ local panel, launcher, picker, levelPicker, group, active, ctx, profileID, lists
 local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
-local gold, white, muted = {1,.8,.38},{.93,.94,.95},{.68,.72,.76}
+local colors = B.SuiteUI.colors
+local gold, white, muted = colors.heading, colors.body, colors.muted
 local unpack = unpack or table.unpack
 
 local function saved()
@@ -14,11 +15,7 @@ local function saved()
     return db.groups[group]
 end
 
-local function surface(frame,r,g,b)
-    frame:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
-    frame:SetBackdropColor(r,g,b,.98)
-    frame:SetBackdropBorderColor(.28,.29,.28,1)
-end
+local surface = B.SuiteUI.surface
 
 local function label(parent,font,x,y,width,color)
     local t=parent:CreateFontString(nil,"OVERLAY",font)
@@ -102,16 +99,16 @@ local function draw()
     end
     panel.target:SetText(ctx.planning and ("Level "..ctx.level.." v") or "Current v")
     panel.spec:SetText(profile[1].."  v")
-    panel.primary:SetText((group==1 and "|cffffcf66" or "").."Primary"..(group==1 and "|r" or ""))
-    panel.secondary:SetText((group==2 and "|cffffcf66" or "").."Secondary"..(group==2 and "|r" or ""))
+    B.SuiteUI.selectButton(panel.primary, group == 1)
+    B.SuiteUI.selectButton(panel.secondary, group == 2)
     panel.secondary:SetEnabled(B.groupCount()>1)
-    panel.pve:SetText(pref.mode=="PvE" and "|cffffcf66PvE|r" or "PvE")
-    panel.pvp:SetText(pref.mode=="PvP" and "|cffffcf66PvP|r" or "PvP")
+    B.SuiteUI.selectButton(panel.pve, pref.mode == "PvE")
+    B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
     for _,index in ipairs(B.slots) do
         local b,row=buttons[index],set[index]
         b.row=row
-        b.bg:SetColorTexture(index==slot and .22 or .10,index==slot and .20 or .11,index==slot and .14 or .12,.96)
+        b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
         local name=row and qualityText(row) or "—"
         if index==17 and set[16] and set[16].item.slot==17 then name="Two-handed weapon" end
         b.item:SetText((locked[index] and "|cffffcf66* |r" or "")..name)
@@ -158,10 +155,12 @@ local function draw()
     panel.equipped:SetText("Equipped   "..(equipped or "Empty"))
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1}
+    panel.preview.info=panel.runWindow.info
     panel.planInfo={ctx=ctx,pref=pref,group=group,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,pref.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
+    if panel.preview:IsShown() then panel.preview.render() end
 end
 
 local function rebuild()
@@ -229,12 +228,12 @@ local function createPanel()
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart",panel.StartMoving)
     panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
-    surface(panel,.052,.060,.073)
+    surface(panel,"window")
     table.insert(UISpecialFrames,"ForeverSetBuilderFrame")
     local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-3,-3)
     close:SetScript("OnClick",function() panel:Hide() end)
-    label(panel,"GameFontNormalLarge",18,16,350,gold):SetText("Forever Set Builder")
+    B.SuiteUI.heading(panel, "Forever Set Builder", "Interface\\Icons\\INV_Chest_Plate04", 34)
     panel.context=label(panel,"GameFontHighlightSmall",18,43,765,muted)
     panel.primary=button(panel,"Primary",16,66,90,function() selectGroup(1) end)
     panel.secondary=button(panel,"Secondary",106,66,95,function() selectGroup(2) end)
@@ -283,7 +282,7 @@ local function createPanel()
         local card=CreateFrame("Button",nil,panel,"BackdropTemplate")
         card:SetPoint("TOPLEFT",panel,"TOPLEFT",347,-(158+(i-1)*107))
         card:SetSize(444,100)
-        surface(card,.10,.116,.132)
+        surface(card,"row")
         card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
         card.icon=card:CreateTexture(nil,"ARTWORK")
         card.icon:SetSize(33,33)
@@ -314,7 +313,7 @@ local function createPanel()
     panel.explanation:SetHeight(48)
     panel.explanation:SetJustifyV("TOP")
     picker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
-    surface(picker,.08,.09,.11)
+    surface(picker,"inset")
     picker:SetWidth(201)
     picker:SetPoint("TOPLEFT",panel.spec,"BOTTOMLEFT",0,-1)
     picker:SetFrameLevel(panel:GetFrameLevel()+12)
@@ -329,7 +328,7 @@ local function createPanel()
     end
     picker:Hide()
     levelPicker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
-    surface(levelPicker,.08,.09,.11)
+    surface(levelPicker,"inset")
     levelPicker:SetSize(298,211)
     levelPicker:SetPoint("TOPRIGHT",panel.target,"BOTTOMRIGHT",0,-1)
     levelPicker:SetFrameLevel(panel:GetFrameLevel()+15)
@@ -353,6 +352,14 @@ local function createPanel()
         local pref=saved()
         pref.professionIndex=(pref.professionIndex or 1)%#B.professions+1
         rebuild()
+    end)
+    panel.preview=B.createPreview(panel,label,button,surface)
+    panel.previewButton=button(panel,"Preview set",362,12,112,function()
+        picker:Hide();levelPicker:Hide()
+        local show=not panel.preview:IsShown()
+        panel.wizard.setStep(4)
+        if show then panel.preview.equipped=false end
+        panel.preview:SetShown(show)
     end)
     panel.runButton=button(panel,"Gear runs + costs",571,12,185,function()
         picker:Hide()
@@ -380,7 +387,7 @@ local function createPanel()
         panel.runWindow:Hide()
         panel.wizard.setStep(1)
     end)
-    panel:SetScript("OnHide",function() hideTip(); picker:Hide(); levelPicker:Hide(); lists=nil end)
+    panel:SetScript("OnHide",function() hideTip(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); lists=nil end)
 end
 
 function B.toggle()
@@ -389,49 +396,21 @@ function B.toggle()
 end
 
 local function makeLauncher()
-    if launcher or not Minimap then return end
-    launcher=CreateFrame("Button","ForeverSetBuilderMinimapButton",Minimap)
-    launcher:SetSize(31,31)
-    launcher:SetFrameLevel(Minimap:GetFrameLevel()+8)
-    local icon=launcher:CreateTexture(nil,"ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Chest_Plate04")
-    icon:SetSize(21,21)
-    icon:SetPoint("CENTER")
-    local border=launcher:CreateTexture(nil,"OVERLAY")
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    border:SetSize(53,53)
-    border:SetPoint("TOPLEFT",-1,1)
-    local function position(angle)
-        launcher:ClearAllPoints()
-        launcher:SetPoint("CENTER",Minimap,"CENTER",math.cos(angle)*Minimap:GetWidth()/2,math.sin(angle)*Minimap:GetHeight()/2)
+    local db = ForeverSetBuilderDB
+    if db.minimapX == nil and db.minimapY == nil and type(db.angle) == "number" and math.abs(db.angle) < math.huge then
+        db.minimapX, db.minimapY = math.cos(db.angle), math.sin(db.angle)
     end
-    position(ForeverSetBuilderDB.angle or 2.42)
-    launcher:RegisterForDrag("LeftButton")
-    launcher:SetScript("OnClick",B.toggle)
-    launcher:SetScript("OnDragStart",function(self)
-        hideTip()
-        self:SetScript("OnUpdate",function()
-            local x,y=GetCursorPosition()
-            local mx,my=Minimap:GetCenter()
-            local scale=Minimap:GetEffectiveScale()
-            local angle=math.atan2(y/scale-my,x/scale-mx)
-            ForeverSetBuilderDB.angle=angle
-            position(angle)
-        end)
-    end)
-    launcher:SetScript("OnDragStop",function(self) self:SetScript("OnUpdate",nil) end)
-    launcher:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_LEFT")
-        GameTooltip:SetText("Forever Set Builder")
-        GameTooltip:AddLine("Click to open. Drag to move.",1,1,1)
-        GameTooltip:Show()
-    end)
-    launcher:SetScript("OnLeave",hideTip)
+    launcher = launcher or B.SuiteUI.launcher({
+        title = "Forever Set Builder", icon = "Interface\\Icons\\INV_Chest_Plate04", x = -1, y = 0,
+        settings = function() return ForeverSetBuilderDB end, target = "the set planner", click = B.toggle,
+        rightTarget = "the live talent guide", rightClick = B.OpenTalents,
+    })
 end
 
 SLASH_FOREVERSETBUILDER1="/fsb"
 SLASH_FOREVERSETBUILDER2="/foreverset"
 SlashCmdList.FOREVERSETBUILDER=function(message)
+    if (message or ""):lower():match("^%s*talents%s*$") then B.OpenTalents(); return end
     local level=tonumber(message)
     if level and level>=1 and level<=60 and level==math.floor(level) then
         if not panel then createPanel() end
@@ -452,6 +431,7 @@ end
 events:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
         ForeverSetBuilderDB=ForeverSetBuilderDB or {}
+        B.InitTalentGuide(ForeverSetBuilderDB, ForeverPartyQuestDB)
         makeLauncher()
     end
     if pending or not panel or not panel:IsShown() then return end

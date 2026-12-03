@@ -1,0 +1,101 @@
+"""Exercise all five installed TOCs together in the Lua 5.1 client mock."""
+from pathlib import Path
+import sys
+
+addons = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(addons.parent / "work/lua-test-runtime"))
+from lupa.lua51 import LuaRuntime
+
+lua = LuaRuntime(unpack_returned_tuples=True)
+tests = addons / "tests"
+for mock in ("wow_mock.lua", "party_quest_mock.lua", "meter_mock.lua", "set_builder_model_mock.lua"):
+    lua.execute((tests / mock).read_text("utf-8"), name=mock)
+lua.execute("""
+    GameTooltip.IsVisible = function(self) return self.shown == true end
+    getmetatable(UIParent).__index.SetNumeric = function() end
+    UnitClass = function() return "Mage", "MAGE", 8 end
+    UnitRace = function() return "Human", "Human", 1 end
+    Minimap:SetSize(140,140); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
+""")
+canonical = (addons / "ForeverProfit/SuiteUI.lua").read_text("utf-8")
+names = ["ForeverProfit", "ForeverProfessionPlans", "ForeverMeter", "ForeverPartyQuest", "ForeverSetBuilder"]
+for name in names:
+    folder = addons / name
+    assert (folder / "SuiteUI.lua").read_text("utf-8") == canonical, name
+    ns = lua.globals().FP if name == "ForeverProfit" else lua.table()
+    if name == "ForeverPartyQuest":
+        ns = lua.globals().PQ
+    for file in (folder / f"{name}.toc").read_text("utf-8").splitlines():
+        if file.endswith(".lua"):
+            lua.execute((folder / file).read_text("utf-8"), name, ns, name=file)
+    # The common mock records the last event dispatcher. The dedicated suites
+    # cover each full login sequence, including the native auction frame hooks.
+    if name == "ForeverProfit":
+        lua.execute("FP.Init(); FP.CreateLauncher()")
+    elif name in ("ForeverPartyQuest", "ForeverSetBuilder"):
+        lua.execute("events.dispatch(nil, 'PLAYER_LOGIN')")
+    else:
+        # Some UI load orders expose the minimap only by PLAYER_LOGIN.
+        lua.execute("local map = Minimap; Minimap = nil; events.dispatch(nil, 'ADDON_LOADED', ...); "
+                    "Minimap = map; events.dispatch(nil, 'PLAYER_LOGIN')", name)
+
+lua.globals().names = lua.table_from(names)
+lua.execute("""
+    local old = {}
+    for _, name in ipairs(names) do
+        local b = assert(_G[name .. 'MinimapButton'], name)
+        local _, parent, _, x, y = b:GetPoint(1)
+        assert(parent == Minimap and b:GetWidth() == 31 and b:GetHeight() == 31)
+        b:GetScript("OnEnter")(b)
+        assert(GameTooltip.title and GameTooltip.lines[1]:find("Left click") and GameTooltip.lines[2]:find("Right click"))
+        assert(GameTooltip.lines[#GameTooltip.lines]:find("Drag")); b:GetScript("OnLeave")(b)
+        assert(b.icon:GetWidth() == 17 and b.border:GetWidth() == 53)
+        assert(b.border.texture == "Interface\\\\Minimap\\\\MiniMap-TrackingBorder")
+        for _, p in ipairs(old) do assert((p.x-x)^2 + (p.y-y)^2 > 31^2, 'overlapping defaults') end
+        old[#old+1] = {x=x, y=y}
+    end
+    Minimap:SetScale(.75)
+    for i, name in ipairs(names) do
+        local b = _G[name .. 'MinimapButton']
+        local radians = i * .8
+        local dx, dy = math.cos(radians), math.sin(radians)
+        GetCursorPosition = function()
+            local x, y = Minimap:GetCenter()
+            return (x + 100 * dx) * .75, (y + 100 * dy) * .75
+        end
+        b:GetScript("OnDragStart")(b); b:GetScript("OnDragStop")(b)
+        assert(not b:GetScript("OnUpdate"))
+        local db = name == "ForeverProfit" and FP.db.settings or _G[name .. "DB"]
+        assert(math.abs(db.minimapX - dx) < .00001 and math.abs(db.minimapY - dy) < .00001)
+        assert(b.ignoreClickUntil > GetTime())
+        Minimap:SetSize(190,160); Minimap:GetScript("OnSizeChanged")(Minimap,190,160)
+        local _, _, _, x, y = b:GetPoint(1)
+        assert(math.abs(x - dx*101) < .00001 and math.abs(y - dy*86) < .00001)
+    end
+    CLOCK = CLOCK + 1
+    local function right(b) b:GetScript("OnClick")(b,"RightButton") end
+    Click(ForeverProfessionPlansMinimapButton)
+    assert(FP.frame:IsVisible() and FP.frame.activeView == ForeverProfessionPlansFrame)
+    Click(ForeverProfessionPlansMinimapButton); assert(not FP.frame:IsVisible())
+    right(ForeverProfessionPlansMinimapButton); assert(ForeverProfessionPlansFrame:IsVisible())
+    local shopping
+    for _, f in ipairs(FRAMES) do
+        if f.kind == "Button" and f:GetText() == "Shopping list" and f:IsVisible() and f.selected then shopping = f end
+    end
+    assert(shopping, 'right click selects the plan shopping list')
+    Click(ForeverProfitMinimapButton); assert(not FP.frame:IsShown())
+    Click(ForeverProfitMinimapButton); assert(FP.frame:IsShown() and FP.frame.section == "recipes")
+    right(ForeverProfitMinimapButton); assert(FP.frame.section == "shopping")
+    Click(ForeverPartyQuestMinimapButton); assert(PQ.frame:IsShown())
+    Click(ForeverPartyQuestMinimapButton); assert(not PQ.frame:IsShown())
+    right(ForeverPartyQuestMinimapButton); assert(PQ.frame.tab == "dungeons")
+    Click(ForeverMeterMinimapButton); assert(not ForeverMeterWindow1:IsShown())
+    Click(ForeverMeterMinimapButton); assert(ForeverMeterWindow1:IsShown())
+    right(ForeverMeterMinimapButton); assert(ForeverMeterStatistics:IsShown())
+    Click(ForeverSetBuilderMinimapButton); assert(ForeverSetBuilderFrame:IsShown())
+    Click(ForeverSetBuilderMinimapButton); assert(not ForeverSetBuilderFrame:IsShown())
+    right(ForeverSetBuilderMinimapButton); assert(ForeverSetBuilderTalentGuide:IsShown())
+    ForeverSetBuilderTalentGuide:Hide()
+    SlashCmdList.FOREVERPARTYQUEST("talents"); assert(ForeverSetBuilderTalentGuide:IsShown())
+""")
+print("Verified five distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

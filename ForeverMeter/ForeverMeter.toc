@@ -1,15 +1,19 @@
 ## Interface: 16001
 ## Title: Forever Meter
-## Notes: Combat rankings, spell details and searchable character and battleground statistics. Type /fm.
+## Notes: Combat rankings, spell details, battleground and instance recaps, and character statistics. Type /fm.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1821146
-## Version: 0.3.2
+## Version: 0.5.0
 ## SavedVariablesPerCharacter: ForeverMeterDB
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 
+SuiteUI.lua
 Data.lua
 Colours.lua
 Window.lua
 Breakdown.lua
 Statistics.lua
+BattlegroundRecap.lua
+InstanceRecap.lua
+Recap.lua
 Main.lua

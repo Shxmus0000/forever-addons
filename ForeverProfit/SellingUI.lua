@@ -279,7 +279,7 @@ function FP.RenderSellingTools(f)
     f.cancelActive:SetShown(listed); f.cancelActive:SetEnabled(listed and FP.CanReviewCancelAllActive())
     f.scan:SetEnabled(FP.ahOpen and not FP.scanner.job and not cancelling and not (listed and FP.listed.awaitOwned))
     f.stop:SetEnabled(FP.scanner.job ~= nil or cancelling)
-    f.refreshOwned:Show(); f.refreshOwned:SetEnabled(FP.ahOpen and not FP.scanner.job and (not cancelling or FP.cancelBatch.paused))
+    f.refreshOwned:Show(); f.refreshOwned:SetEnabled(FP.ahOpen and not FP.DealBuyBusy() and (not cancelling or FP.cancelBatch.paused))
     f.status:SetText(not FP.ahOpen and "Visit the auction house to scan, post or cancel auctions. Prices and mail totals are cached." or cancelling and FP.cancelNotice or (listed and FP.listed.awaitOwned and "Refreshing your current listed auctions...") or
         (FP.scanner.job and FP.scanner.message) or (listed and FP.cancelNotice) or FP.scanner.message)
     local total = 0

@@ -50,6 +50,14 @@ function FP.GetPrice(itemID, itemLink, purpose, quantity, exactKey)
     return price
 end
 
+function FP.MerchantSlotInfo(index)
+    local info = FP.Call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, index)
+    if info or type(GetMerchantItemInfo) ~= "function" then return info end
+    local name, _, price, stackCount, available, usable, extended = FP.Call(GetMerchantItemInfo, index)
+    return name and {price = price, stackCount = stackCount, numAvailable = available,
+        isPurchasable = true, isUsable = usable, hasExtendedCost = extended}
+end
+
 function FP.ObserveMerchant()
     local count = FP.Call(GetMerchantNumItems) or 0
     local saved, stock, savedItems, complete = 0, {}, {}, count > 0
@@ -58,12 +66,7 @@ function FP.ObserveMerchant()
     end
     for index = 1, count do
         local itemID = tonumber((FP.Call(GetMerchantItemLink, index) or ""):match("item:(%d+)"))
-        local info = FP.Call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, index)
-        if not info and type(GetMerchantItemInfo) == "function" then
-            local name, _, price, stackCount, available, usable, extended = FP.Call(GetMerchantItemInfo, index)
-            info = name and { price = price, stackCount = stackCount, numAvailable = available,
-                isPurchasable = true, isUsable = usable, hasExtendedCost = extended }
-        end
+        local info = FP.MerchantSlotInfo(index)
         if itemID and info then
             local gold = not info.hasExtendedCost and not info.currencyID and
                 FP.Positive(info.price) and FP.Positive(info.stackCount)

@@ -1,6 +1,12 @@
 # Forever Set Builder
 
-Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Drag the icon around the minimap to move it.
+Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the chestpiece to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
+
+## Preview the set
+
+Click **Preview set** to see the planned outfit on your character. It follows the selected level, activity, role and any pinned items. Drag the model or use **Rotate left/right**; scroll or use **Zoom +/-**. **Reset view** restores the camera. **Equipped gear** compares your current outfit, and **Planned set** returns to the recommendation without equipping anything.
+
+Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged weapon** let you inspect each weapon loadout separately. The preview uses your native character appearance, including while shapeshifted. Empty planned slots stay empty; necks, rings, trinkets and relics have no visible model. Enchant glows are not previewed. Item appearances load from the game; use **Retry** if loading remains incomplete. **Back to gear** returns to the item recommendations.
 
 ## Use the planner
 
@@ -14,6 +20,21 @@ Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW
 **Gear runs + costs** opens the acquisition planner. **Gear runs** groups pieces by dungeon, quest area, crafting route or vendor. Mark **Acquired** when you have the required item and random suffix. **Enchants** shows the highest-scoring eligible permanent enchant on each piece; **Next enchant** cycles alternatives and **Applied** marks completion. **Shopping** combines materials, crafting fees, enchant fees and purchase estimates. Enter **gold per unit**, then click **Save** or press Enter. For example, 1.25 means 1 gold and 25 silver. Enter 0 for a free service or clear the field to resume an available quote.
 
 In the gear view, **All sources** cycles through PvE and PvP acquisition routes. PvP activity changes stat weights; its gear can still come from dungeons. The level control can select another target or **Follow current level**. Levels keep separate pins and acquisition checklists.
+
+## Talent guide and live build following
+
+Right-click the chestpiece on the minimap, use **Live build guide** on the Talents step, or type `/fsb talents`. Use **Spec: 1 / Spec: 2** to choose which guide to edit, select a build for your class, and click **Follow spec 1 / Follow spec 2**. Repeat for the other slot. Both choices are saved per character. The selector only edits the guide; switch your actual spec using the game's talent window. When your active spec changes, the addon automatically uses that slot's guide and opens its saved build in the talent browser. An empty slot shows no live guidance and never borrows the other slot's build. **Classes / builds** lets you browse all nine classes; following is restricted to your character's class. **Unfollow spec 1 / Unfollow spec 2** removes only that slot's guide, without resetting talents.
+
+The addon bundles the [WoW Forever Talent Compendium](https://wow-forever-talent-compendium.loosecocoa8.chatgpt.site), with **44 builds across nine classes**, from the 16 November 2026 snapshot. No web connection is needed in game. Each build retains its original guide URL, calculator code and final rank allocation. Hover its heading for the source. Preview a level from 1–60 with **Set**, and toggle **View** between allocations and the complete point order. These are prerequisite-valid routes to the source builds, not independently optimized leveling recommendations.
+
+When following a build, the addon compares your actual purchased ranks against its final allocation. It chooses the next legal missing point in the guide order, allowing valid points taken in a different order and points saved up across levels. Opening the native talent window displays the advice below it and outlines the next talent in **blue**. Other build talents with missing points have **red** outlines, including talents for later levels. Talents already at their build target have no outline. Hover any build talent to see **Final build: rank/maximum**, including partially allocated targets such as 3/5. The guide's allocation and point-order rows also show this on hover. Advice updates while previewing changes; spending and applying talents remain manual.
+
+- **Respec needed:** committed ranks exceed the target rank or belong to talents absent from the final build. Hover Live guidance for the full mismatch list. Reset/respec manually through the game's normal interface, then follow the recalculated advice.
+- **Undo pending changes:** the preview differs from the build. Cancel or correct the pending changes first; the addon checks again afterwards before recommending a respec.
+- **Build complete:** actual purchased ranks match the whole build.
+- **Live advice paused:** the active configuration, spell names or rank limits could not be matched reliably. Unknown data never triggers a respec recommendation. Live matching currently requires the guide's English talent names and matching Forever talent data; the offline guide remains browsable.
+
+Bonus/granted active ranks are excluded from purchased-point comparisons. The native overlay hides during inspection, while viewing an inactive spec, or when displaying a different configuration. Talent data is local and is not sent to party members. The guide is a bundled snapshot, so changed game talents require an addon data update.
 
 ## Recommended talents
 
@@ -113,7 +134,7 @@ Run `python addons/tests/run_set_builder_tests.py` to exercise the shipped manif
 
 Run `python addons/tools/build_set_stat_conversions.py` to regenerate the class/level tables from `work/set-builder-reference/stat-conversions-71139.json`. The source is ForeverDB's original extraction of the Forever client tables. The health hotfix is separately attributed to Blizzard. Regression checks enforce equivalent primary/direct-stat scores for all 30 roles, all 60 levels and both modes, plus real AP-only gear, enchants, suffixes and selected talents.
 
-Run `python addons/tools/build_set_talents.py` to refresh the bundled talent snapshot and reference allocation engine from the workspace's Forever Party Quest addon. Then run `python addons/tools/build_set_level_talents.py` to compile the exact-budget allocations. `addons/tools/set_talent_policy.py` contains the utility ratings, role preferences and ability gates. Compilation takes a few seconds; only the resulting Lua tables load in game.
+Run `python addons/tools/build_set_talents.py` to refresh the bundled talent catalogue from the workspace's talent compendium. Then run `python addons/tools/build_set_level_talents.py` to compile the exact-budget allocations. `addons/tools/set_talent_policy.py` contains the utility ratings, role preferences and ability gates. Compilation takes a few seconds; only the resulting Lua tables load in game.
 
 Tests validate all 21,600 allocations, activity differences, ability unlocks against client data, target-level respecs, all 44 reference routes, class equipment restrictions and the guided setup. A small exhaustive search independently checks the optimizer. A content signature catches stale generated allocations. The mock does not replace a live client check.
 

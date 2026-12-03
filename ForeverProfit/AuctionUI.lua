@@ -224,9 +224,6 @@ function FP.FindOnAH(itemID, quantity, exactKey)
         FP.Call(C_Item and C_Item.RequestLoadItemDataByID, itemID)
         FP.scanner.message = "Item information is loading. Click Find again in a moment."; FP.Refresh(); return false
     end
-    if FP.Call(C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then
-        FP.scanner.message = "The auction house is busy. Try Find again shortly."; FP.Refresh(); return false
-    end
     local price = FP.GetPrice(itemID, nil, "output")
     if FP.frame then FP.frame:Hide() end
     FP.YieldScanToSearch("SendSearchQuery", key)
@@ -288,8 +285,8 @@ function FP.RefreshAuctionBuyControls()
                 controls.identity, controls.scanJob = identity, nil
                 if controls.quantity then controls.quantity:SetText("1") end
             end
-            local busy = FP.scanner.job or FP.FullScanActive() or FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown)
-            controls.scan:SetEnabled(identity ~= nil and not busy)
+            local busy = FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown)
+            controls.scan:SetEnabled(identity ~= nil and not busy and not FP.scanner.job and not FP.FullScanActive())
             local scan = controls.scanJob
             controls.scan:SetText(scan and FP.scanner.job == scan and "Scanning..." or
                 scan and scan.completed and scan.failures == 0 and "Scan saved" or scan and "Retry scan" or "Scan item")

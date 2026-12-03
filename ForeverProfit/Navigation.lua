@@ -36,7 +36,7 @@ local function workspace()
     f:SetClampedToScreen(true); f:EnableMouse(true); FP.WindowBackground(f)
     FP.HeaderArt(f, 44)
     f.logo = FP.CreateItemIcon(f, 36, 15, -7); f.logo:SetTexture(FP.Icons.logo); f.logo:SetTexCoord(0, 1, 0, 1)
-    FP.Label(f, "FOREVER PROFIT", 62, -10, 440, "GameFontNormalLarge", FP.Palette.heading)
+    FP.Label(f, "Forever Profit", 62, -10, 440, "GameFontNormalLarge", FP.Palette.heading)
     FP.Label(f, "Professions and auction tools", 63, -29, 440, nil, FP.Palette.muted)
     FP.Label(f, "v" .. FP.version, 710, -17, 85, nil, FP.Palette.muted):SetJustifyH("RIGHT")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -105,7 +105,11 @@ function FP.Navigate(section, detail, main, context, itemID)
         elseif section == "stock" or section == "history" or section == "shopping" then
             FP.OpenToolsView(section == "stock" and "stock" or section == "history" and "profit" or "queue"); view = FP.toolsFrame
         elseif section == "planning" then
-            FP.OpenPlannerView(detail or "budget", context, itemID); view = FP.plannerFrame
+            if detail == "professionPlans" and FP.professionPlans then
+                view = FP.professionPlans.openView(context)
+            else
+                FP.OpenPlannerView(detail or "budget", context, itemID); view = FP.plannerFrame
+            end
         elseif section == "wishlist" then
             if not f.wishlist then f.wishlist = FP.CreateWishlistPanel(f.content) end
             view = f.wishlist

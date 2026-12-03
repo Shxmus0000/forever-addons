@@ -26,13 +26,7 @@ function FP.TabButton(parent, text, x, y, width, callback)
     b:SetHeight(26)
     b.caption = b:GetFontString(); b.caption:SetWidth(width - 24)
     b.caption:SetJustifyH("CENTER"); b.caption:SetWordWrap(false)
-    b.SetSelected = function(self, selected)
-        self.selected = selected == true
-        -- The native template owns its three-piece button art and text.
-        -- Adding a whole-button normal texture draws a second button over it.
-        if self.selected then self:LockHighlight() else self:UnlockHighlight() end
-        self.caption:SetTextColor(unpack(selected and gold or muted))
-    end
+    b.SetSelected = FP.SuiteUI.selectButton
     b:SetSelected(false)
     FP.DecorateTab(b, text)
     return b
@@ -64,11 +58,8 @@ end
 
 function FP.WindowBackground(frame)
     frame.fpWoWWindow = true
-    solidBacking(frame, 6)
-    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
-        insets = {left = 6, right = 6, top = 6, bottom = 6}})
-    frame:SetBackdropColor(unpack(FP.Theme.window)); frame:SetBackdropBorderColor(.75, .66, .49, 1)
+    solidBacking(frame, 1)
+    FP.SuiteUI.surface(frame)
 end
 
 function FP.NextStepButton(parent, x, y, width)
@@ -143,6 +134,7 @@ function FP.PopulateProfessions(f)
             row.title = label(row, "", 44, -6, 301, "GameFontNormal", gold)
             row.status = label(row, "", 44, -29, 301, nil, muted)
             button(row, "Open", 355, 0, 80, function() if FP.OpenProfession(row.id) then f:Hide() end end)
+            row.skillPlan = button(row, "Skill plan", 355, -32, 194, function() FP.OpenProfessionPlans(row.id) end)
             button(row, "Show recipes", 443, 0, 106, function()
                 FP.professionFilter, FP.selectedID = row.id, nil; FP.ShowWindow("recipes")
             end)
@@ -161,6 +153,7 @@ function FP.RenderProfessions()
     if not f or not f:IsVisible() then return end
     if f.rosterSignature ~= FP.rosterSignature then FP.PopulateProfessions(f); return end
     for _, row in ipairs(f.rows) do
+        row.skillPlan:SetShown(FP.professionPlans ~= nil)
         local count, pending = 0, 0
         for _, recipe in pairs(FP.db.recipes) do
             if recipe.professionID == row.id and FP.IsRecipeAvailable(recipe) then
@@ -379,15 +372,22 @@ local function recipeDetails(result)
         "Output / craft: " .. FP.ColorText(r.outputCount or "?", "price"),
         "Skill-up possible: " .. FP.ColorText(r.skillUp and "Yes (not guaranteed)" or "No / unknown", r.skillUp and "positive" or "muted") }
     if r.craftWarning then lines[#lines + 1] = FP.ColorText(r.craftWarning, "warning") end
+    local deSort = FP.RecipeSortMode() == "disenchant"
     local deHeadline = FP.RecipeDisenchantHeadline(result)
-    if deHeadline then lines[#lines + 1] = deHeadline end
+    if deHeadline and not deSort then lines[#lines + 1] = deHeadline end
+    if deSort then
+        local profit = FP.RecipeRankingProfit(result, "disenchant")
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "DE profit / craft (est.): " .. money(profit, result.materialsComplete and result.cost or nil)
+        lines[#lines + 1] = "Estimated DE batch profit: " .. money(profit and profit * (result.batch or 1))
+    end
     if result.materialsComplete and not result.sales then
         lines[#lines + 1] = "Materials / craft: " .. FP.CostText(result.cost)
         lines[#lines + 1] = "No auction profit is calculated for this output."
     end
     if result.sales then
         lines[#lines + 1] = ""
-        lines[#lines + 1] = "Shown estimate: " .. estimate.basis .. " / profit " .. money(estimate.profit, result.materialsComplete and result.cost or nil)
+        lines[#lines + 1] = (deSort and "Craft sale: " or "Shown estimate: ") .. estimate.basis .. " / profit " .. money(estimate.profit, result.materialsComplete and result.cost or nil)
         lines[#lines + 1] = (estimate.route == "AH" and "Batch profit, first sale: " or "Batch profit: ") .. money(estimate.batchProfit)
         if estimate.depositPending then lines[#lines + 1] = "* First-sale estimate; failed-listing costs are not yet priced."
         elseif estimate.route == "AH" then lines[#lines + 1] = "First sale includes AH fees; the deposit is returned. Failures are compared separately." end
@@ -417,7 +417,24 @@ end
 
 local function header(f, title)
     f.title = FP.PageTitle(f, title, f.kind)
-    label(f, "Scan > Buy > Collect > Craft > Sell", 510, -12, 258, nil, gold):SetJustifyH("RIGHT")
+    if f.kind == "recipes" then
+        f.sort = button(f, "Sort: Best profit", 558, -5, 210, function()
+            local mode = FP.RecipeSortMode()
+            FP.db.settings.recipeSort = mode == "best" and "craft" or mode == "craft" and "disenchant" or "best"
+            for _, panel in ipairs(FP.panels) do if panel.kind == "recipes" then panel.page = 1 end end
+            FP.Refresh()
+        end)
+        f.sort:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Sort recipes by profit",
+                "Click to cycle: Best profit, Craft profit, Disenchant profit. Highest profit per craft first.\n" ..
+                "Craft: best first-sale AH or vendor return minus crafting cost.\n" ..
+                "Disenchant: expected enchanting-material sale after AH cut minus crafting cost. Yields vary.\n" ..
+                "Best: whichever return is higher. Profitable follows your selected sort. Unpriced DE recipes appear last.\nYour choice is saved.")
+        end)
+        f.sort:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    else
+        label(f, "Scan > Buy > Collect > Craft > Sell", 510, -12, 258, nil, gold):SetJustifyH("RIGHT")
+    end
     f.full = button(f, "Scan AH", 12, -38, 88, FP.StartFullScan)
     f.scan = button(f, f.kind == "recipes" and "Scan all recipes" or "Scan shopping", 108, -38, 121,
         function() FP.StartTargetScan(f.kind == "recipes" and "recipes" or "shopping") end)
@@ -449,7 +466,7 @@ function FP.CreateRecipePanel(parent, embedded)
     filter:SetScript("OnClick", function(self) FP.onlyProfitable = self:GetChecked(); FP.Refresh() end)
     filter:SetScript("OnEnter", function(self)
         FP.ShowHelpTooltip(self, "Show fresh positive estimates",
-            "Positive first-sale AH, vendor or estimated craft-to-disenchant profit after AH fees.\nRecipes rank by their best estimate. Disenchant yields vary; an enchanter is needed.\nLost deposits are compared separately. A * means failed-listing costs need a deposit quote.")
+            "Shows fresh positive estimates for the selected sort: crafting sales, disenchanting, or the best of both.\nDisenchant yields vary; an enchanter is needed.\nLost deposits are compared separately. A * means failed-listing costs need a deposit quote.")
     end)
     filter:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.filter = filter
@@ -521,6 +538,8 @@ function FP.CreateRecipePanel(parent, embedded)
 end
 
 function FP.RenderRecipePanel(f)
+    local mode = FP.RecipeSortMode()
+    f.sort:SetText("Sort: " .. (mode == "disenchant" and "Disenchant profit" or mode == "craft" and "Craft profit" or "Best profit"))
     if f.appliedBatch ~= FP.db.settings.batch then
         f.quantity:SetText(tostring(FP.db.settings.batch)); f.appliedBatch = FP.db.settings.batch
     end
@@ -547,11 +566,16 @@ function FP.RenderRecipePanel(f)
             local de = r.disenchant
             row.profitBasis:SetText(de and (FP.ColorText("DE ~ ", "estimate") .. (de.profit ~= nil and money(de.profit) or
                 FP.ColorText(de.costStale and "Old costs" or de.estimate and "Scan prices" or "Check data", "warning"))) or estimate.basis)
+            if mode == "disenchant" then
+                row.profit:SetText(FP.ColorText("DE ~ ", "estimate") .. money(FP.RecipeRankingProfit(r, mode)))
+                row.profitBasis:SetText(FP.ColorText("Sale ", "muted") .. money(estimate.profit))
+            end
             FP.PaintRow(row, r == selected, i)
         end
     end
     f.empty:SetShown(#results == 0)
-    f.empty:SetText(FP.onlyProfitable and "No fresh positive sale or disenchant estimates with sufficient material supply.\nUntick Profitable to see missing data." or
+    f.empty:SetText(FP.onlyProfitable and "No fresh positive " .. (mode == "disenchant" and "disenchant" or mode == "craft" and "crafting sale" or "sale or disenchant") ..
+        " estimates with sufficient material supply.\nUntick Profitable to see missing data." or
         "No verified learned recipes in this view.\nUse Professions to check discovery. Gathering-only skills have no crafting recipes.")
     f.details:SetText(recipeDetails(selected)); f.content:SetHeight(math.max(270, f.details:GetStringHeight() + 12))
     f.add:SetEnabled(selected ~= nil and FP.CanPlan(selected.recipe))
@@ -584,70 +608,15 @@ function FP.Toggle()
 end
 
 function FP.PositionLauncher()
-    local b, settings = FP.launcher, FP.db and FP.db.settings
-    if not b or not settings or not Minimap then return end
-    local x, y = settings.minimapX, settings.minimapY
-    if not FP.Finite(x) or not FP.Finite(y) or math.abs(x) > 1 or math.abs(y) > 1 then x, y = -1, 1 end
-    local length = math.sqrt(x * x + y * y)
-    if length < .001 then x, y, length = -1, 1, math.sqrt(2) end
-    b:ClearAllPoints()
-    b:SetPoint("CENTER", Minimap, "CENTER", x / length * (Minimap:GetWidth() / 2 + 6),
-        y / length * (Minimap:GetHeight() / 2 + 6))
+    if FP.launcher then FP.launcher.reposition() end
 end
 
 function FP.CreateLauncher()
-    if FP.launcher or not Minimap then return end
-    local b = CreateFrame("Button", "ForeverProfitMinimapButton", Minimap)
-    FP.launcher = b; b:SetSize(31, 31)
-    b:SetFrameLevel(Minimap:GetFrameLevel() + 8)
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-    -- Standard minimap artwork has transparent padding; these offsets align
-    -- the coin inside the circular ring used by other addon launchers.
-    b.background = b:CreateTexture(nil, "BACKGROUND")
-    b.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    b.background:SetSize(20, 20); b.background:SetPoint("TOPLEFT", 7, -5)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetTexture(FP.Icons.logo)
-    b.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
-    b.icon:SetSize(17, 17); b.icon:SetPoint("TOPLEFT", 7, -6)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    b.border:SetSize(53, 53); b.border:SetPoint("TOPLEFT", 0, 0)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnClick", function(self, mouse)
-        if self.dragging or GetTime() < (self.ignoreClickUntil or 0) then return end
-        if mouse == "LeftButton" and FP.Call(IsShiftKeyDown) then FP.ShowDisenchantQueue();return end
-        FP.Navigate(mouse == "RightButton" and "shopping" or "recipes", nil, true)
-    end)
-    local function drag()
-        local cx, cy = Minimap:GetCenter()
-        local scale = Minimap:GetEffectiveScale()
-        local x, y = GetCursorPosition()
-        if not cx or not cy or not FP.Positive(scale) or not FP.Finite(x) or not FP.Finite(y) then return end
-        x, y = x / scale - cx, y / scale - cy
-        local length = math.sqrt(x * x + y * y)
-        if length < 1 then return end
-        FP.db.settings.minimapX, FP.db.settings.minimapY = x / length, y / length
-        FP.PositionLauncher()
-    end
-    b:SetScript("OnDragStart", function(self)
-        self.dragging = true; GameTooltip:Hide(); drag(); self:SetScript("OnUpdate", drag)
-    end)
-    b:SetScript("OnDragStop", function(self)
-        drag(); self:SetScript("OnUpdate", nil); self.dragging = nil; self.ignoreClickUntil = GetTime() + .15
-    end)
-    b:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil); self.dragging = nil end)
-    b:SetScript("OnEnter", function(self)
-        if self.dragging then return end
-        local lines = {}; FP.TooltipSection(lines, "Forever Profit")
-        FP.TooltipRow(lines, "Left click", "Main addon menu", "price")
-        FP.TooltipRow(lines, "Right click", "Shopping list", "price")
-        FP.TooltipRow(lines, "Shift + left click", "Disenchant bag items", "price")
-        FP.TooltipNote(lines, "Drag to move around the minimap. Position is saved.")
-        lines[#lines].gap = true; FP.ShowTooltip(self, lines, "ANCHOR_LEFT")
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    Minimap:HookScript("OnSizeChanged", FP.PositionLauncher)
-    FP.PositionLauncher()
+    FP.launcher = FP.launcher or FP.SuiteUI.launcher({
+        title = "Forever Profit", icon = FP.Icons.logo, x = -1, y = 1,
+        settings = function() return FP.db.settings end,
+        target = "the workspace", click = FP.Toggle,
+        rightTarget = "the shopping list", rightClick = function() FP.Navigate("shopping", nil, true) end,
+        shiftTarget = "the disenchant queue", shiftClick = function() FP.ShowDisenchantQueue() end,
+    })
 end

@@ -1,7 +1,7 @@
 local _, FP = ...
 local gold = FP.Palette.heading
 local modes = {{"Gathering", "gather"}, {"Alt crafting", "alts"}, {"Gold budget", "budget"},
-    {"Charts", "charts"}, {"Levelling", "level"}, {"New recipes", "learn"}}
+    {"Charts", "charts"}, {"Skill-up costs", "level"}, {"New recipes", "learn"}}
 
 local function number(field, fallback)
     local value = tonumber(field:GetText())
@@ -205,7 +205,7 @@ local function makeControls(f)
     l.profession = FP.Button(l, "Profession", 0, -22, 205, function() nextProfession(f) end)
     l.target = field(l, "Target skill", 220, 90, "150")
     l.medium = field(l, "Yellow chance %", 325, 120, "75"); l.easy = field(l, "Green chance %", 460, 120, "25")
-    l.generate = FP.Button(l, "Compare routes", 595, -22, 160, function()
+    l.generate = FP.Button(l, "Compare costs", 595, -22, 160, function()
         local opts = {professionID = f.professionID, target = number(l.target, 0), useAH = f.levelAH,
             medium = math.max(.01, math.min(1, number(l.medium, 75) / 100)), easy = math.max(.01, math.min(1, number(l.easy, 25) / 100))}
         FP.StartPlannerJob("level", function(progress) return FP.GenerateLevelPlan(opts, progress) end)
@@ -407,6 +407,7 @@ function FP.OpenPlannerView(mode, recipe, itemID)
     if not f then
         f = FP.Dialog("Forever Profit / Planning tools", 820, 720); FP.plannerFrame = f
         f.fpTitleIcon:SetTexture(FP.Icons.planning)
+        f.skillPlans = FP.Button(f, "Profession plans", 616, -10, 153, function() FP.OpenProfessionPlans(f.professionID) end)
         FP.Surface(f, 15, -184, 790, 69)
         FP.Surface(f, 15, -257, 790, 24, "header")
         FP.Surface(f, 15, -462, 790, 156)
@@ -452,6 +453,7 @@ function FP.OpenPlannerView(mode, recipe, itemID)
         f.status = FP.Label(f, "", 220, -434, 550, "GameFontNormalSmall", gold)
         f.cancel = FP.Button(f, "Cancel", 695, -427, 95, function() FP.plannerJob = nil; FP.plannerMessage = "Planning cancelled."; FP.RefreshPlannerUI() end)
     end
+    f.skillPlans:SetShown(FP.professionPlans ~= nil)
     f.mode, f.page, f.selected, f.selectedMarketItem = mode or "gather", 1, nil, nil
     f.title:SetText("Planning tools")
     f.recipeMarketOnly = false

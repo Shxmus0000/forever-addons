@@ -215,7 +215,7 @@ test('live filters and sorting work and selection follows an item across inserte
     local f=AuctionHouseFrame.ForeverProfitDeals.vendor;local selected=f.selected
     assert(f.summary:GetText():find('found so far',1,true));near(f.page,1)
     s.step();FP.RefreshVendorDealsUI();assert(f.selected==selected);near(f.page,3)
-    assert(f.current.itemID==80001 and f.buy.enabled and not f.find.enabled)
+    assert(f.current.itemID==80001 and f.buy.enabled and f.find.enabled)
     Click(f.previous);near(f.page,2);assert(f.selected~=selected)
     f.search:SetText('Vendor bargain');f.search:GetScript('OnTextChanged')(f.search)
     near(f.page,1);assert(f.current.itemID==80001)

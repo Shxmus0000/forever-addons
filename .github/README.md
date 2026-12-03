@@ -4,12 +4,27 @@
 | --- | --- | --- |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
+| Forever Profession Plans | Local package | [Profession routes](../ForeverProfessionPlans/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
 | Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
 
+## Suite controls
+
+Each minimap button opens or closes its main view on left click. Drag a button to save its position for this character.
+
+| Addon | Main view | Right click |
+| --- | --- | --- |
+| Forever Profit | Auction prices, shopping, sales and crafting margins | Shopping list |
+| Forever Profession Plans | Profession skill targets and material requirements | Current plan’s shopping list |
+| Forever Set Builder | Gear, enchants and talent plans | Live talent guide |
+| Forever Party Quest | Shared quest routes and instance quests | Dungeon quests |
+| Forever Meter | Primary combat meter | Character statistics |
+
+The standalone addons embed the same UI module. After editing `ForeverProfit/SuiteUI.lua`, run `python tools/sync_suite_ui.py`. Use `--check` to verify the copies.
+
 ## Release an update
 
-Work in the addon checkout. In the WoW development workspace, this is the `addons` directory. Update the addon, increase the three-part `## Version` in its `.toc` and push the commit to `main` or merge it there. Write the player-facing changes in the version commit message. GitHub Actions builds all four ZIPs and submits each addon whose version increased to its own CurseForge project. The same ZIP is attached to its GitHub Release. CurseForge makes the file available after approval.
+Work in the addon checkout. In the WoW development workspace, this is the `addons` directory. Update the addon, increase the three-part `## Version` in its `.toc` and push the commit to `main` or merge it there. Write the player-facing changes in the version commit message. GitHub Actions builds all five addons. A version increase submits the ZIP to the CurseForge project identified in the addon TOC and attaches it to a GitHub Release. Adding a project ID to a new addon triggers its first submission. CurseForge makes the file available after approval.
 
 The first push establishes a baseline. Pull requests and the default **Run workflow** option build downloadable ZIPs. To release a current version that is newer than its CurseForge listing, choose **Actions → Build and release addons → Run workflow**, select `main` and the addon, and enter the changes players should see. Check the project's Files tab first when bringing an existing project across.
 
@@ -17,7 +32,7 @@ To build locally, run `python tools/release.py build` from this checkout. The ex
 
 ## Publishing credentials
 
-The four project IDs are stored in the addon TOCs. At upload time the workflow reads the matching WoW Forever patch from CurseForge. To replace the publishing credential, generate an upload token under **Author Settings → API Tokens** in the CurseForge account that owns the projects. From the connected checkout, run `gh secret set CF_API_TOKEN` and paste the new token into its hidden prompt. GitHub also accepts it under **Settings → Secrets and variables → Actions**. [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api)
+The project IDs are stored in the addon TOCs. At upload time the workflow reads the matching WoW Forever patch from CurseForge. To replace the publishing credential, generate an upload token under **Author Settings → API Tokens** in the CurseForge account that owns the projects. From the connected checkout, run `gh secret set CF_API_TOKEN` and paste the new token into its hidden prompt. GitHub also accepts it under **Settings → Secrets and variables → Actions**. [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api)
 
 ## Recover an interrupted release
 

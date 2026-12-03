@@ -153,9 +153,11 @@ test('changing the item or leaving its listing page stops a pending quantity hel
     assert(job.phase=='stopped');near(#s.buys,0);assert(not s.controls:IsVisible())
 end)
 
-test('normal buying cannot start while a full scan is still active or combat blocks it',function()
+test('normal buying can price items beside a late full response but still respects combat',function()
     local s=AuctionBuyFixture();FP.scanner.lateFull={sentAt=CLOCK-30,expires=CLOCK+20}
-    assert(not FP.StartAuctionItemBuy(s.key,2));assert(not FP.ScanViewedAuctionItem(s.frame))
+    local late=FP.scanner.lateFull
+    assert(FP.StartAuctionItemBuy(s.key,2));assert(FP.scanner.purchaseJob and FP.scanner.lateFull==late)
+    assert(not FP.ScanViewedAuctionItem(s.frame));FP.StopDealBuy()
     FP.scanner.lateFull=nil;InCombatLockdown=function() return true end
     assert(not FP.StartAuctionItemBuy(s.key,2));assert(not FP.ScanViewedAuctionItem(s.frame));near(#s.buys,0)
     InCombatLockdown=originalCombat

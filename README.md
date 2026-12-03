@@ -1,6 +1,20 @@
-# Forever Profit 0.39.0 - Branded UI overhaul
+# Forever Profit 0.41.0
+
+Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character. **Planning → Skill-up costs** compares the net cost of skill gains using your learned recipes and sale estimates. **Profession plans** opens the companion’s 1–300 routes.
+
+With **Forever Profession Plans** enabled, open **Planning → Profession plans** or **Professions → Skill plan**. Set a target and select **Generate plan** to see the craft order and material costs from your current skill. The shortcut `/profplans Leatherworking 225` opens the same page.
+
+At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Auction controls and recipe sorting
+
+- Search, open listings, use **Buy quantity**, shop for materials and refresh your listed auctions while a scan is active. Full snapshots keep processing in the background. Targeted price scans preserve their completed items and yield the shared search channel while you use native results or purchase confirmations. Return to an addon AH tab to resume the unfinished item. Bulk cancellation also preserves the scan.
+- In **Recipes**, use the saved **Sort** selector to cycle between **Best profit**, **Craft profit** and **Disenchant profit**, highest per-craft profit first. Craft profit compares first-sale AH proceeds after fees with vendor proceeds, then subtracts crafting costs. DE profit compares expected enchanting-material proceeds after fees with crafting costs; it is an estimate, not a guaranteed return.
+- **Profitable** follows the selected sort. DE sorting shows DE profit as the main row value and keeps crafted-item sale profit underneath. Missing DE values and items that cannot be disenchanted remain at the end of an unfiltered list. This changes the displayed ranking, not profession recipe discovery order.
+
+Use **/reload** to load these scanning and sorting changes. Scan duration still depends on server response times and throttling; purchases retain the native confirmation flow.
 
 ## Changes in 0.39.0
 

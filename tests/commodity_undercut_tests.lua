@@ -78,7 +78,8 @@ test('a commodity receipt while another search owns the channel cannot complete 
     local s=CommodityUndercutFixture();s.complete=false;local job=s.start();s.updated()
     C_AuctionHouse.SendSearchQuery(key(99999),{},false);assert(job.external)
     s.complete=true;s.received();near(job.done,0)
-    FP.ScanForegroundEvent('item',99999,true);s.tick();assert(not job.external and not job.commodityResponse)
+    FP.ScanForegroundEvent('item',99999,true);s.tick();assert(job.external)
+    AuctionHouseFrame:SetDisplayMode(FP.sellingMode);s.tick();assert(not job.external and not job.commodityResponse)
     s.received();near(job.done,0);s.updated();near(job.done,1);FP.CancelScan()
 end)
 

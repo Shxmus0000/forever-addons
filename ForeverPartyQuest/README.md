@@ -1,8 +1,8 @@
-# Forever Party Quest 0.6.0
+# Forever Party Quest 0.7.0
 
 A **WoW Forever (interface 16001)** addon for questing together. Open it using the **circular map icon beside your minimap**, styled to match Forever Profit and standard addon launchers.
 
-**Left click** the icon to open or close the addon. Use the panel's tabs for Group route, Party status, Needs attention, Dungeons, Raids and Talents. **Right click** the icon to open dungeon quests directly. **Drag** it around the minimap to reposition it; its position is saved per character. Commands remain optional shortcuts. The gold navigation tabs, dark frame and column-based lists match Forever Profit's design.
+**Left click** the icon to open or close the addon. Use the panel's tabs for Group route, Party status, Needs attention, Dungeons and Raids. **Right click** the icon to open dungeon quests directly. **Drag** it around the minimap to reposition it; its position is saved per character. Commands remain optional shortcuts. The gold navigation tabs, dark frame and column-based lists match Forever Profit's design.
 
 ## Install
 
@@ -10,7 +10,7 @@ A **WoW Forever (interface 16001)** addon for questing together. Open it using t
 
 Every party member needs **Forever Party Quest**, **Questie**, and **QuestieDB** enabled. **TomTom** is recommended for the navigation arrow. Use the Forever versions of those addons. Questie 12.6.4's interfaces and the current QuestieDB public contract were checked during development.
 
-**Updating:** restart WoW after installing 0.6.0. Saved settings are preserved. Install the same release on every party member for consistent quest eligibility. The protocol remains compatible with 0.2.x/0.3.x/0.4.x/0.5.x, but older clients do not advertise pickups for the entire instance catalog. Version 0.1.0 uses an older sync protocol.
+**Updating:** restart WoW after installing 0.7.0. Saved settings are preserved. Install the same release on every party member for consistent quest eligibility. The protocol remains compatible with 0.2.x/0.3.x/0.4.x/0.5.x, but older clients do not advertise pickups for the entire instance catalog. Version 0.1.0 uses an older sync protocol.
 
 **0.6.0:** the main panel now includes icons on its tabs and rows: class icons, native talent/spell artwork, build icons, quest-action icons and instance artwork when available from the loaded Encounter Journal. Rows use category/class icons when specific artwork cannot be resolved. **Share all** in Group route, Dungeons and Raids queues every natively shareable, non-failed quest in your log for the normal party share API, including quests outside the route. Offers are spaced by 16 seconds so acceptance dialogs have time to finish. **Stop all** cancels the bulk queue. It works with auto-share disabled and with party members who do not have this addon; the game checks each recipient's eligibility, log space and range. Validation: 117 automated tests and four two-client simulations.
 
@@ -46,7 +46,7 @@ Extract the `ForeverPartyQuest` folder into `World of Warcraft/_forever_/Interfa
 - **Needs attention:** unmapped objectives, other-zone work, failed quests, stale/offline members, full logs and provider errors.
 - **Dungeons** or `/fpq dungeons`: select an instance, then click an attainable quest for directions to its pickup source. See the dungeon browser details below.
 - **Raids** or `/fpq raids`: a separate catalog for raid quests, requirements and pickup directions. Browsing works solo or in a party; in an actual raid group, eligibility is local because the existing party sync remains paused.
-- **Talents** or `/fpq talents`: browse builds, preview level allocations, and follow a build for live spending guidance.
+- `/fpq talents` opens the live talent guide in Forever Set Builder. With both updated addons enabled, Set Builder imports previously followed builds at login.
 - **Defer 10 min:** temporarily skip the pending share or selected stop on this client. It does not mark anything complete. **Restore stops** cancels these local deferrals.
 - **Sync / rescan** or `/fpq sync`: refresh the log and rescan local quest availability.
 - `/fpq share`: offer the next eligible quest owned by you.
@@ -84,21 +84,6 @@ Questie/QuestieDB supply discovery, prerequisites and locations, including their
 
 **Normal turn-ins remain manual.** They appear when the client reports the quest complete, and may unlock a new pickup wave. The batching preference can delay chain unlocks; switch it off when that tradeoff is undesirable.
 
-## Talent guide and live build following
-
-Open the minimap panel's **Talents** tab. Use **Spec: 1 / Spec: 2** to choose which guide to edit, select a build for your class, and click **Follow spec 1 / Follow spec 2**. Repeat for the other slot. Both choices are saved per character. The selector only edits the guide; switch your actual spec using the game's talent window. When your active spec changes, the addon automatically uses that slot's guide and opens its saved build in the talent browser. An empty slot shows no live guidance and never borrows the other slot's build. **Classes / builds** lets you browse all nine classes; following is restricted to your character's class. **Unfollow spec 1 / Unfollow spec 2** removes only that slot's guide, without resetting talents.
-
-The addon bundles the [WoW Forever Talent Compendium](https://wow-forever-talent-compendium.loosecocoa8.chatgpt.site), with **44 builds across nine classes**, from the 16 November 2026 snapshot. No web connection is needed in game. Each build retains its original guide URL, calculator code and final rank allocation. Hover its heading for the source. Preview a level from 1–60 with **Set**, and toggle **View** between allocations and the complete point order. These are prerequisite-valid routes to the source builds, not independently optimized leveling recommendations.
-
-When following a build, the addon compares your actual purchased ranks against its final allocation. It chooses the next legal missing point in the guide order, allowing valid points taken in a different order and points saved up across levels. Opening the native talent window displays the advice below it and outlines the next talent in **blue**. Other build talents with missing points have **red** outlines, including talents for later levels. Talents already at their build target have no outline. Hover any build talent to see **Final build: rank/maximum**, including partially allocated targets such as 3/5. The guide's allocation and point-order rows also show this on hover. Advice updates while previewing changes; spending and applying talents remain manual.
-
-- **Respec needed:** committed ranks exceed the target rank or belong to talents absent from the final build. Hover Live guidance for the full mismatch list. Reset/respec manually through the game's normal interface, then follow the recalculated advice.
-- **Undo pending changes:** the preview differs from the build. Cancel or correct the pending changes first; the addon checks again afterwards before recommending a respec.
-- **Build complete:** actual purchased ranks match the whole build.
-- **Live advice paused:** the active configuration, spell names or rank limits could not be matched reliably. Unknown data never triggers a respec recommendation. Live matching currently requires the guide's English talent names and matching Forever talent data; the offline guide remains browsable.
-
-Bonus/granted active ranks are excluded from purchased-point comparisons. The native overlay hides during inspection, while viewing an inactive spec, or when displaying a different configuration. Talent data is local and is not sent to party members. The guide is a bundled snapshot, so changed game talents require an addon data update.
-
 ## Sync and saved settings
 
 Party-only addon messages carry quest IDs, objective progress/text, available/eligible IDs, current zone/position, remaining log capacity, share-attempt state, selected dungeon and explicitly checked dungeon quest IDs. No public chat or whisper messages are sent. Messages are split below the client byte limit, paced, retried on throttle and assembled atomically; incomplete snapshots never erase a log. Only current party senders are accepted. Stale snapshots are excluded after 100 seconds. Party logs are held only in memory; saved variables contain this character's settings. Leaving a party drops departed members and queued packets. Auto-share attempts reset when party membership changes or on reload.
@@ -114,15 +99,12 @@ python addons/tests/run_party_quest_tests.py
 python addons/tests/party_quest_multiclient.py
 python addons/tools/audit_instance_quests.py
 python addons/tools/preview_party_quest.py
-python addons/tools/preview_party_quest.py --talents
 python addons/tools/preview_party_quest.py --raids
 python addons/tools/preview_party_quest.py --empty
 python addons/tools/package_party_quest.py
 ```
 
 The offline preview uses actual Lua controls with approximate fonts/native frame art. **An in-game multiplayer smoke test remains required:** use two characters with different logs, accept a shared quest, compare counters, finish one character's objective before the other's, test an unshareable/locked quest, fill a quest log, turn in and discover a follow-up, change zones, and leave/rejoin. Verify the TomTom arrow and the native sharing result on the live client.
-
-The 0.4.1 suite passes 75 quest/UI/identity tests, 17 talent tests and three two-client simulations. Talent regressions validate all 44 routes and 2,640 level allocations, native API mapping, out-of-order valid points, excess ranks, pending changes, missing data, bonus ranks, red/blue outlines, final-rank tooltips without duplicate lines, inspection/spec guards and browser controls. Eligibility regressions cover class restrictions, custom race bits above 32 bits, current level bounds, unknown data, stale pickups/shares and retaining a friend's class-specific objectives. A live-client talent smoke test remains necessary: follow a build, open talents, hover early and later talents, preview a point, undo it, apply a valid point, and verify the next recommendation. Check the respec warning with an already incompatible allocation; no paid reset is needed to test the warning.
 
 ## Development references
 

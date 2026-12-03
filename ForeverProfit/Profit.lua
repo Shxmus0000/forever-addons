@@ -135,17 +135,27 @@ function FP.ProfitBasis(result)
     return FP.FirstSaleEstimate(result).basis
 end
 
-function FP.IsPositiveRecipeEstimate(result)
+function FP.RecipeSortMode()
+    local mode = FP.db.settings.recipeSort
+    return (mode == "craft" or mode == "disenchant") and mode or "best"
+end
+
+function FP.IsPositiveRecipeEstimate(result, mode)
     local estimate = FP.FirstSaleEstimate(result)
     local salePositive = result.complete == true and not estimate.stale and not result.thin and
         estimate.profit ~= nil and estimate.profit > 0 and
         (estimate.route == "Vendor" or (result.sales and result.sales.vendorUnit ~= nil))
     local de = result.disenchant
-    return salePositive or (de ~= nil and de.usable == true and de.profit > 0)
+    local dePositive = de ~= nil and de.usable == true and de.profit > 0
+    if mode == "craft" then return salePositive end
+    if mode == "disenchant" then return dePositive end
+    return salePositive or dePositive
 end
 
-function FP.RecipeRankingProfit(result)
+function FP.RecipeRankingProfit(result, mode)
     local sale, de = FP.FirstSaleEstimate(result), result.disenchant
+    if mode == "disenchant" then return de and de.usable and de.profit or nil end
+    if mode == "craft" then return sale.profit end
     local profit = sale.profit
     if de and de.usable and (profit == nil or sale.stale or de.profit > profit) then profit = de.profit end
     return profit
@@ -158,20 +168,20 @@ function FP.IsPositiveEstimate(result)
 end
 
 function FP.RankedRecipes()
-    local results = {}
+    local results, mode = {}, FP.RecipeSortMode()
     for _, recipe in pairs(FP.db.recipes) do
         if FP.IsRecipeAvailable(recipe) and FP.MatchesProfession(recipe) and
             (not FP.search or FP.search == "" or string.find(string.lower(recipe.name), FP.search, 1, true)) then
             local result = FP.CalculateRecipe(recipe, FP.GetPrice, FP.db.settings, FP.BagCount)
-            if not FP.onlyProfitable or FP.IsPositiveRecipeEstimate(result) then
+            if not FP.onlyProfitable or FP.IsPositiveRecipeEstimate(result, mode) then
                 results[#results + 1] = result
             end
         end
     end
     table.sort(results, function(a, b)
-        local aPositive, bPositive = FP.IsPositiveRecipeEstimate(a), FP.IsPositiveRecipeEstimate(b)
+        local aPositive, bPositive = FP.IsPositiveRecipeEstimate(a, mode), FP.IsPositiveRecipeEstimate(b, mode)
         if aPositive ~= bPositive then return aPositive end
-        local aProfit, bProfit = FP.RecipeRankingProfit(a), FP.RecipeRankingProfit(b)
+        local aProfit, bProfit = FP.RecipeRankingProfit(a, mode), FP.RecipeRankingProfit(b, mode)
         if (aProfit ~= nil) ~= (bProfit ~= nil) then return aProfit ~= nil end
         if aProfit ~= nil and bProfit ~= nil and aProfit ~= bProfit then return aProfit > bProfit end
         if a.recipe.name ~= b.recipe.name then return a.recipe.name < b.recipe.name end
@@ -182,12 +192,16 @@ end
 
 function FP.DisplayRecipeResults()
     local cached, now = FP.recipeDisplayCache, time()
-    if FP.passiveRefresh and cached and now >= cached.at and now < cached.expires then return cached.rows end
+    local mode = FP.RecipeSortMode()
+    if FP.passiveRefresh and cached and cached.mode == mode and cached.search == FP.search and
+        cached.profession == FP.professionFilter and cached.profitable == FP.onlyProfitable and
+        now >= cached.at and now < cached.expires then return cached.rows end
     local previous = FP.priceDeadline
     FP.priceDeadline = now + 30
     local ok, rows = pcall(FP.RankedRecipes)
     local expires = FP.priceDeadline; FP.priceDeadline = previous
     if not ok then error(rows, 0) end
-    FP.recipeDisplayCache = {rows = rows, at = now, expires = expires}
+    FP.recipeDisplayCache = {rows = rows, at = now, expires = expires, mode = mode,
+        search = FP.search, profession = FP.professionFilter, profitable = FP.onlyProfitable}
     return rows
 end

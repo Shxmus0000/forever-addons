@@ -57,6 +57,7 @@ function Meter.clearData(origin)
     if Meter.awaitingReset then return end
     local ok, reason = Meter.available()
     if not ok or not C_DamageMeter.ResetAllCombatSessions then
+        Meter.clearRecaps()
         origin.page, origin.message = "notice", reason or "Combat reset is unavailable on this client."
         Meter.render(origin)
         return
@@ -71,6 +72,7 @@ function Meter.clearData(origin)
     end
     -- A native reset of an already empty meter may produce no reset event.
     if Meter.awaitingReset then
+        Meter.clearRecaps()
         local sessions = C_DamageMeter.GetAvailableCombatSessions()
         if Meter.readableTable(sessions) and #sessions == 0 then
             local overall = C_DamageMeter.GetCombatSessionFromType(Enum.DamageMeterSessionType.Overall, Meter.metricValue("DamageDone"))
@@ -92,9 +94,18 @@ local function validateHistory(v)
     v.message = "Previous fight expired"
 end
 
+local function createLauncher()
+    Meter.launcher = Meter.launcher or Meter.SuiteUI.launcher({
+        title = "Forever Meter", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", x = 0, y = -1,
+        settings = function() return ForeverMeterDB end, target = "the primary meter",
+        click = function() local view = Meter.windows[1]; Meter.setShown(view, not view.saved.shown) end,
+        rightTarget = "character statistics", rightClick = function() Meter.openStatistics("stats") end,
+    })
+end
+
 local function initialize()
     local old = type(ForeverMeterDB) == "table" and ForeverMeterDB or {}
-    ForeverMeterDB = {windows = {}}
+    ForeverMeterDB = {windows = {}, minimapX = old.minimapX, minimapY = old.minimapY}
     Meter.initColours(old.colour)
     for i = 1, 2 do
         local saved = Meter.settings(type(old.windows) == "table" and old.windows[i], i)
@@ -102,9 +113,18 @@ local function initialize()
         Meter.windows[i] = Meter.createWindow(i, saved)
     end
     for _, v in ipairs(Meter.windows) do Meter.setShown(v, v.saved.shown) end
+    createLauncher()
 end
 
-local function handleEvent(_, event, arg, sessionID)
+local recapEvents = {
+    PLAYER_LEAVING_WORLD=true, PVP_MATCH_ACTIVE=true, PVP_MATCH_COMPLETE=true, PLAYER_DEAD=true,
+    PLAYER_ALIVE=true, PLAYER_UNGHOST=true, PVP_MATCH_STATE_CHANGED=true,
+    ENCOUNTER_START=true, ENCOUNTER_END=true, BOSS_KILL=true, LFG_COMPLETION_REWARD=true,
+    CHALLENGE_MODE_COMPLETED=true,
+}
+
+local function handleEvent(_, event, ...)
+    local arg, sessionID = ...
     if event == "ADDON_LOADED" then
         if arg == addonName then
             driver:UnregisterEvent("ADDON_LOADED")
@@ -112,9 +132,18 @@ local function handleEvent(_, event, arg, sessionID)
         end
         return
     end
+    if not Meter.windows[1] then return end
+    if event == "PLAYER_LOGIN" then
+        createLauncher()
+        driver:UnregisterEvent("PLAYER_LOGIN")
+        return
+    end
+    Meter.recapEvent(event, ...)
+    if recapEvents[event] then return end
     if event == "CVAR_UPDATE" and tostring(arg):lower() ~= "damagemeterenabled" then return end
     if event == "DAMAGE_METER_RESET" then
         Meter.awaitingReset = nil
+        Meter.clearRecaps()
         Meter.updateTeam(event)
         resetWindows()
         return
@@ -146,7 +175,10 @@ local function handleEvent(_, event, arg, sessionID)
 end
 
 driver:SetScript("OnEvent", handleEvent)
-for _, event in ipairs({"ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+for event in pairs(recapEvents) do
+    if not C_EventUtils or C_EventUtils.IsEventValid(event) then driver:RegisterEvent(event) end
+end
+for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "GROUP_ROSTER_UPDATE",
     "ADDON_RESTRICTION_STATE_CHANGED", "DAMAGE_METER_COMBAT_SESSION_UPDATED", "UPDATE_BATTLEFIELD_SCORE",
     "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET"}) do
@@ -162,9 +194,10 @@ SlashCmdList.FOREVERMETER = function(input)
         for _, v in ipairs(Meter.windows) do Meter.restore(v) end
         Meter.setShown(first, true)
     elseif cmd == "pvp" or cmd == "stats" then Meter.openStatistics(cmd)
+    elseif cmd == "recap" then Meter.openRecap()
     elseif cmd == "second" then Meter.setShown(second, not second.saved.shown)
     elseif cmd == "hide" then Meter.setShown(first, false)
     elseif cmd == "show" then Meter.setShown(first, true)
     elseif cmd == "" then Meter.setShown(first, not first.saved.shown)
-    else print("Forever Meter  /fm show, hide, second, pvp, stats, resetui") end
+    else print("Forever Meter  /fm show, hide, second, pvp, stats, recap, resetui") end
 end

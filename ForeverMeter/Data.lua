@@ -461,3 +461,4 @@ function Meter.setEntryIcon(texture, view, entry)
 end
 
 Meter.readableTable = readableTable
+Meter.publicValue = public

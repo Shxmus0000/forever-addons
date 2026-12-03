@@ -195,13 +195,25 @@ lua.execute(native_block("Blizzard_AuctionHouseItemList.lua", "function AuctionH
 exec((ROOT / "addons/tests/auction_search_native.py").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/auction_search_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/recipe_disenchant_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/recipe_sort_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/wishlist_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/mailbox_performance_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/performance_audit_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/buy_speed_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/scan_interaction_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/buy_chain_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/disenchant_queue_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/enchant_queue_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/theme_tests.lua").read_text(encoding="utf-8"))
+# The strict mock exposes one event dispatcher at a time. Load and initialize
+# the companion with its own dispatcher, then return auction receipts to the host.
+lua.execute("PLAN_HOST_EVENTS=events.dispatch; getmetatable(UIParent).__index.SetNumeric=function() end")
+plans = ROOT / "addons/ForeverProfessionPlans"
+plan_ns = lua.table()
+for name in (plans / "ForeverProfessionPlans.toc").read_text().splitlines():
+    if name.endswith(".lua"):
+        lua.execute((plans / name).read_text(encoding="utf-8"), plans.name, plan_ns, name=name)
+lua.execute("PLAN_EVENTS=events.dispatch; PLAN_EVENTS(nil,'ADDON_LOADED','ForeverProfessionPlans'); events.dispatch=PLAN_HOST_EVENTS")
+lua.execute((ROOT / "addons/tests/profession_checkout_tests.lua").read_text(encoding="utf-8"))
 lua.execute("io.flush()")
 print(f"\n{lua.globals().TEST_COUNT} tests passed under Lua 5.1. All addon modules loaded.", flush=True)

@@ -294,7 +294,7 @@ local function refresh(f)
             not db and (de and "Scan equipment to find deals." or "Scan the full AH to find deals.") or
             (count == 0 and "No deals match. Recheck deals to refresh known items, or clear the filters." or "Select an item."))
     end
-    f.find:SetEnabled(FP.ahOpen and not running and not busy and row ~= nil)
+    f.find:SetEnabled(FP.ahOpen and not busy and row ~= nil)
     f.checkSelected:SetEnabled(FP.ahOpen and not running and not busy and row ~= nil)
     do
         if f.buyIdentity ~= (row and row.identity) then

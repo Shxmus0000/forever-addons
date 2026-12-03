@@ -20,4 +20,3 @@ lua.execute((ROOT / 'addons/tests/quest_eligibility_tests.lua').read_text(encodi
 lua.execute((ROOT / 'addons/tests/instance_level_tests.lua').read_text(encoding='utf-8'))
 lua.execute((ROOT / 'addons/tests/share_all_tests.lua').read_text(encoding='utf-8'))
 print(f'{lua.globals().PQ_TESTS} party quest tests passed. All addon modules loaded under Lua 5.1.')
-lua.execute((ROOT / 'addons/tests/talent_guide_tests.lua').read_text(encoding='utf-8'))

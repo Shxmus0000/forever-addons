@@ -308,7 +308,7 @@ test('main selling view disables auction actions away from an auctioneer', funct
 end)
 
 test('the minimap opens the main menu at the AH and Find reveals native buying', function()
-    fixture();FP.ahOpen=true;AuctionHouseFrame:Show();FP.CreateLauncher();Click(FP.launcher)
+    fixture();FP.ahOpen=true;AuctionHouseFrame:Show();FP.frame:Hide();FP.CreateLauncher();Click(FP.launcher)
     assert(FP.frame:IsVisible())
     C_AuctionHouse.IsThrottledMessageSystemReady=function() return true end
     assert(FP.FindOnAH(20,5));assert(not FP.frame:IsVisible())

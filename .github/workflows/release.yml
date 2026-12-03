@@ -10,7 +10,7 @@ on:
         description: Build only, or publish the current version of one addon
         type: choice
         default: build-only
-        options: [build-only, ForeverMeter, ForeverPartyQuest, ForeverProfit, ForeverSetBuilder]
+        options: [build-only, ForeverMeter, ForeverPartyQuest, ForeverProfit, ForeverProfessionPlans, ForeverSetBuilder]
       notes:
         description: Player-facing changes for a manually selected release
         type: string
@@ -30,7 +30,7 @@ jobs:
           path: addons
           fetch-depth: 0
           persist-credentials: false
-      - name: Build and verify all four ZIPs
+      - name: Build and verify addon ZIPs
         working-directory: addons
         run: |
           python3 tests/test_release.py

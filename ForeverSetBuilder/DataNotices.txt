@@ -1,4 +1,4 @@
-Forever Set Builder 1.5.0 | English launch catalogue | 2 December 2026
+Forever Set Builder 1.7.0 | English launch catalogue | 3 December 2026
 
 StatConversions.lua contains numeric class/level conversion facts from
 ForeverDB's original extraction of the build-71139 ChrClasses and
@@ -43,8 +43,8 @@ Recorded tradable world drops may use an Auction House/player-trade acquisition
 route without asserting a current named drop or market listing. Supply and prices
 are not verified by these offline tables.
 
-TalentData.lua and TalentEngine.lua are generated from the workspace's Forever
-Party Quest talent snapshot and allocation engine by build_set_talents.py.
+build_set_talents.py generates TalentData.lua from the workspace's talent compendium.
+The planner and the live guide share this catalogue and TalentEngine.lua.
 The snapshot contains talent facts and 44 build allocations from the Icy Veins
 Forever guides. Each build retains its original source URL, exposed in the UI.
 https://www.icy-veins.com/wow-forever/

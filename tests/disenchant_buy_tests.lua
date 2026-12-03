@@ -7,6 +7,10 @@ end
 
 function DealBuyFixture(listings)
     FP.dealBuy=nil;FP.dealBuyAttempts=nil
+    for _,which in ipairs({'BUYOUT_AUCTION','BID_AUCTION'}) do
+        local popup=FP.Call(StaticPopup_FindVisible,which);if popup then popup:Hide() end
+    end
+    if AuctionHouseFrame then AuctionHouseFrame.BuyDialog=nil end
     FP.itemPurchaseIntents,FP.purchaseListings,FP.preparedBuyoutReceipts={},{},{}
     C_Item.GetDetailedItemLevelInfo=nil;InCombatLockdown=function() return false end
     local s=DisenchantDealsFixture();s.finish(FP.StartVendorDealScan)

@@ -14,18 +14,15 @@ local function button(parent, text, x, y, width, callback)
 end
 
 local function tabButton(parent,text,x,width,callback,icon)
-    local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
-    b:SetPoint("TOPLEFT",x,-38); b:SetSize(width,26)
-    b.icon=b:CreateTexture(nil,"ARTWORK"); b.icon:SetSize(16,16); b.icon:SetPoint("LEFT",5,0); b.icon:SetTexture(icon)
-    b.caption=label(b,text,25,-7,width-29,"GameFontHighlightSmall"); b.caption:SetJustifyH("CENTER")
-    b:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
-    b.SetSelected=function(self,selected)
-        self.selected=selected
-        self:SetBackdropColor(selected and .19 or .07,selected and .16 or .08,selected and .10 or .09,1)
-        self:SetBackdropBorderColor(selected and .88 or .25,selected and .73 or .25,selected and .44 or .25,1)
-        self.caption:SetTextColor(selected and .88 or .67,selected and .73 or .71,selected and .44 or .75)
-    end
-    b:SetScript("OnClick",callback); b:SetSelected(false); return b
+    local b = button(parent, text, x, -38, width, callback)
+    b:SetHeight(26)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 8, 0); b.icon:SetTexture(icon)
+    b.caption = b:GetFontString()
+    b.caption:ClearAllPoints(); b.caption:SetPoint("CENTER", b, "CENTER", 10, 0)
+    b.caption:SetWidth(width - 35); b.caption:SetWordWrap(false)
+    b.SetSelected = Q.SuiteUI.selectButton
+    b:SetSelected(false); return b
 end
 
 local function instanceTab(f) return f and (f.tab=="dungeons" or f.tab=="raids") end
@@ -68,7 +65,6 @@ function Q.Navigate(task)
 end
 
 local function selected()
-    if Q.frame and Q.frame.tab == "talents" then return end
     if instanceTab(Q.frame) then
         return Q.selectedDungeonQuest and Q.DungeonTask(Q.selectedDungeonQuest)
     end
@@ -90,63 +86,12 @@ function Q.Toggle()
     if Q.frame:IsShown() then Q.RefreshUI() end
 end
 
-function Q.PositionMinimapButton()
-    local b=Q.minimapButton
-    if not b then return end
-    local x,y=Q.db.minimapX,Q.db.minimapY
-    if type(x)~="number" or type(y)~="number" or x~=x or y~=y or math.abs(x)>1 or math.abs(y)>1 then x,y=-1,-1 end
-    local length=math.sqrt(x*x+y*y)
-    if length<.001 then x,y,length=-1,-1,math.sqrt(2) end
-    x,y=x/length,y/length
-    b:ClearAllPoints()
-    b:SetPoint("CENTER",Minimap,"CENTER",x*(Minimap:GetWidth()/2+6),y*(Minimap:GetHeight()/2+6))
-end
-
 function Q.CreateMinimapButton()
-    if Q.minimapButton or not Minimap then return end
-    local b=CreateFrame("Button","ForeverPartyQuestMinimapButton",Minimap)
-    Q.minimapButton=b
-    b:SetSize(31,31); b:SetFrameLevel(Minimap:GetFrameLevel()+8)
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-    -- Match Forever Profit and the standard circular addon launcher artwork.
-    b.background=b:CreateTexture(nil,"BACKGROUND")
-    b.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    b.background:SetSize(20,20); b.background:SetPoint("TOPLEFT",7,-5)
-    b.icon=b:CreateTexture(nil,"ARTWORK")
-    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01")
-    b.icon:SetTexCoord(.05,.95,.05,.95)
-    b.icon:SetSize(17,17); b.icon:SetPoint("TOPLEFT",7,-6)
-    b.border=b:CreateTexture(nil,"OVERLAY")
-    b.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    b.border:SetSize(53,53); b.border:SetPoint("TOPLEFT",0,0)
-    b:RegisterForClicks("LeftButtonUp","RightButtonUp"); b:RegisterForDrag("LeftButton")
-    b:SetScript("OnClick",function(_,mouse)
-        if GetTime()<(b.ignoreClickUntil or 0) then return end
-        if mouse=="RightButton" then Q.OpenDungeons() else Q.Toggle() end
-    end)
-    local function drag()
-        local cx,cy=Minimap:GetCenter()
-        if not cx or not cy then return end
-        local x,y=GetCursorPosition(); local scale=Minimap:GetEffectiveScale()
-        x,y=x/scale-cx,y/scale-cy
-        local length=math.sqrt(x*x+y*y)
-        if length<1 then return end
-        Q.db.minimapX,Q.db.minimapY=x/length,y/length
-        Q.PositionMinimapButton()
-    end
-    b:SetScript("OnDragStart",function(self) GameTooltip:Hide(); self:SetScript("OnUpdate",drag) end)
-    b:SetScript("OnDragStop",function(self)
-        drag(); self:SetScript("OnUpdate",nil); self.ignoreClickUntil=GetTime()+.15
-    end)
-    b:SetScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
-    b:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_LEFT")
-        GameTooltip:SetText("Forever Party Quest\nLeft click: open / close addon\nRight click: dungeon quests\nDrag: move around minimap\nUse the Talents tab for your build guide.",1,1,1,1,true)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    Minimap:HookScript("OnSizeChanged",Q.PositionMinimapButton)
-    Q.PositionMinimapButton()
+    Q.minimapButton = Q.minimapButton or Q.SuiteUI.launcher({
+        title = "Forever Party Quest", icon = Q.icons.route, x = -1, y = -1,
+        settings = function() return Q.db end, target = "the quest panel", click = Q.Toggle,
+        rightTarget = "dungeon quests", rightClick = function() Q.OpenDungeons() end,
+    })
 end
 
 function Q.CreateUI()
@@ -154,12 +99,10 @@ function Q.CreateUI()
     Q.frame = f
     f:SetSize(840, 620); f:SetPoint("CENTER"); f:SetClampedToScreen(true); f:SetFrameStrata("DIALOG")
     f:SetScale(math.min(1, UIParent:GetWidth() / 880, UIParent:GetHeight() / 660))
-    f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
-    f:SetBackdropColor(.045,.055,.065,1); f:SetBackdropBorderColor(.30,.27,.20,1)
+    Q.SuiteUI.surface(f)
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f.logo=f:CreateTexture(nil,"ARTWORK"); f.logo:SetSize(20,20); f.logo:SetPoint("TOPLEFT",18,-8); f.logo:SetTexture(Q.icons.route)
-    label(f, "|cffe0ba70FOREVER PARTY QUEST|r", 45, -13, 573, "GameFontNormal")
+    f.logo = Q.SuiteUI.heading(f, "Forever Party Quest", Q.icons.route)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -4, -4)
     f.status = label(f, "Connecting to quest data...", 18, -81, 804)
     f.next = label(f, "", 18, -105, 804, "GameFontNormal")
@@ -205,10 +148,9 @@ function Q.CreateUI()
     f.browserNote=label(f,"",18,-175,804,"GameFontHighlightSmall")
     f.tab, f.offset, f.showUnavailable = "route", 0, false
     f.tabs={}
-    for i, tab in ipairs({{"route", "Group route"}, {"group", "Party status"}, {"warnings", "Needs attention"}, {"dungeons","Dungeons"}, {"raids","Raids"}, {"talents","Talents"}}) do
-        f.tabs[tab[1]]=tabButton(f, tab[2], 18 + (i - 1) * 134, 130, function()
+    for i, tab in ipairs({{"route", "Group route"}, {"group", "Party status"}, {"warnings", "Needs attention"}, {"dungeons","Dungeons"}, {"raids","Raids"}}) do
+        f.tabs[tab[1]]=tabButton(f, tab[2], 18 + (i - 1) * 162, 156, function()
             if tab[1]=="dungeons" or tab[1]=="raids" then Q.OpenDungeons(tab[1])
-            elseif tab[1]=="talents" then Q.OpenTalents()
             else f.tab, f.offset = tab[1], 0; Q.RefreshUI() end
         end,Q.icons[tab[1]])
     end
@@ -220,7 +162,7 @@ function Q.CreateUI()
         local row = CreateFrame("Button", nil, f,"BackdropTemplate")
         row:SetPoint("TOPLEFT", 18, -233 - (i - 1) * 47); row:SetSize(804, 45)
         row:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
-        row:SetBackdropColor(i%2==0 and .065 or .085,.075,.085,1)
+        row:SetBackdropColor(unpack(Q.SuiteUI.colors[i % 2 == 0 and "stripe" or "row"]))
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
         row.icon=row:CreateTexture(nil,"ARTWORK"); row.icon:SetSize(28,28); row.icon:SetPoint("TOPLEFT",6,-8)
         row.icon:SetTexCoord(.07,.93,.07,.93)
@@ -252,7 +194,6 @@ function Q.CreateUI()
         f.offset = math.max(0, math.min(math.max(0, (f.total or 1) - 1), f.offset - delta * 3)); Q.RefreshUI()
     end)
     table.insert(UISpecialFrames, "ForeverPartyQuestFrame")
-    Q.CreateTalentControls(f)
     f:Hide()
 end
 
@@ -281,13 +222,11 @@ function Q.RefreshUI()
     f.shareAll:SetEnabled(Q.shareAllQueue~=nil or (not Q.raid and GetNumSubgroupMembers()>0))
     local rows = {}
     local dungeonTab = instanceTab(f)
-    local talentTab = f.tab=="talents"
     for key,tab in pairs(f.tabs) do tab:SetSelected(key==f.tab) end
-    f.columnName:SetText(dungeonTab and (Q.selectedDungeon and "QUEST" or "INSTANCE") or f.tab=="group" and "PARTY MEMBER" or talentTab and "BUILD / TALENT" or "QUEST / STOP")
-    f.columnState:SetText(dungeonTab and (Q.selectedDungeon and "AVAILABILITY" or "REC. LEVEL") or talentTab and "RANK / STATUS" or "STATUS")
+    f.columnName:SetText(dungeonTab and (Q.selectedDungeon and "QUEST" or "INSTANCE") or f.tab=="group" and "PARTY MEMBER" or "QUEST / STOP")
+    f.columnState:SetText(dungeonTab and (Q.selectedDungeon and "AVAILABILITY" or "REC. LEVEL") or "STATUS")
     f.columnDetail:SetText(dungeonTab and "REQUIREMENTS / PARTY" or "DETAILS")
     for _,control in ipairs({f.auto,f.batch,f.autoLabel,f.batchLabel}) do control:SetShown(f.tab=="route") end
-    f.sync:SetShown(not talentTab)
     f.share:SetShown(f.tab=="route" or dungeonTab); f.navigate:SetShown(f.tab=="route" or dungeonTab)
     f.shareAll:SetShown(f.tab=="route" or dungeonTab)
     f.shareAll:ClearAllPoints(); f.shareAll:SetPoint("TOPLEFT",dungeonTab and 589 or 550,-138); f.shareAll:SetWidth(dungeonTab and 71 or 110)
@@ -298,16 +237,13 @@ function Q.RefreshUI()
         (f.showUnavailable and "All instances shown. Hide unavailable to show only instances with party pickups or in-log quests." or
         "Only instances with party pickups or in-log quests are shown. Show unavailable reveals the full catalog."))
     if dungeonTab and Q.raid then f.browserNote:SetText("Raid group: showing your character's eligibility. Party quest syncing is paused while in a raid.") end
-    f.talentControls:SetShown(talentTab)
     f.defer:SetShown(f.tab=="route"); f.restore:SetShown(f.tab=="route")
     f.dungeonBack:SetShown(dungeonTab); f.dungeonFilter:SetShown(dungeonTab)
     f.dungeonBack:SetText(f.tab=="raids" and "Back to raids" or "Back to dungeons")
     f.dungeonBack:SetEnabled(Q.selectedDungeon~=nil)
     f.dungeonFilter:SetEnabled(true)
     f.dungeonFilter:SetText(f.showUnavailable and "Hide unavailable" or "Show unavailable")
-    if talentTab then
-        rows=Q.TalentRows(f)
-    elseif dungeonTab then
+    if dungeonTab then
         if not Q.dungeonError then Q.StartDungeonIndex() else Q.LoadDungeonCatalog() end
         local dungeon=Q.dungeons and Q.dungeons[Q.selectedDungeon]
         f.status:SetText((f.tab=="raids" and "Raids" or "Dungeons") .. (dungeon and (" / "..safe(dungeon.name)) or " / Select an instance"))
@@ -419,11 +355,12 @@ function Q.RefreshUI()
         row:SetShown(data ~= nil)
         row.task, row.tip, row.action = data and data.task, data and (data.tip or (data.title.."\n"..(data.detail or ""))), data and data.action
         row.icon:SetTexture(data and Q.RowIcon(data,f.tab) or nil)
+        local selectedRow = data and data.task and data.task.key == Q.selected
+        row:SetBackdropColor(unpack(Q.SuiteUI.colors[selectedRow and "selected" or i % 2 == 0 and "stripe" or "row"]))
         if data then row.title:SetText(data.title); row.state:SetText(data.status or ""); row.detail:SetText(data.detail or "") end
     end
     f.previous:SetText(f.offset==0 and dungeonTab and Q.selectedDungeon and "Back to list" or "Previous page")
     f.previous:SetEnabled(f.offset>0 or (dungeonTab and Q.selectedDungeon~=nil))
     f.nextPage:SetEnabled(f.offset+7<#rows)
-    f.footer:SetText(talentTab and (#rows.." entries | Guide snapshot: "..Q.TalentData.date.." | /fpq talents") or
-        (#rows .. " entries | Page "..(math.floor(f.offset/7)+1).." of "..math.max(1,math.ceil(#rows/7)).." | Forever Party Quest "..Q.version))
+    f.footer:SetText(#rows .. " entries | Page "..(math.floor(f.offset/7)+1).." of "..math.max(1,math.ceil(#rows/7)).." | Forever Party Quest "..Q.version)
 end

@@ -4,7 +4,6 @@ local elapsed, sendElapsed, lastPublish, lastHeartbeat = 0, 0, -100, -100
 local function initialize()
     ForeverPartyQuestDB = ForeverPartyQuestDB or {}
     Q.db = ForeverPartyQuestDB
-    Q.FollowedTalentPlan() -- Migrate a legacy guide into the active spec when ready.
     if Q.db.autoShare == nil then Q.db.autoShare = true end
     if Q.db.batch == nil then Q.db.batch = true end
     if Q.db.follow == nil then Q.db.follow = true end
@@ -13,16 +12,12 @@ local function initialize()
     C_ChatInfo.RegisterAddonMessagePrefix(Q.prefix)
     Q.RefreshRoster()
     Q.initialized = true
-    Q.HookTalentWindow()
     Q.CreateMinimapButton()
     Q.Say("Ready. Click the map icon beside your minimap to open Forever Party Quest.")
 end
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then initialize(); return end
     if not Q.initialized then return end
-    if event == "ADDON_LOADED" then Q.HookTalentWindow(); return end
-    if event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED"
-        or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED" then Q.RefreshTalentOverlay(); Q.RefreshUI(); return end
     if event == "CHAT_MSG_ADDON" then Q.Receive(...); return end
     if event == "GROUP_ROSTER_UPDATE" then Q.RefreshRoster(); return end
     if event == "ZONE_CHANGED_NEW_AREA" then
@@ -36,12 +31,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
 end)
 for _, event in ipairs({"PLAYER_LOGIN", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "QUEST_LOG_UPDATE",
     "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
-    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ADDON_LOADED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED",
-    "UPDATE_FACTION", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED"}) do frame:RegisterEvent(event) end
+    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+    "UPDATE_FACTION", "SKILL_LINES_CHANGED", "SPELLS_CHANGED"}) do frame:RegisterEvent(event) end
 
 frame:SetScript("OnUpdate", function(_, dt)
     if not Q.initialized then return end
-    Q.TalentTick(dt)
     sendElapsed = sendElapsed + dt
     if sendElapsed >= .12 then sendElapsed = 0; Q.SendNext() end
     if not Q.providerReady then
@@ -102,7 +96,9 @@ SlashCmdList.FOREVERPARTYQUEST = function(message)
     if not Q.initialized then return end
     if command == "dungeons" then Q.OpenDungeons()
     elseif command == "raids" then Q.OpenDungeons("raids")
-    elseif command == "talents" then Q.OpenTalents()
+    elseif command == "talents" then
+        if ForeverSetBuilder_OpenTalentGuide then ForeverSetBuilder_OpenTalentGuide()
+        else Q.Say("Enable Forever Set Builder to open the live talent guide with /fsb talents.") end
     elseif command == "sync" then
         Q.RefreshRoster(); Q.publish, Q.scanDirty, Q.dirty = true, true, true
         if Q.frame and (Q.frame.tab=="dungeons" or Q.frame.tab=="raids") then Q.RebuildDungeonIndex() end

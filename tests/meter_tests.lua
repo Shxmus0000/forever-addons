@@ -1,55 +1,3 @@
--- Extend the common frame mock only for facilities used by this addon.
-local widgets = getmetatable(UIParent).__index
-function widgets:GetSize() return self.width, self.height end
-widgets.GetUnboundedStringWidth = widgets.GetStringWidth
-function widgets:SetResizeBounds(...) self.bounds = {...} end
-function widgets:SetResizable(b) self.resizable = b end
-function widgets:SetUserPlaced(b) self.userPlaced = b end
-function widgets:StartMoving() self.moved = true end
-function widgets:StartSizing(side) self.sizing = side end
-function widgets:EnableMouseWheel(b) self.wheel = b end
-function widgets:SetMultiLine(b) self.multiline = b end
-function widgets:SetFontObject(f) self.font = f end
-function widgets:SetFocus() self.focus = true end
-function widgets:ClearFocus() self.focus = false end
-function widgets:HighlightText() self.highlighted = true end
-function widgets:SetStatusBarTexture(tex) self.texture = tex end
-function widgets:SetMinMaxValues(low, high) self.low, self.high = low, high end
-function widgets:SetValue(value) self.amount = value end
-function widgets:SetStatusBarColor(...) self.barColor = {...} end
-
--- Secret leaves may only be submitted to the widget sinks. Formatting one in ordinary Lua fails.
-local opaque = setmetatable({}, {__tostring = function() error("tried to stringify a secret") end})
-issecretvalue = function(value) return rawequal(value, opaque) end
-AbbreviateLargeNumbers = function(value) assert(issecretvalue(value)); return opaque end
-canaccesstable = function(t) return not t.inaccessible end
-local originalText = widgets.SetText
-function widgets:SetText(value)
-    if issecretvalue(value) then self.text = "<restricted display>" else originalText(self, value) end
-end
-function widgets:SetFormattedText(fmt, ...)
-    self.displayFormat, self.displayArgs = fmt, {...}
-    for i = 1, select("#", ...) do
-        if issecretvalue(select(i, ...)) then self.text = "<restricted display>"; return end
-    end
-    self.text = string.format(fmt, ...)
-end
-
-local metricNames = {"DamageDone","Dps","HealingDone","Hps","Absorbs","Interrupts","Dispels",
-    "DamageTaken","AvoidableDamageTaken","Deaths","EnemyDamageTaken"}
-Enum.DamageMeterType, Enum.DamageMeterSessionType = {}, {Current = 1, Overall = 0}
-for i, name in ipairs(metricNames) do Enum.DamageMeterType[name] = i - 1 end
-Enum.DamageMeterType.ShieldsBroken = 11
-Enum.DamageMeterSourceDisplayType = {None = 0, Ally = 1, Enemy = 2}
-GameTooltip = {
-    SetOwner = function(self, owner) self.owner = owner; self.lines = {} end,
-    GetOwner = function(self) return self.owner end,
-    SetText = function(self, value) self.title = value end,
-    AddDoubleLine = function(self, label, value) self.lines[label] = value end,
-    AddLine = function(self, value) table.insert(self.lines, value) end,
-    Show = function(self) self.shown = true end,
-    Hide = function(self) self.owner = nil; self.shown = false end,
-}
 local available, tracking, reads = true, true, 0
 local history = {{sessionID = 33, name = "Gnomeregan", durationSeconds = 94},
     {sessionID = 91, name = "Mekgineer Thermaplugg", durationSeconds = 140}}
@@ -113,7 +61,7 @@ event("ADDON_LOADED", "AnotherAddon")
 check(#ns.windows == 0, "unrelated addon load")
 event("ADDON_LOADED", "ForeverMeter")
 local v, second = unpack(ns.windows)
-check(ForeverMeterDB.colour == "Teal" and v.title.color[1] == 0.43, "existing characters start with teal")
+check(ForeverMeterDB.colour == "Amber" and v.title.color[1] == ns.SuiteUI.colors.heading[1], "default matches the suite heading")
 Click(v.menu)
 pick(v, "colours")
 for i, preset in ipairs(ns.presets) do
@@ -381,7 +329,7 @@ Settings = {
     VarType = {String = "string"},
     RegisterVerticalLayoutCategory = function(name) return {name = name} end,
     RegisterProxySetting = function(category, variable, kind, label, default, getter, setter)
-        assert(kind == "string" and label == "UI colour" and default == "Teal")
+        assert(kind == "string" and label == "UI colour" and default == "Amber")
         native.setting = {GetValue = getter, SetValue = function(_, value) setter(value) end}
         return native.setting
     end,
@@ -674,5 +622,5 @@ check(restored.empty.text:find("does not provide"), "unavailable meter API")
 ForeverMeterDB.colour = "obsolete preset"
 local recovered = load_meter(meter_chunks)
 event("ADDON_LOADED", "ForeverMeter")
-check(recovered.colour.name == "Teal" and ForeverMeterDB.colour == "Teal", "invalid saved preset recovers on login")
+check(recovered.colour.name == "Amber" and ForeverMeterDB.colour == "Amber", "invalid saved preset recovers on login")
 print(checks .. " Forever Meter regression checks passed under " .. _VERSION)

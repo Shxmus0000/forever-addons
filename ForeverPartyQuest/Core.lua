@@ -1,6 +1,6 @@
 local _, Q = ...
 ForeverPartyQuest = Q
-Q.version, Q.prefix = "0.6.0", "FPQuest2"
+Q.version, Q.prefix = "0.7.0", "FPQuest2"
 Q.peers, Q.roster, Q.outbox, Q.inbox = {}, {}, {}, {}
 Q.route, Q.shares, Q.warnings = {}, {}, {}
 Q.dirty, Q.publish, Q.scanDirty = true, true, true

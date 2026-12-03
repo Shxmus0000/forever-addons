@@ -15,6 +15,7 @@ BUILDERS = {
     "ForeverMeter": "package_meter.py",
     "ForeverPartyQuest": "package_party_quest.py",
     "ForeverProfit": "package_addon.py",
+    "ForeverProfessionPlans": "package_profession_plans.py",
     "ForeverSetBuilder": "package_set_builder.py",
 }
 CF_API = "https://wow.curseforge.com/api"
@@ -38,17 +39,25 @@ def version(toc):
     return match[1]
 
 
+def project_id(toc):
+    match = re.search(r"^## X-Curse-Project-ID:[ \t]*([1-9][0-9]*)[ \t]*\r?$", toc, re.M)
+    return match[1] if match else None
+
+
 def releases(before):
     if not before or before == "0" * 40:
         return []  # A new branch establishes the already-shipped baseline.
     changed = []
     for addon in BUILDERS:
         path = manifest(addon)
-        old = version(output("git", "show", f"{before}:{path.as_posix()}"))
-        new = version((ADDONS / path).read_text(encoding="utf-8"))
-        if tuple(map(int, new.split("."))) < tuple(map(int, old.split("."))):
+        previous = output("git", "ls-tree", "--name-only", before, "--", path.as_posix())
+        old_toc = output("git", "show", f"{before}:{path.as_posix()}") if previous else ""
+        new_toc = (ADDONS / path).read_text(encoding="utf-8")
+        old = version(old_toc) if old_toc else None
+        new = version(new_toc)
+        if old and tuple(map(int, new.split("."))) < tuple(map(int, old.split("."))):
             raise ValueError(f"{addon} version went backwards from {old} to {new}")
-        if old != new:
+        if project_id(new_toc) and (old != new or not project_id(old_toc)):
             changed.append(addon)
     return changed
 
@@ -72,7 +81,7 @@ def metadata(addon, toc, versions, notes):
             {"slug": "questiedb", "type": "requiredDependency"},
             {"slug": "tomtom", "type": "optionalDependency"},
         ]}
-    if addon == "ForeverSetBuilder":
+    if addon in ("ForeverSetBuilder", "ForeverProfessionPlans"):
         result["relations"] = {"projects": [{"slug": "foreverprofit-1", "type": "optionalDependency"}]}
     return result
 
@@ -120,7 +129,7 @@ def publish(addon):
     elif "release not found" not in existing.stderr.lower() and "HTTP 404" not in existing.stderr:
         raise RuntimeError(existing.stderr.strip() or "GitHub release lookup failed")
 
-    project = re.search(r"^## X-Curse-Project-ID:[ \t]*([1-9][0-9]*)[ \t]*\r?$", toc, re.M)
+    project = project_id(toc)
     if not project:
         raise ValueError(f"Add the numeric X-Curse-Project-ID for the owned {addon} listing to {path}")
     token = os.environ.get("CF_API_TOKEN", "")
@@ -146,7 +155,7 @@ def publish(addon):
 
         # Reserve the version with a GitHub draft before the single upload attempt.
         # If the connection drops, the draft keeps a rerun from submitting it twice.
-        status, body = curseforge(f"/projects/{project[1]}/upload-file", token,
+        status, body = curseforge(f"/projects/{project}/upload-file", token,
                                   "--form", f"metadata=<{data_file}",
                                   "--form", f"file=@{archive};type=application/zip")
         if not 200 <= status < 300:
@@ -172,6 +181,7 @@ def main():
     commands.add_parser("publish").add_argument("addon", choices=BUILDERS)
     args = parser.parse_args()
     if args.command == "build":
+        subprocess.run([sys.executable, str(ADDONS / "tools/sync_suite_ui.py"), "--check"], check=True)
         for addon in ([args.addon] if args.addon else BUILDERS):
             subprocess.run([sys.executable, str(ADDONS / "tools" / BUILDERS[addon])], check=True)
     elif args.command == "plan":

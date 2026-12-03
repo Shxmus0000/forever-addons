@@ -265,6 +265,7 @@ function NewAH()
         self.selectedTab=self.tabsForDisplayMode[mode]
     end
     if REAL_SET_DISPLAY_MODE then ah.SetDisplayMode=REAL_SET_DISPLAY_MODE end
+    function ah:GetDisplayMode() return self.displayMode end
     function ah:GetCategoriesList() return {IsWoWTokenCategorySelected=function() return false end} end
     function ah:UpdateTitle() self.title='Auction House' end
     AddNativeCommodityControls(ah)

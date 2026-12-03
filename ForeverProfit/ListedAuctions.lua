@@ -236,9 +236,9 @@ function FP.ListedTick()
 end
 
 function FP.RefreshOwnedAuctions()
-    if FP.FullScanActive() or FP.DealBuyBusy() then return false end
+    if FP.DealBuyBusy() then return false end
     if not C_AuctionHouse or type(C_AuctionHouse.QueryOwnedAuctions) ~= "function" then FP.listed.needOwned = nil; return false end
-    if not FP.ahOpen or FP.scanner.job or GetTime() < (FP.listed.nextOwned or 0) then return false end
+    if not FP.ahOpen or GetTime() < (FP.listed.nextOwned or 0) then return false end
     if FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then return false end
     FP.listed.nextOwned = GetTime() + 5
     FP.listed.nextCheck, FP.listed.paused = 0, false

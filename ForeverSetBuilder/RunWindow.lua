@@ -6,7 +6,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     f:SetSize(786,474)
     f:SetFrameLevel(parent:GetFrameLevel()+5)
     f:EnableMouse(true)
-    surface(f,.052,.060,.073)
+    surface(f,"panel")
     f:Hide()
     f.page,f.tab=1,"runs"
     local rows={}
@@ -32,7 +32,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local r=CreateFrame("Button",nil,f,"BackdropTemplate")
         r:SetPoint("TOPLEFT",f,"TOPLEFT",8,-(95+(i-1)*78))
         r:SetSize(770,73)
-        surface(r,.10,.116,.132)
+        surface(r,"row")
         r.title=label(r,"GameFontNormal",9,7,642)
         r.title:SetWordWrap(false)
         r.detail=label(r,"GameFontHighlightSmall",9,27,548)
@@ -88,7 +88,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     f.pageText=label(f,"GameFontHighlightSmall",207,421,120)
     f.profession=button(f,"Current professions",390,414,243,function() onProfession() end)
     f.close=button(f,"Back to gear",645,414,130,function() f:Hide() end)
-    label(f,"GameFontHighlightSmall",12,449,760,{.68,.72,.76}):SetText(
+    label(f,"GameFontHighlightSmall",12,449,760,B.SuiteUI.colors.muted):SetText(
         "Hover for full details. Target plans assume profession training and Fishing. Mark each piece and enchant as obtained.")
     f.rows=rows
     render=function()
@@ -97,8 +97,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local plan=B.runPlan(info.set,info.ctx,info.profile,info.mode,info.state)
         f.plan=plan
         for _,tab in ipairs({"runs","enchants","shopping"}) do
-            local title=({runs="Gear runs",enchants="Enchants",shopping="Shopping"})[tab]
-            f[tab]:SetText(f.tab==tab and "|cffffcf66"..title.."|r" or title)
+            B.SuiteUI.selectButton(f[tab], f.tab == tab)
         end
         local entries=plan[f.tab]
         local pages=math.max(1,math.ceil(#entries/4))

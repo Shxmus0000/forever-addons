@@ -45,6 +45,7 @@ local function minimapFixture(scale)
     FP.db.settings.minimapX,FP.db.settings.minimapY=nil,nil
     Minimap:ClearAllPoints();Minimap:SetPoint('TOPRIGHT',UIParent,'TOPRIGHT',-30,-30)
     Minimap:SetSize(140,140);Minimap:SetScale(scale or 1)
+    if FP.frame then FP.frame:Hide() end
     FP.CreateLauncher();FP.launcher:Show();FP.launcher.dragging=nil;FP.launcher.ignoreClickUntil=nil
     FP.launcher:SetScript('OnUpdate',nil);FP.PositionLauncher();navigated={}
     FP.Navigate=function(section) navigated[#navigated+1]=section end
