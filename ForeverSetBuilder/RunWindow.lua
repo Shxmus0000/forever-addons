@@ -77,6 +77,10 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             if not GameTooltip or not r.entry then return end
             GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
             GameTooltip:SetText(r.entry.title)
+            if r.entry.id then
+                local planned=r.entry.slot and f.info.set[r.entry.slot]
+                B.addItemScore(GameTooltip,r.entry.id,nil,r.entry.slot,planned)
+            end
             GameTooltip:AddLine(r.fullDetail,1,1,1,true)
             GameTooltip:Show()
         end)

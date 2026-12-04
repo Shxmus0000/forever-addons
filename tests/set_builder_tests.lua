@@ -103,6 +103,34 @@ check(panel:IsShown() and panel.spec:GetText():match("Holy") and panel.secondary
 local function card()
     for _,child in ipairs(panel.children) do if child.score and child.row and child:IsShown() then return child end end
 end
+do
+    local native=GameTooltip
+    local tip={IsForbidden=function() return false end,GetProcessingTooltipInfo=function() return {} end,Show=function() end}
+    function tip:SetOwner(owner) self.owner=owner end
+    function tip:GetOwner() return self.owner end
+    function tip:GetItem() if not self.loading then return "Fixture",self.link end end
+    function tip:SetText(name) self.lines={name} end
+    function tip:AddLine(line) self.lines[#self.lines+1]=line end
+    function tip:SetHyperlink(link)
+        self.link,self.lines=link,{}
+        MockSetBuilderItemPostCall(self,{id=tonumber(link:match("item:(%d+)")),hyperlink=link})
+    end
+    GameTooltip=tip
+    local gear=card()
+    for _,loading in ipairs({false,true}) do
+        tip.loading=loading
+        gear:GetScript("OnEnter")(gear)
+        local count=0
+        for _,line in ipairs(tip.lines) do
+            if line:find("Set Builder score",1,true) then
+                check(line:find(("%.1f pts"):format(gear.row.score),1,true),"gear tooltip matches displayed card")
+                count=count+1
+            end
+        end
+        check(count==1,"one score on cached and uncached planner card")
+    end
+    GameTooltip=native
+end
 Click(card())
 local holy=ForeverSetBuilderDB.groups[1].sets["PALADIN/1/PvE"]
 check(holy[1]~=nil,"pin through normal UI")
@@ -112,6 +140,7 @@ Click(panel.filter)
 check(panel.filter:GetText()=="PvE sources","source filtering")
 Click(panel.secondary)
 check(panel.spec:GetText():match("Protection") and active==1,"inactive tank group")
+check(B.tooltipPlan().profile==B.profiles.PALADIN[2],"tooltips follow edited group while planner is open")
 Click(panel.pvp)
 Click(card())
 check(ForeverSetBuilderDB.groups[2].sets["PALADIN/2/PvP"][1] and holy[1],"distinct group pins")

@@ -2,6 +2,12 @@
 
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the chestpiece to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
+## Item tooltip scores
+
+Hover an item in your bags, on a character, at a vendor or auction, in a loot or quest window, or through a chat link to see **Set Builder score**. Comparison tooltips show each piece’s own score. The number uses the same item points and recommended permanent enchant as the planner. The line names the role, activity and target level. Opening the planner uses the group you are editing. Closing it uses the saved plan for your active talent group, even if you have never opened the window.
+
+Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available. A generic item preview labels the planner’s target roll. **Outside plan** identifies gear that does not fit the chosen level, role or character. **Stat estimate** identifies equipment outside the bundled catalogue, scored from stats supplied by the client. Materials, consumables and other unscored slots show **N/A**.
+
 ## Preview the set
 
 Click **Preview set** to see the planned outfit on your character. It follows the selected level, activity, role and any pinned items. Drag the model or use **Rotate left/right**; scroll or use **Zoom +/-**. **Reset view** restores the camera. **Equipped gear** compares your current outfit, and **Planned set** returns to the recommendation without equipping anything.

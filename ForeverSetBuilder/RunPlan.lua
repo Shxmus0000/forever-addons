@@ -145,7 +145,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             local enchant=row.enchant
             local selected=state.enchants[gearKey]
             for _,option in ipairs(options) do if option.enchant.spell==selected then enchant=option.enchant end end
-            local entry={gearKey=gearKey,id=item.id,title=B.slotName[slot].." • "..item.name..suffix,options=options}
+            local entry={gearKey=gearKey,id=item.id,slot=slot,title=B.slotName[slot].." • "..item.name..suffix,options=options}
             if enchant then
                 local enchantKey=gearKey.."/"..enchant.spell
                 entry.key,entry.enchant,entry.done=enchantKey,enchant,state.done[enchantKey]

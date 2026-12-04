@@ -3,7 +3,7 @@ local _, B = ...
 B.slots = {1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18}
 B.slotName = {"Head","Neck","Shoulders","","Chest","Waist","Legs","Feet","Wrists","Hands",
     "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / relic"}
-local inventorySlots = {
+B.inventorySlots = {
     [1]={1},[2]={2},[3]={3},[5]={5},[20]={5},[6]={6},[7]={7},[8]={8},[9]={9},[10]={10},
     [11]={11,12},[12]={13,14},[13]={16,17},[14]={17},[15]={18},[16]={15},[17]={16},
     [21]={16},[22]={17},[23]={17},[25]={18},[26]={18},[28]={18},
@@ -17,7 +17,7 @@ local function rank(a,b)
     return x.id<y.id
 end
 
-local function usableInSlot(item, slot, ctx, profile)
+function B.usableInSlot(item, slot, ctx, profile)
     local role, style = profile[2],profile[4]
     if slot==16 then
         if style=="two" then return item.slot==17 end
@@ -86,31 +86,37 @@ local function first(rows,slot,set,id)
     end
 end
 
-function B.rankItems(ctx, profile, mode)
-    local lists, completed, weights, rolls, enchants = {},{},B.scoreWeights(profile,mode,ctx.level,ctx),{},{}
+function B.bestRoll(item, weights, rolls)
+    if not item.roll then return end
+    if not rolls[item.roll] then
+        local best={score=0}
+        for _,option in ipairs(B.rolls[item.roll]) do
+            local score=B.scoreStats(option[2],weights)
+            if score>best.score then best={score=score,name=option[1],stats=option[2]} end
+        end
+        rolls[item.roll]=best
+    end
+    return rolls[item.roll]
+end
+
+function B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
+    local score,breakdown=B.itemScore(item,slot,profile,weights,ctx.level,mode,roll,ctx.class)
+    local enchant,bonus=B.bestEnchant(item,slot,ctx,profile,mode,enchants)
+    breakdown.enchant=bonus
+    return score+bonus,breakdown,enchant
+end
+
+function B.rankItems(ctx, profile, mode, weights)
+    weights=weights or B.scoreWeights(profile,mode,ctx.level,ctx)
+    local lists, completed, rolls, enchants = {},{},{},{}
     for _,slot in ipairs(B.slots) do lists[slot]={} end
     for _,item in ipairs(B.items) do
         if B.canWear(item,ctx) then
             local sources
-            local roll
-            if item.roll then
-                roll=rolls[item.roll]
-                if not roll then
-                    roll={score=0}
-                    for _,option in ipairs(B.rolls[item.roll]) do
-                        local bonus=0
-                        for stat,n in pairs(option[2]) do bonus=bonus+(weights[stat] or 0)*n end
-                        if bonus>roll.score then roll={score=bonus,name=option[1],stats=option[2]} end
-                    end
-                    rolls[item.roll]=roll
-                end
-            end
-            for _,slot in ipairs(inventorySlots[item.slot]) do
-                if usableInSlot(item,slot,ctx,profile) then
-                    local score,breakdown=B.itemScore(item,slot,profile,weights,ctx.level,mode,roll,ctx.class)
-                    local enchant,bonus=B.bestEnchant(item,slot,ctx,profile,mode,enchants)
-                    score=score+bonus
-                    breakdown.enchant=bonus
+            local roll=B.bestRoll(item,weights,rolls)
+            for _,slot in ipairs(B.inventorySlots[item.slot]) do
+                if B.usableInSlot(item,slot,ctx,profile) then
+                    local score,breakdown,enchant=B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
                     if score>0 or item.effect or item.setID then
                         sources=sources or sourceList(item,ctx,completed)
                         if #sources>0 then

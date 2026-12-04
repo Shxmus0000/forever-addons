@@ -3,6 +3,8 @@ local panel, launcher, picker, levelPicker, group, active, ctx, profileID, lists
 local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
+local gearTipOwners = {}
+local closedPlan
 local colors = B.SuiteUI.colors
 local gold, white, muted = colors.heading, colors.body, colors.muted
 local unpack = unpack or table.unpack
@@ -51,12 +53,19 @@ local function hideTip()
     if GameTooltip then GameTooltip:Hide() end
 end
 
+function B.tooltipPlanRow(tooltip,id)
+    if tooltip~=GameTooltip or not tooltip.GetOwner then return end
+    local owner=tooltip:GetOwner()
+    if gearTipOwners[owner] and owner.row and owner.row.item.id==id then return owner.row end
+end
+
 local function showTip(owner,row,loaded)
     if not row or not GameTooltip then return end
     GameTooltip:SetOwner(owner,"ANCHOR_RIGHT")
     GameTooltip:SetHyperlink("item:"..row.item.id)
     if not GameTooltip:GetItem() then
         GameTooltip:SetText(row.item.name)
+        B.addItemScore(GameTooltip,row.item.id,nil,nil,row)
         if not loaded and Item and Item.CreateFromItemID then
             local item=Item:CreateFromItemID(row.item.id)
             if not item:IsItemDataCached() then
@@ -163,21 +172,42 @@ local function draw()
     if panel.preview:IsShown() then panel.preview.render() end
 end
 
+local function planContext(pref)
+    local character=B.character()
+    if not character or character.level<1 or character.level>60 then return end
+    local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
+    local ctx=B.targetContext(character,pref.target,profession[1])
+    local mode=pref.mode=="PvP" and "PvP" or "PvE"
+    ctx.filter=pref.filters and pref.filters[mode] or "All"
+    local id=pref.override
+    if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,pref.legacy) end
+    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,pref.legacy))
+    local profile=B.profiles[ctx.class][id]
+    return {ctx=ctx,profile=profile,mode=mode,weights=B.scoreWeights(profile,mode,ctx.level,ctx)},id
+end
+
+function B.tooltipPlan()
+    if lists and panel and panel:IsShown() then return lists.context end
+    if not closedPlan then
+        local groups=ForeverSetBuilderDB and ForeverSetBuilderDB.groups
+        closedPlan=planContext(groups and groups[B.activeGroup()] or {})
+    end
+    return closedPlan
+end
+
 local function rebuild()
     if not panel or not panel:IsShown() then return end
-    ctx=B.character()
-    if not ctx or ctx.level<1 then
+    closedPlan=nil
+    group=math.min(group or B.activeGroup(),B.groupCount())
+    local pref=saved()
+    local plan,id=planContext(pref)
+    if not plan then
+        lists=nil
         panel.context:SetText("Waiting for character data…")
         return
     end
-    group=math.min(group or B.activeGroup(),B.groupCount())
-    local pref=saved()
-    local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
-    ctx=B.targetContext(ctx,pref.target,profession[1])
-    ctx.filter=pref.filters and pref.filters[pref.mode] or "All"
+    ctx,profileID=plan.ctx,id
     if pref.override and not B.profiles[ctx.class][pref.override] then pref.override=nil end
-    profileID=pref.override or B.recommendedProfile(ctx.class,ctx.level,pref.mode,pref.legacy)
-    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,pref.mode,profileID,pref.legacy))
     local key=ctx.class.."/"..profileID.."/"..pref.mode
     if pref.target then key=key.."/"..ctx.level end
     pref.plans=pref.plans or {}
@@ -185,7 +215,7 @@ local function rebuild()
     planState=pref.plans[key]
     pref.sets[key]=pref.sets[key] or {}
     pins=pref.sets[key]
-    lists=B.rankItems(ctx,B.profiles[ctx.class][profileID],pref.mode)
+    lists=B.rankItems(ctx,plan.profile,plan.mode,plan.weights)
     draw()
 end
 
@@ -267,6 +297,7 @@ local function createPanel()
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
         b:SetScript("OnLeave",hideTip)
         buttons[index]=b
+        gearTipOwners[b]=true
     end
     panel.slot=label(panel,"GameFontNormalLarge",350,103,270,gold)
     panel.release=button(panel,"Unpin slot",682,98,105,function()
@@ -305,6 +336,7 @@ local function createPanel()
         card:SetScript("OnEnter",function(self) showTip(self,self.row) end)
         card:SetScript("OnLeave",hideTip)
         cards[i]=card
+        gearTipOwners[card]=true
     end
     panel.browse=button(panel,"Browse all items",350,483,222,function() browsing=not browsing; page=1; draw() end)
     panel.previous=button(panel,"Previous",578,483,98,function() page=page-1; draw() end)
@@ -429,6 +461,7 @@ for _,ev in ipairs({"PLAYER_LEVEL_UP","PLAYER_EQUIPMENT_CHANGED","PLAYER_TALENT_
     events:RegisterEvent(ev)
 end
 events:SetScript("OnEvent",function(_,event)
+    if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="QUEST_TURNED_IN" then closedPlan=nil end
     if event=="PLAYER_LOGIN" then
         ForeverSetBuilderDB=ForeverSetBuilderDB or {}
         B.InitTalentGuide(ForeverSetBuilderDB, ForeverPartyQuestDB)

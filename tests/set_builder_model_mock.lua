@@ -1,4 +1,12 @@
 -- Model-specific client contract, separate from the shared auction/UI mock.
+Enum.TooltipDataType={Item=0,Toy=19}
+TooltipDataProcessor={AddTooltipPostCall=function(kind,fn)
+    if kind==Enum.TooltipDataType.Toy then MockSetBuilderToyPostCall=fn
+    else
+        assert(kind==Enum.TooltipDataType.Item and not MockSetBuilderItemPostCall)
+        MockSetBuilderItemPostCall=fn
+    end
+end}
 local create=CreateFrame
 MODEL_TRY_RESULTS={}
 MODEL_READY=true

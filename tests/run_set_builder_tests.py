@@ -17,6 +17,7 @@ for line in (folder / "ForeverSetBuilder.toc").read_text().splitlines():
     if line.endswith(".lua"):
         runtime.execute((folder / line).read_text("utf-8"), folder.name, namespace)
 runtime.globals().B = namespace
+runtime.execute((tests / "set_builder_tooltip_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_stat_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_tests.lua").read_text("utf-8"))
 runtime.execute((tests / "set_builder_planning_tests.lua").read_text("utf-8"))
