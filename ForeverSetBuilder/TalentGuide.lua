@@ -57,6 +57,7 @@ end
 
 local function selection(f)
     if f.talentBuild=="recommendation" then return f.read().recommendation.plan end
+    if f.talentBuild=="followed" then return Q.FollowedTalentPlan(f.talentSpec) end
     return Q.TalentPlan(f.talentClass,f.talentBuild)
 end
 
@@ -64,7 +65,7 @@ function Q.SelectTalentGuideSpec(f,spec)
     f.talentSpec,f.offset=spec,0
     local plan=Q.FollowedTalentPlan(spec)
     f.talentClass=Q.TalentClass() or "MAGE"
-    f.talentBuild=plan and plan.build.id or "recommendation"
+    f.talentBuild=plan and (plan.level and "followed" or plan.build.id) or "recommendation"
 end
 
 function Q.OpenTalents()
@@ -77,9 +78,14 @@ function Q.CreateTalentControls(f)
     button(controls,"Browse builds",0,116,"talents",function() f.talentBuild=nil; f.talentClass=nil; f.offset=0; Q.RefreshGuide() end)
     controls.follow=button(controls,"Follow spec 1",120,113,"apply",function()
         local p=selection(f)
-        if p and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec) then Q.RefreshGuide(); Q.RefreshTalentOverlay() end
+        if p and f.talentBuild~="followed" and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec,
+            p.level and f.read().pref.legacy==nil) then Q.RefreshGuide(); Q.RefreshTalentOverlay() end
     end)
-    controls.stop=button(controls,"Unfollow spec 1",237,120,"remove",function() Q.StopFollowingTalentBuild(f.talentSpec); Q.RefreshGuide(); Q.RefreshTalentOverlay() end)
+    controls.stop=button(controls,"Unfollow spec 1",237,120,"remove",function()
+        Q.StopFollowingTalentBuild(f.talentSpec)
+        if f.talentBuild=="followed" then f.talentBuild="recommendation" end
+        Q.RefreshGuide(); Q.RefreshTalentOverlay()
+    end)
     controls.view=button(controls,"View: allocation",361,141,"talents",function(self)
         f.talentOrder=not f.talentOrder; f.offset=0
         self:SetText(f.talentOrder and "View: point order" or "View: allocation"); Q.RefreshGuide()
@@ -118,9 +124,27 @@ function Q.CreateTalentControls(f)
         recommend()
     end)
     f.auto=button(planning,"Auto role",350,92,"talents",function() f.change("override",nil); recommend() end)
-    f.legacy=button(planning,"Legacy Talented",448,158,"legacy",function()
-        f.change("legacy",((f.read().pref.legacy or 0)+1)%6); recommend()
+    f.legacy=button(planning,"Legacy Talented",448,158,"legacy",function(_,mouseButton)
+        local info=f.read()
+        local rank
+        if mouseButton~="RightButton" then
+            local p=selection(f)
+            rank=((p and p.legacy or info.recommendation.legacy)+1)%6
+            if rank==(Q.characterTalentedRank() or 0) then rank=nil end
+        end
+        if f.talentBuild=="followed" then f.talentBuild="recommendation" end
+        f.offset=0
+        f.change("legacy",rank)
     end)
+    f.legacy:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    f.legacy.menuIcon:SetTexture(Q.SpellIcon(1225474) or 132222)
+    f.legacy:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Legacy Talented")
+        GameTooltip:AddLine("Left-click to preview another rank. Right-click to use your character's learned rank.",1,1,1,true)
+        GameTooltip:Show()
+    end)
+    f.legacy:SetScript("OnLeave",function() GameTooltip:Hide() end)
     f.reference=button(planning,"Role reference",612,150,"reference",function()
         local p=selection(f)
         if p then f.source:SetText(p.build.source); f.source:Show(); f.source:SetFocus(); f.source:HighlightText() end
@@ -142,8 +166,11 @@ function Q.TalentRows(f)
     if not info then return {} end
     f.role:SetText(Q.profiles[info.ctx.class][info.recommendation.profileID][1].." • Change role")
     f.role.menuIcon:SetTexture(Q.profileIcon(info.ctx.class,info.recommendation.profileID))
-    f.legacy:SetText("Legacy Talented "..(info.pref.legacy or 0).."/5")
     local rows, p={},selection(f)
+    local legacy=p and p.legacy or info.recommendation.legacy
+    local manual=info.pref.legacy~=nil
+    if f.talentBuild=="followed" and p then manual=not Q.db.talentBuilds[f.talentSpec].autoLegacy end
+    f.legacy:SetText(("Talented %d/5 • %s"):format(legacy,manual and "Manual" or "Auto"))
     f.reference:SetEnabled(p~=nil)
     f.source:Hide()
     local followed=Q.FollowedTalentPlan(f.talentSpec)
@@ -174,15 +201,12 @@ function Q.TalentRows(f)
                 tip=build.name.."\nSource: "..build.source,action=function() f.talentBuild=id; f.offset=0 end}
         end
     else
-        local level=f.talentLevel or math.min(60,UnitLevel("player"))
-        local ranks,totals
-        if p.level then
-            level=p.level
-            ranks,totals=Q.TalentAllocation(p,level+(p.legacy or 0))
-        else ranks,totals=Q.TalentAllocation(p,level) end
+        local level=p.level or f.talentLevel or math.min(60,UnitLevel("player"))
+        local ranks,totals=Q.TalentAllocation(p,level,legacy)
+        local points=totals[1]+totals[2]+totals[3]
         if not f.talentControls.level:HasFocus() then f.talentControls.level:SetText(tostring(level)) end
         rows[#rows+1]={title=p.build.name,icon=Q.BuildIcon(p),status="Level "..level,
-            detail=table.concat(totals," / ").." points • "..(p.level and "Target-level allocation" or "Published build route"),
+            detail=("%d %s • %s"):format(points,points==1 and "point" or "points",table.concat(totals," / ")),
             tip=p.build.name.."\n"..p.build.source.."\nCompendium: "..Q.TalentData.url}
         if followed and followed.class==p.class and followed.build.id==p.build.id and f.talentSpec==active then
             rows[#rows+1]={title=advice.state=="respec" and "|cffff8877Respec needed|r" or advice.state=="undo" and "|cffffd46dUndo pending changes|r" or "Live guidance",
@@ -192,9 +216,9 @@ function Q.TalentRows(f)
             local counts={}
             for i,t in ipairs(p.sequence) do
                 counts[t[1]]=(counts[t[1]] or 0)+1
-                rows[#rows+1]={title=(p.level and "Point "..i or "Level "..(i+9)).." • "..t[2],icon=Q.TalentIcon(p,t),status=counts[t[1]].."/"..t[4],
+                rows[#rows+1]={title=(p.level and "Point "..i or "Level "..(i+9-legacy)).." • "..t[2],icon=Q.TalentIcon(p,t),status=counts[t[1]].."/"..t[4],
                     tip=t[2].."\nFinal build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
-                    detail=p.data.trees[t[3]+1]..(i<=math.max(0,level-9+(p.legacy or 0)) and " | Included in preview" or " | Later point")}
+                    detail=p.data.trees[t[3]+1]..(i<=points and " | Included in preview" or " | Later point")}
             end
         else
             for _, t in ipairs(p.data.talents) do

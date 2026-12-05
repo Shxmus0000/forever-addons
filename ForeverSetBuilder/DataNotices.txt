@@ -1,4 +1,4 @@
-Forever Set Builder 1.12.0 | English launch catalogue | 5 December 2026
+Forever Set Builder 1.12.1 | English launch catalogue | 5 December 2026
 
 QuestRoutes.lua supplements the generated starts with outdoor entrances and
 pickup instructions. Entrance coordinates and starter identities use QuestieDB
@@ -71,6 +71,11 @@ https://www.icy-veins.com/wow-forever/
 https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-spec-builds-talents
 https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-spec-builds-talents
 https://www.icy-veins.com/wow-forever/legacy-system
+
+The Talented lookup uses the Adventure tree and node identifiers from the
+build-71309 client data published by Zephras (CC BY 4.0). Set Builder reads
+the learned rank from the running client.
+https://zephras.com/data/forever/enUS/talents/1.60.1.71309.json
 
 LevelTalents.lua contains 21,600 exact-budget allocations produced by
 build_set_level_talents.py using the authored utility policy in

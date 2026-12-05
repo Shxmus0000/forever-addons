@@ -46,10 +46,10 @@ function Q.TalentPlan(class, id)
     end
 end
 
-function Q.TalentAllocation(plan, level)
+function Q.TalentAllocation(plan, level, legacy)
     local ranks, totals = {}, {0,0,0}
     level=math.max(1,math.min(60,math.floor(tonumber(level) or 60)))
-    for i=1,math.min(#plan.sequence,math.max(0,level-9)) do
+    for i=1,math.min(#plan.sequence,Q.talentPoints(level,legacy or plan.legacy)) do
         local t=plan.sequence[i]; ranks[t[1]]=(ranks[t[1]] or 0)+1; totals[t[3]+1]=totals[t[3]+1]+1
     end
     return ranks, totals
@@ -76,14 +76,14 @@ local function talentBuilds()
     return Q.db.talentBuilds
 end
 
-function Q.FollowTalentBuild(class, id, spec)
+function Q.FollowTalentBuild(class, id, spec, autoLegacy)
     if class~=Q.TalentClass() then return false end
     if not Q.TalentPlan(class,id) then return false end
     spec=spec or Q.ActiveTalentSpec()
     if spec~=1 and spec~=2 then return false end
     local builds=talentBuilds()
     if not builds then return false end
-    builds[spec]={class=class,id=id}
+    builds[spec]={class=class,id=id,autoLegacy=autoLegacy}
     return true
 end
 
@@ -100,7 +100,22 @@ function Q.FollowedTalentPlan(spec)
     local builds=talentBuilds()
     spec=spec or Q.ActiveTalentSpec()
     local saved=builds and spec and builds[spec]
-    if type(saved)=="table" and saved.class==Q.TalentClass() then return Q.TalentPlan(saved.class,saved.id) end
+    if type(saved)~="table" or saved.class~=Q.TalentClass() then return end
+    local plan=Q.TalentPlan(saved.class,saved.id)
+    if plan and plan.level then
+        -- Old default-rank guides should pick up the character's learned perk.
+        -- Previously chosen nonzero ranks remain exact saved previews.
+        if saved.autoLegacy==nil then
+            local pref=Q.db.groups and Q.db.groups[spec]
+            saved.autoLegacy=plan.legacy==0 and not (pref and pref.legacy~=nil)
+        end
+        local rank=saved.autoLegacy and Q.characterTalentedRank()
+        if rank and rank~=plan.legacy then
+            local updated=Q.TalentPlan(saved.class,(saved.id:gsub("/%d+$","/"..rank)))
+            if updated then saved.id=updated.build.id; return updated end
+        end
+    end
+    return plan
 end
 
 -- Read only the active character configuration. Never spend, refund or commit points.

@@ -3,7 +3,7 @@
 ## Notes: Plan level-appropriate PvE and PvP gear for both talent groups. Open with /fsb.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1847922
-## Version: 1.12.0
+## Version: 1.12.1
 ## IconTexture: Interface\Icons\INV_Chest_Plate04
 ## SavedVariablesPerCharacter: ForeverSetBuilderDB
 ## OptionalDeps: ForeverProfit

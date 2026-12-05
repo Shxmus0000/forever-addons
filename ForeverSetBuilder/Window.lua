@@ -179,7 +179,7 @@ local function draw()
     ForeverSetBuilderDB.lootActiveGroup=B.activeGroup()
     B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,group=group,
-        recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,pref.legacy)}
+        recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
     if panel.preview:IsShown() then panel.preview.render() end
@@ -192,9 +192,10 @@ local function planContext(pref)
     local ctx=B.targetContext(character,pref.target,profession[1])
     local mode=pref.mode=="PvP" and "PvP" or "PvE"
     ctx.filter=pref.filters and pref.filters[mode] or "All"
+    ctx.legacy=pref.legacy or B.characterTalentedRank() or 0
     local id=pref.override
-    if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,pref.legacy) end
-    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,pref.legacy))
+    if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,ctx.legacy) end
+    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy))
     local profile=B.profiles[ctx.class][id]
     return {ctx=ctx,profile=profile,mode=mode,weights=B.scoreWeights(profile,mode,ctx.level,ctx)},id
 end

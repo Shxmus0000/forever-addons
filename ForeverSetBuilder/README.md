@@ -28,7 +28,7 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 
 1. Choose **PvE** or **PvP**, then **Choose level**.
 2. Choose a level and a **Plan: profession** option, then **Open talent guide**. Select **Engineering** to include gear you intend to train for, including goggles, before learning the profession.
-3. Review the automatically suggested specialization and spend points in the displayed order for that target build. The **View** control shows the resulting ranks by talent. **Change role** selects a different role, including healing or tanking. **Auto role** restores the default. Set **Legacy Talented** to your unlocked rank, from 0 to 5, to include early talent points.
+3. Review the automatically suggested specialization and spend points in the displayed order for that target build. The **View** control shows the resulting ranks by talent. **Change role** selects a different role, including healing or tanking. **Auto role** restores the default. **Talented** shows the Legacy rank used for the preview.
 4. Click **Show gear + enchants**. Select a slot for up to three recommended alternatives, each showing its eligible enchant and the change in complete-plan score. Hover for sources, requirements, score contributions and effect assumptions. Random-suffix items display the target roll. Click an item to pin it; **Unpin slot** restores the automatic pick. **Reset picks** clears all pins for the current level/role/activity plan. **Browse all items** pages through every eligible candidate, including situational effects and lower-scoring alternatives.
 
 **Setup** returns to these steps. **Primary plan** and **Secondary plan** have independent settings once dual spec is available. Opening setup follows your active talent group. Inspecting a plan never changes your active spec or spends talent points. Existing manual role selections are retained until you click **Auto role**.
@@ -84,7 +84,7 @@ The optimizer maximizes a documented additive utility score under tree tiers, pr
 
 These utility scores are authored planning estimates. They are not a combat simulation or a guarantee of the strongest build against every matchup, pet choice or gear set. The algorithm finds the exact best allocation for those scores and constraints. The 44 bundled published builds inform role preferences; their level-60 spending order is never used to generate these recommendations. **Role reference** opens a copyable URL for the supporting role guide, whose published allocation can differ from the computed target build.
 
-**Legacy Talented** is a manual planning setting and defaults to rank 0. At level 19 that gives 10 points; rank 5 gives 15. The total remains capped at 51. Set it to the rank available to the character you are planning.
+**Talented** defaults to **Auto** and reads the learned rank from your character’s Adventure Legacy tree. At 5/5 you earn your first point at level 5, have six at level 10 and reach the 51-point cap at level 55. Both level plans and published build previews use this budget. Level plans followed in Auto mode update when your learned rank changes. Left-click **Talented** to preview a different rank. Right-click to return to Auto. Existing manual rank selections are preserved.
 
 ## Target-level assumptions
 

@@ -311,4 +311,65 @@ test("the unified guide follows the exact target-level allocation across reloads
     assert(Q.TalentPlan(saved.class,saved.id)==p and Q.TalentAdvice().plan==p)
     Click(f.auto); assert(Q.FollowedTalentPlan(f.talentSpec)==p)
 end)
+test("learned Talented controls recommendations, published previews and followed guides",function()
+    local published=TalentFixture()
+    local previousDB=ForeverSetBuilderDB
+    ForeverSetBuilderDB=Q.db
+    UnitLevel=function() return 10 end
+    local rank,ready,pending=5,true,false
+    local classNode=C_Traits.GetNodeInfo
+    C_Traits.GetConfigIDByTreeID=function(tree) assert(tree==1188); if ready then return 77 end end
+    C_Traits.ConfigHasStagedChanges=function(config) return config==77 and pending end
+    C_Traits.GetNodeInfo=function(config,id)
+        if config~=77 then return classNode(config,id) end
+        assert(id==110298)
+        return {ID=id,maxRanks=5,currentRank=rank}
+    end
+    Q.OpenTalents()
+    local f=Q.guideFrame
+    Click(f.recommended)
+    local function applyLevel(level)
+        f.talentControls.level:SetText(tostring(level))
+        Click(FindButton(f.talentControls,"Set"))
+    end
+    applyLevel(10)
+    assert(f.legacy:GetText():find("5/5 • Auto",1,true) and f.read().recommendation.points==6)
+    assert(f.rows[1].detail:GetText():find("6 points",1,true))
+    Click(f.talentControls.follow)
+    assert(#Q.FollowedTalentPlan().sequence==6 and Q.db.talentBuilds[1].autoLegacy)
+    Q.SelectTalentGuideSpec(f,1)
+    rank=3
+    events.dispatch(nil,"TRAIT_CONFIG_UPDATED",77)
+    assert(#Q.TalentAdvice().plan.sequence==4 and Q.TalentRows(f)[1].detail:find("4 points",1,true))
+    rank=5; pending=true
+    assert(Q.characterTalentedRank()==3) -- staged changes cannot grant points
+    pending=false; ready=false
+    assert(Q.characterTalentedRank()==3) -- retain the last learned rank while loading
+    ready=true
+    events.dispatch(nil,"TRAIT_CONFIG_UPDATED",77)
+    f.talentClass,f.talentBuild,f.talentOrder=published.class,published.build.id,true
+    for _,case in ipairs({{4,0},{5,1},{10,6},{54,50},{55,51},{60,51}}) do
+        applyLevel(case[1])
+        local rows=Q.TalentRows(f)
+        assert(rows[1].detail:find(case[2].." point",1,true))
+        assert(rows[2].title:find("Level 5 •",1,true))
+        for i=1,51 do assert((rows[i+1].detail:find("Included",1,true)~=nil)==(i<=case[2])) end
+    end
+    Click(f.legacy) -- explicit rank zero
+    applyLevel(10)
+    assert(f.talentBuild==published.build.id and Q.TalentRows(f)[1].detail:find("1 point •",1,true))
+    f.legacy:GetScript("OnClick")(f.legacy,"RightButton")
+    assert(Q.TalentRows(f)[1].detail:find("6 points",1,true))
+    local rec=f.read().recommendation
+    local oldID=rec.plan.build.id:gsub("/%d+$","/0")
+    Q.db.talentBuilds[1]={class="MAGE",id=oldID}
+    assert(#Q.FollowedTalentPlan().sequence==6) -- upgrade a followed pre-fix default plan
+    Q.db.talentBuilds[1]={class="MAGE",id=oldID,autoLegacy=false}
+    assert(#Q.FollowedTalentPlan().sequence==1)
+    Q.SelectTalentGuideSpec(f,1); Q.RefreshGuide()
+    assert(f.legacy:GetText():find("0/5 • Manual",1,true) and f.rows[1].detail:GetText():find("1 point •",1,true))
+    rank=0
+    assert(Q.characterTalentedRank()==0) -- a committed refund replaces the cached rank
+    ForeverSetBuilderDB=previousDB
+end)
 print(tests.." talent guide tests passed.")

@@ -39,6 +39,24 @@ function B.talentPoints(level,legacy)
     return math.max(0,math.min(51,math.floor(level)-9+math.max(0,math.min(5,math.floor(tonumber(legacy) or 0)))))
 end
 
+-- The Adventure Legacy tree is independent of either combat spec.
+function B.characterTalentedRank()
+    local db=ForeverSetBuilderDB
+    local traits=C_Traits
+    local config=traits and traits.GetConfigIDByTreeID and traits.GetConfigIDByTreeID(1188)
+    if config and traits.GetNodeInfo and traits.ConfigHasStagedChanges and not traits.ConfigHasStagedChanges(config) then
+        local node=traits.GetNodeInfo(config,110298) -- Talented (spell 1225474)
+        if node and node.ID==110298 and node.maxRanks==5 and type(node.currentRank)=="number" then
+            local rank=node.currentRank
+            if rank>=0 and rank<=5 then
+                if db then db.talentedRank=rank end
+                return rank
+            end
+        end
+    end
+    return db and db.talentedRank
+end
+
 local cache={}
 function B.recommendation(class,level,mode,override,legacy)
     level=math.max(1,math.min(60,math.floor(tonumber(level) or 1)))
