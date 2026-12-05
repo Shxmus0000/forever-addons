@@ -32,6 +32,8 @@ The first push establishes a baseline. Pull requests and the default **Run workf
 
 To build locally, run `python tools/release.py build` from this checkout. The existing builders verify the ZIP members and write to the sibling `outputs` folder. For the full development tools and game tests, clone into a directory named `addons` alongside the workspace's `work` directory.
 
+After a release publishes, the development chat runs `python tools/install_release.py <AddonFolder> <published-version>` on the WoW Forever PC. The installer uses the GitHub CLI to retrieve that tag, checks the recorded CurseForge file ID, GitHub SHA-256 and TOC version, and verifies every installed file. Append `--check` for a read-only comparison. Repeating the install command for the same version verifies an existing installation or repairs it. The previous addon folder is kept under `_forever_\Interface\.forever-addon-installs\<AddonFolder>\previous` when replaced.
+
 ## Publishing credentials
 
 The project IDs are stored in the addon TOCs. At upload time the workflow reads the matching WoW Forever patch from CurseForge. To replace the publishing credential, generate an upload token under **Author Settings → API Tokens** in the CurseForge account that owns the projects. From the connected checkout, run `gh secret set CF_API_TOKEN` and paste the new token into its hidden prompt. GitHub also accepts it under **Settings → Secrets and variables → Actions**. [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api)

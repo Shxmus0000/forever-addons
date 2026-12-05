@@ -34,6 +34,7 @@ jobs:
         working-directory: addons
         run: |
           python3 tests/test_release.py
+          python3 tests/test_install_release.py
           python3 tools/release.py build
       - name: Validate addon version increases and plan releases
         id: plan
