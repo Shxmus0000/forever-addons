@@ -1,5 +1,47 @@
 local _, B = ...
 
+function B.itemIcon(id,texture)
+    if texture and texture~=0 then return texture end
+    local get=C_Item and C_Item.GetItemIconByID or GetItemIcon
+    local icon=id and get and get(id)
+    if icon and icon~=0 then return icon end
+    return id and 134400 or "Interface\\Icons\\INV_Misc_Coin_01"
+end
+
+function B.questPickup(source,faction)
+    local best,priority
+    for _,p in ipairs(B.questStarts[source.quest] or {}) do
+        if p[6]~="A" and p[6]~="H" or p[6]==faction then
+            local score=(source.label:find(p[1],1,true) and 2 or 0)+(source.label:find(p[2],1,true) and 1 or 0)
+            if not priority or score>priority then best,priority=p,score end
+        end
+    end
+    return best
+end
+
+function B.pickupLabel(p)
+    return ("%s • %s (%.1f, %.1f)"):format(p[1],p[2],p[4],p[5])
+end
+
+local waypoint
+function B.navigateQuest(source,faction)
+    local p=B.questPickup(source,faction)
+    if not p then return source.label.."\nNo mapped questgiver location is recorded." end
+    local title=B.pickupLabel(p)
+    if TomTom and TomTom.AddWaypoint then
+        if waypoint and TomTom.RemoveWaypoint then TomTom:RemoveWaypoint(waypoint) end
+        waypoint=TomTom:AddWaypoint(p[3],p[4]/100,p[5]/100,{title=title,persistent=false,
+            minimap=true,world=true,crazy=true,arrivaldistance=15})
+        if waypoint then return "TomTom • "..title end
+    end
+    if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
+        and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(p[3])) then
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p[3],p[4]/100,p[5]/100))
+        if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    end
+    return title
+end
+
 function B.createRunWindow(parent,label,button,surface,onProfession)
     local f=CreateFrame("Frame",nil,parent,"BackdropTemplate")
     f:SetPoint("TOPLEFT",parent,"TOPLEFT",12,-96)
@@ -33,9 +75,10 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r:SetPoint("TOPLEFT",f,"TOPLEFT",8,-(95+(i-1)*78))
         r:SetSize(770,73)
         surface(r,"row")
-        r.title=label(r,"GameFontNormal",9,7,642)
+        r.icon=B.SuiteUI.icon(r,nil,32,8,-13)
+        r.title=label(r,"GameFontNormal",48,7,597)
         r.title:SetWordWrap(false)
-        r.detail=label(r,"GameFontHighlightSmall",9,27,548)
+        r.detail=label(r,"GameFontHighlightSmall",48,27,507)
         r.detail:SetHeight(41)
         r.detail:SetJustifyV("TOP")
         r.action=button(r,"Acquired",650,5,112,function()
@@ -45,6 +88,13 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 render()
             end
         end)
+        local function navigate()
+            local s=r.entry and r.entry.questSource
+            if not s then return end
+            f.summary:SetText(B.navigateQuest(s,f.info.ctx.faction))
+        end
+        r:SetScript("OnClick",navigate)
+        r.waypoint=button(r,"Questgiver",640,40,122,navigate)
         r.nextEnchant=button(r,"Next enchant",566,42,196,function()
             local entry=r.entry
             if not entry or not entry.enchant then return end
@@ -91,6 +141,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     f.next=button(f,"Next",102,414,90,function() f.page=f.page+1; render() end)
     f.pageText=label(f,"GameFontHighlightSmall",207,421,120)
     f.profession=button(f,"Current professions",390,414,243,function() onProfession() end)
+    f.savedSets=button(f,"Saved sets",278,414,107,function() parent.savedSets:Show() end)
     f.close=button(f,"Back to gear",645,414,130,function() f:Hide() end)
     label(f,"GameFontHighlightSmall",12,449,760,B.SuiteUI.colors.muted):SetText(
         "Hover for full details. Target plans assume profession training and Fishing. Mark each piece and enchant as obtained.")
@@ -127,7 +178,17 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                     text=("%d needed (%d total, %d owned) • %s%s\n%s"):format(entry.need,entry.quantity,
                         entry.owned,entry.priceLabel,entry.total and " • "..B.money(entry.total) or "",text)
                 end
-                r.title:SetWidth(f.tab=="shopping" and 750 or 636)
+                local texture=entry.icon
+                if entry.enchant then
+                    texture=B.SpellIcon(entry.enchant.spell) or (entry.enchant.kit and B.itemIcon(entry.enchant.kit)) or texture
+                end
+                r.icon:SetTexture(B.itemIcon(entry.id,texture))
+                r.waypoint:SetShown(f.tab=="runs" and entry.questSource~=nil)
+                if entry.questSource then
+                    local p=B.questPickup(entry.questSource,info.ctx.faction)
+                    text=text.."\n"..(p and ("Questgiver • "..B.pickupLabel(p)) or "No mapped pickup • "..entry.questSource.label)
+                end
+                r.title:SetWidth(f.tab=="shopping" and 714 or 596)
                 r.title:SetText((entry.done and "|cff80d990Done • |r" or "")..entry.title)
                 r.detail:SetText(text)
                 r.fullDetail=text

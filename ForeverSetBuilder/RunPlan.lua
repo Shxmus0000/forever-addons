@@ -88,15 +88,15 @@ function B.runPlan(set,ctx,profile,mode,state)
         end
     end
     local products={}
-    local function product(id,quantity,variant)
-        if B.recipes[id] and (not state.buyFinished or B.binding[id]==1) then
+    local function product(id,quantity,variant,name)
+        if B.recipes[id] and (not state.buyFinished or B.binding[id]==1 or B.binding[id]==4) then
             products[id]=(products[id] or 0)+quantity
             if variant then
                 add("attempts:"..id..variant,nil,"Extra attempts • "..itemName(id)..variant,1,
                     "Materials cover the minimum crafts. Estimate additional attempts needed for the random suffix.","service")
             end
         else
-            add(B.priceKey(id)..(variant or ""),id,itemName(id)..(variant or ""),quantity,
+            add(B.priceKey(id)..(variant or ""),id,(name or itemName(id))..(variant or ""),quantity,
                 "Buy the finished item from a crafter or the Auction House","purchase",nil,variant)
         end
     end
@@ -127,10 +127,16 @@ function B.runPlan(set,ctx,profile,mode,state)
                 if effect.charges then detail=detail.."\n"..effect.charges.." charges per item; budget covers one item, replacements cost extra." end
             end
             local group=runGroup(row.source.label)
+            local questSource=row.source.quest and row.source
+            if not questSource then
+                for _,s in ipairs(row.sources or {}) do
+                    if s.quest then questSource=s; break end
+                end
+            end
             plan.runs[#plan.runs+1]={key=gearKey,id=item.id,title=B.slotName[slot].." • "..item.name..suffix,
-                detail=detail,group=group,done=done,slot=slot}
+                detail=detail,group=group,done=done,slot=slot,source=row.source,questSource=questSource,icon=item.icon}
             if not done then
-                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil)
+                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name)
                 elseif row.source.label:sub(1,4)=="PvP:" then
                     if not honorCost(item.id) then
                         add("vendor:"..item.id,item.id,item.name,1,"Check this PvP vendor for gold, honor and token costs","unverified")
@@ -138,14 +144,14 @@ function B.runPlan(set,ctx,profile,mode,state)
                 elseif row.source.label:sub(1,7)=="Vendor:" then
                     add(B.priceKey(item.id),item.id,item.name,1,row.source.label.." • confirm discounts and tokens at the vendor","vendor")
                 elseif row.source.label:sub(1,4)=="Buy:" then
-                    product(item.id,1,suffix~="" and suffix or nil)
+                    product(item.id,1,suffix~="" and suffix or nil,item.name)
                 end
             end
             local options=B.enchantOptions(item,slot,ctx,profile,mode)
             local enchant=row.enchant
             local selected=state.enchants[gearKey]
             for _,option in ipairs(options) do if option.enchant.spell==selected then enchant=option.enchant end end
-            local entry={gearKey=gearKey,id=item.id,slot=slot,title=B.slotName[slot].." • "..item.name..suffix,options=options}
+            local entry={gearKey=gearKey,icon=item.icon,id=item.id,slot=slot,title=B.slotName[slot].." • "..item.name..suffix,options=options}
             if enchant then
                 local enchantKey=gearKey.."/"..enchant.spell
                 entry.key,entry.enchant,entry.done=enchantKey,enchant,state.done[enchantKey]
@@ -181,7 +187,7 @@ function B.runPlan(set,ctx,profile,mode,state)
     end)
     for _,r in pairs(demands) do
         local owned=0
-        if state.useOwned and r.id and (r.kind=="material" or r.kind=="purchase") and not r.variant then
+        if state.useOwned and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
             owned=C_Item and C_Item.GetItemCount and C_Item.GetItemCount(r.id,true) or 0
         end
         r.owned=math.min(owned,r.quantity)

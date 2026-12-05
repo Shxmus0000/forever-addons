@@ -117,6 +117,7 @@ local function draw()
     for _,index in ipairs(B.slots) do
         local b,row=buttons[index],set[index]
         b.row=row
+        b.icon:SetTexture(row and B.itemIcon(row.item.id,row.item.icon))
         b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
         local name=row and qualityText(row) or "—"
         if index==17 and set[16] and set[16].item.slot==17 then name="Two-handed weapon" end
@@ -147,7 +148,7 @@ local function draw()
         card.row=row
         if row then
             local item=row.item
-            card.icon:SetTexture(item.icon or 134400)
+            card.icon:SetTexture(B.itemIcon(item.id,item.icon))
             card.name:SetText(qualityText(row))
             local status=locked[slot] and locked[slot].item.id==item.id and "Pinned" or
                 (set[slot] and set[slot].item.id==item.id and "In set" or "")
@@ -156,14 +157,16 @@ local function draw()
                 row.breakdown and row.breakdown.uncertain and " • Effect estimate/review" or "",
                 status~="" and "   •   " or "",status))
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
+            card.enchantIcon:SetTexture(row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
             card.enchant:SetText(row.enchant and row.enchant.name or "No scored permanent enchant")
             card:Show()
         else card:Hide() end
     end
     local equipped=GetInventoryItemLink and GetInventoryItemLink("player",slot)
+    panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped))
     panel.equipped:SetText("Equipped   "..(equipped or "Empty"))
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
-        professionIndex=pref.professionIndex or 1}
+        professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
     panel.planInfo={ctx=ctx,pref=pref,group=group,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,pref.legacy)}
@@ -291,7 +294,8 @@ local function createPanel()
         b.bg:SetAllPoints()
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
         label(b,"GameFontHighlightSmall",6,6,79,muted):SetText(B.slotName[index])
-        b.item=label(b,"GameFontHighlightSmall",89,6,219)
+        b.icon=B.SuiteUI.icon(b,nil,20,77,-2)
+        b.item=label(b,"GameFontHighlightSmall",102,6,209)
         singleLine(b.item)
         b:SetScript("OnClick",function() slot=index; page=1; picker:Hide(); if lists then draw() end end)
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
@@ -306,7 +310,8 @@ local function createPanel()
     panel.reset=button(panel,"Reset picks",218,98,110,function()
         if pins then for index in pairs(pins) do pins[index]=nil end; draw() end
     end)
-    panel.equipped=label(panel,"GameFontHighlightSmall",351,133,434,muted)
+    panel.equippedIcon=B.SuiteUI.icon(panel,nil,21,351,-128)
+    panel.equipped=label(panel,"GameFontHighlightSmall",377,133,410,muted)
     singleLine(panel.equipped)
     panel.empty=label(panel,"GameFontHighlight",352,188,423,muted)
     for i=1,3 do
@@ -326,7 +331,8 @@ local function createPanel()
         card.source=label(card,"GameFontHighlightSmall",12,49,420)
         card.source:SetHeight(28)
         if card.source.SetMaxLines then card.source:SetMaxLines(2) end
-        card.enchant=label(card,"GameFontHighlightSmall",12,81,420,gold)
+        card.enchantIcon=B.SuiteUI.icon(card,nil,16,12,-78)
+        card.enchant=label(card,"GameFontHighlightSmall",33,81,398,gold)
         singleLine(card.enchant)
         card:SetScript("OnClick",function(self)
             pins[slot]=self.row.item.id
@@ -385,6 +391,24 @@ local function createPanel()
         pref.professionIndex=(pref.professionIndex or 1)%#B.professions+1
         rebuild()
     end)
+    panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s)
+        group=math.min(s.group,B.groupCount())
+        local pref=saved()
+        pref.target,pref.override,pref.mode,pref.legacy=s.level,s.profileID,s.mode,s.legacy
+        pref.professionIndex=s.professionIndex
+        pref.filters=pref.filters or {}; pref.filters[s.mode]=s.filter
+        local key=table.concat({ctx.class,s.profileID,s.mode,s.level},"/")
+        pref.sets[key]={}
+        for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
+        local state={buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
+        for k,v in pairs(s.enchants) do state.enchants[k]=v end
+        for k,v in pairs(s.done) do state.done[k]=v end
+        pref.plans=pref.plans or {}; pref.plans[key]=state
+        rebuild()
+    end)
+    panel.savedButton=button(panel,"Saved sets",112,98,102,function()
+        picker:Hide(); levelPicker:Hide(); panel.savedSets:Show()
+    end)
     panel.preview=B.createPreview(panel,label,button,surface)
     panel.previewButton=button(panel,"Preview set",362,12,112,function()
         picker:Hide();levelPicker:Hide()
@@ -419,7 +443,14 @@ local function createPanel()
         panel.runWindow:Hide()
         panel.wizard.setStep(1)
     end)
-    panel:SetScript("OnHide",function() hideTip(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); lists=nil end)
+    panel:SetScript("OnHide",function() hideTip(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
+end
+
+function B.openTalentStep()
+    if not panel then createPanel() end
+    active=B.activeGroup(); group=active
+    if panel:IsShown() then rebuild() else panel:Show() end
+    panel.wizard.setStep(3)
 end
 
 function B.toggle()

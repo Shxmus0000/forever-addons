@@ -1,4 +1,11 @@
-Forever Set Builder 1.7.0 | English launch catalogue | 3 December 2026
+Forever Set Builder 1.9.0 | English launch catalogue | 5 December 2026
+
+GuideData.lua bundles mapped quest starts from QuestieDB's Forever NPC and
+object spawn records, supplemented by the catalogued Dungeon Journal pickups
+and Forever Codex quest starters. See the underlying data credits below.
+The talent icon lookup uses spell names and skill-line membership from the
+build-71037 SpellName and SkillLineAbility tables. Artwork loads from the client.
+Regenerate with python tools/build_set_guide_data.py "<QuestieDB folder>".
 
 StatConversions.lua contains numeric class/level conversion facts from
 ForeverDB's original extraction of the build-71139 ChrClasses and

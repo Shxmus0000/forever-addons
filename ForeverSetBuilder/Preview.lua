@@ -13,7 +13,7 @@ function B.previewItems(set,equipped,ranged)
         if equipped then
             if link then items[#items+1]={slot=slot,link=link} end
         elseif row and row.item.slot~=28 then
-            items[#items+1]={slot=slot,link="item:"..row.item.id,id=row.item.id,name=row.item.name}
+            items[#items+1]={slot=slot,link="item:"..row.item.id,id=row.item.id,name=row.item.name,icon=row.item.icon}
         end
     end
     for _,slot in ipairs(armorSlots) do add(slot) end
@@ -44,8 +44,8 @@ function B.createPreview(parent,label,button,surface)
     f.rows={}
     for i=1,13 do
         local y=94+(i-1)*22
-        local row={slot=label(f,"GameFontHighlightSmall",480,y,65,B.SuiteUI.colors.muted),
-            name=label(f,"GameFontHighlightSmall",550,y,217)}
+        local row={icon=B.SuiteUI.icon(f,nil,18,477,3-y),slot=label(f,"GameFontHighlightSmall",499,y,63,B.SuiteUI.colors.muted),
+            name=label(f,"GameFontHighlightSmall",566,y,201)}
         row.slot:SetWordWrap(false);row.name:SetWordWrap(false)
         f.rows[i]=row
     end
@@ -147,6 +147,7 @@ function B.createPreview(parent,label,button,surface)
         f.heading:SetText(f.equipped and "Preview: equipped gear" or ("Set preview: level %d %s"):format(info.ctx.level,info.mode))
         for i,display in ipairs(f.rows) do
             local item=f.items[i]
+            display.icon:SetTexture(item and B.itemIcon(item.id or item.link,item.icon))
             display.slot:SetText(item and (item.slot==18 and "Ranged" or B.slotName[item.slot] or
                 (item.slot==4 and "Shirt" or "Tabard")) or "")
             local getInfo=C_Item and C_Item.GetItemInfo or GetItemInfo

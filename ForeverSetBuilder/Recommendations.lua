@@ -59,8 +59,9 @@ function B.recommendation(class,level,mode,override,legacy)
             local key=table.concat({class,profileID,mode,level,legacy},"/")
             local plan=cache[key]
             if not plan then
-                plan={class=class,data=classData,build={source=build.source,
-                    name=("Level %d %s allocation"):format(level,mode)},sequence={},target={},byCode={}}
+                plan={class=class,data=classData,level=level,legacy=legacy,build={source=build.source,
+                    id=("level/%d/%s/%d/%d"):format(profileID,mode,level,legacy),
+                    name=("Level %d %s • %s"):format(level,mode,B.profiles[class][profileID][1])},sequence={},target={},byCode={}}
                 for _,t in ipairs(classData.talents) do plan.byCode[t[1]]=t end
                 for code in route:gmatch(".") do
                     local t=plan.byCode[code]

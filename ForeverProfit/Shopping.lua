@@ -36,12 +36,44 @@ function FP.ShoppingVendorPurchase(row)
     return row.price and row.price.source == "Vendor" and not row.price.stale
 end
 
+-- Set Builder owns saved outfits and their checkboxes. They share this shopping
+-- surface without becoming crafting requirements or blocking the next recipe.
+local function setPurchases()
+    return ForeverSetBuilderShopping and ForeverSetBuilderShopping.Rows() or {}
+end
+
+function FP.FindSetPurchase(key)
+    for _,row in ipairs(setPurchases()) do
+        if row.key==key and row.remaining>0 then
+            if row.vendor then FP.Say(row.detail); return false end
+            if row.variant then
+                if not FP.ahOpen or not FP.AttachAuctionUI() or FP.DealBuyBusy() then return false end
+                -- The catalogue records the display suffix. Let the player choose
+                -- the matching native listing instead of opening a base-item key.
+                AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+                if not AuctionHouseFrame:SetSearchText(row.title) then return false end
+                if FP.frame then FP.frame:Hide() end
+                AuctionHouseFrame.SearchBar:StartSearch()
+                return true
+            end
+            return FP.FindOnAH(row.id,row.remaining)
+        end
+    end
+    return false
+end
+
+ForeverProfitSetShopping={
+    Open=function() return FP.Navigate("shopping",nil,not FP.ahOpen) end,
+    Refresh=function() if FP.db then FP.Refresh() end end,
+}
+
 function FP.ShoppingGroups(list)
     local groups = {
         {key = "recipes", title = "Recipes", rows = list.recipes},
         {key = "intermediate", title = "Intermediate products", rows = {}},
         {key = "needed", title = "Needed", rows = {}},
         {key = "covered", title = "Ready / collect", rows = {}},
+        {key = "sets", title = "Saved set purchases", rows = setPurchases()},
     }
     for _, row in ipairs(list.rows) do
         if row.make > 0 then table.insert(groups[2].rows, row) end
@@ -60,8 +92,11 @@ end
 function FP.SearchNextShoppingItem()
     -- Re-read stock and purchases on the click, never trust the displayed count.
     local list = FP.BuildShoppingList()
-    local row = FP.ShoppingGroups(list)[3].rows[1]
+    local groups=FP.ShoppingGroups(list)
+    local row = groups[3].rows[1]
     if not row then
+        local first=groups[5].rows[1]
+        if first and first.remaining>0 then return FP.FindSetPurchase(first.key) end
         FP.shoppingMessage = FP.ShoppingCraftState(list).message; FP.Refresh(); return false
     end
     if FP.ShoppingVendorPurchase(row) then

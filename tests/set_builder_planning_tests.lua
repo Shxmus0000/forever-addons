@@ -109,4 +109,51 @@ Click(window.close)
 Click(panel.target)
 Click(panel.levelPicker.current)
 check(panel.context:GetText():match("Level 60") and panel.target:GetText():match("Current"),"resume current level")
+-- Use the same save, shopping and restore buttons as the player.
+Click(panel.target); Click(panel.levelPicker.levels[19]); Click(panel.savedButton)
+local book=panel.savedSets
+book.name:SetText("Hunter 19"); Click(book.save)
+local snap=ForeverSetBuilderDB.savedSets[1]
+check(book:IsVisible() and snap.name=="Hunter 19" and #snap.pieces>0,"named snapshot from gear")
+check(#ForeverSetBuilderShopping.Rows()==0 and next(snap.purchases),"saving and queuing are separate")
+Click(book.list)
+local basket=ForeverSetBuilderShopping.Rows()
+check(#basket>0 and book.rows[1].entry.key and book.rows[1].icon.texture,"standalone purchase list")
+local entry=book.rows[1].entry
+Click(book.rows[1].mark)
+check(snap.purchases[entry.key].bought,"mark standalone purchase")
+ForeverSetBuilderShopping.Mark(entry.key,false)
+check(not snap.purchases[entry.key].bought,"Profit and standalone marks share persisted state")
+Click(book.list); check(#ForeverSetBuilderShopping.Rows()==0,"remove just this set's purchases")
+Click(book.list); check(#ForeverSetBuilderShopping.Rows()==#basket,"re-adding a set does not duplicate it")
+Click(book.close); Click(panel.target); Click(panel.levelPicker.levels[29])
+Click(panel.savedButton); Click(book.load)
+check(panel.runWindow.info.ctx.level==19,"loading restores saved level")
+for _,piece in ipairs(snap.pieces) do
+    check(panel.runWindow.info.set[piece.slot].item.id==piece.id,"loading restores exact eligible gear")
+end
+local fi={set={[18]=single},ctx=ctx,profile=profile,mode="PvP",state={}}
+local scoped=B.snapshotSet(fi,"Scope")
+check(not scoped.purchases[B.priceKey(6469)] and #scoped.pieces==1,"bound boss bow excluded")
+for i=1,#mats,2 do check(scoped.purchases[B.priceKey(mats[i])].quantity==mats[i+1],"scope materials included") end
+fi.state.done={[B.runPlan(fi.set,ctx,profile,"PvP",fi.state).enchants[1].key]=true}
+check(not next(B.snapshotSet(fi,"Applied").purchases),"applied scope materials omitted")
+fi.state={buyFinished=true}
+check(B.snapshotSet(fi,"Kit").purchases[B.priceKey(4407)].quantity==1,"finished kit uses one shopping row")
+local src={quest=737,label="Quest: Forbidden Knowledge"}
+check(B.questPickup(src,"H")[1]=="Keeper Bel'dugur","Horde pickup in Undercity")
+local oldTom,oldMap,oldPoint,oldTrack=TomTom,C_Map,UiMapPoint,C_SuperTrack
+local marked,removed,tracked
+TomTom={AddWaypoint=function(_,map,x,y,opts) marked={map,x,y}; return opts.title end,
+    RemoveWaypoint=function(_,old) removed=old end}
+B.navigateQuest(src,"A"); B.navigateQuest(src,"H")
+check(marked[1]==1458 and removed:find("Ironforge"),"replace this addon's waypoint when changing pickups")
+TomTom=nil
+UiMapPoint={CreateFromCoordinates=function(map,x,y) return {map,x,y} end}
+C_Map={SetUserWaypoint=function(p) marked=p end}
+C_SuperTrack={SetSuperTrackedUserWaypoint=function(v) tracked=v end}
+B.navigateQuest(src,"A")
+check(marked[1]==1455 and marked[2]>.50 and marked[2]<.51 and tracked,"native tracked waypoint uses normalized coordinates")
+check(B.navigateQuest({quest=0,label="Test quest"},"A"):find("No mapped") and marked[1]==1455,"missing points leave map intact")
+TomTom,C_Map,UiMapPoint,C_SuperTrack=oldTom,oldMap,oldPoint,oldTrack
 print(("Passed %d target-level, enchant, budget and UI assertions."):format(checks))

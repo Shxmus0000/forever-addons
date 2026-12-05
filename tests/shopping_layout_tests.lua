@@ -75,3 +75,25 @@ test('already owned materials move to Ready and enable crafting only when the ba
     for _,row in ipairs(f.rows) do assert(row.check:GetChecked() and row.check:IsShown()) end
     near(f.list.total,0)
 end)
+
+test('saved sets appear in Shopping without needing a recipe and use the named suffix at the AH',function()
+    local f=ShoppingLayoutFixture()
+    FP.db.plan={}
+    local item={key="item:900of the Bear",id=900,title="Sword of the Bear",variant=" of the Bear",
+        quantity=2,remaining=2,sets={"PvP"},detail="Player trade"}
+    ForeverSetBuilderShopping={Rows=function() return {item} end,Mark=function(key,v)
+        assert(key==item.key); item.remaining=v and 0 or 2; FP.Refresh()
+    end}
+    FP.RenderShoppingPanel(f)
+    assert(not f.empty:IsShown() and f.selection.kind=="sets" and f.detailTitle:GetText()==item.title)
+    assert(f.prices:GetText()=="Mark bought" and f.searchNext:IsEnabled())
+    Click(f.prices); assert(item.remaining==0 and not f.find:IsEnabled() and f.prices:GetText()=="Undo bought")
+    Click(f.prices)
+    local query,searched
+    AuctionHouseFrame.SetSearchText=function(_,value) query=value; return true end
+    AuctionHouseFrame.SearchBar={StartSearch=function() searched=true end}
+    Click(f.find)
+    assert(searched and query=="Sword of the Bear")
+    ForeverSetBuilderShopping=nil
+    FP.RenderShoppingPanel(f); assert(f.empty:IsShown())
+end)

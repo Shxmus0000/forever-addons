@@ -9,6 +9,11 @@ end
 function Q.TalentPlan(class, id)
     local c = Q.TalentData.classes[class]
     if not c then return end
+    local role,mode,level,legacy=tostring(id):match("^level/(%d+)/(Pv[EP])/(%d+)/(%d+)$")
+    if role then
+        local rec=Q.recommendation(class,tonumber(level),mode,tonumber(role),tonumber(legacy))
+        return rec and rec.plan.build.id==id and rec.plan or nil
+    end
     for _, build in ipairs(c.builds) do
         if build.id == id then
             local key = class .. ":" .. id

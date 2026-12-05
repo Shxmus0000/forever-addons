@@ -299,4 +299,16 @@ test("imports Party Quest guides once and preserves the player's subsequent choi
     assert(not Q.FollowedTalentPlan(1) and Q.FollowedTalentPlan(2)==second)
     assert(old.talentBuilds[1].id==first.build.id)
 end)
+test("the unified guide follows the exact target-level allocation across reloads",function()
+    TalentFixture(); Q.OpenTalents()
+    local f=Q.guideFrame
+    Click(f.recommended)
+    f.talentControls.level:SetText("19"); Click(FindButton(f.talentControls,"Set"))
+    Click(f.legacy); Click(f.talentControls.follow)
+    local p=Q.FollowedTalentPlan(f.talentSpec)
+    assert(p==f.read().recommendation.plan and #p.sequence==11 and p.level==19)
+    local saved=Q.db.talentBuilds[f.talentSpec]
+    assert(Q.TalentPlan(saved.class,saved.id)==p and Q.TalentAdvice().plan==p)
+    Click(f.auto); assert(Q.FollowedTalentPlan(f.talentSpec)==p)
+end)
 print(tests.." talent guide tests passed.")

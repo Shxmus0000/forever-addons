@@ -19,8 +19,20 @@ function Q.SpellIcon(spell)
     end
 end
 
+local treeIcons={
+    DRUID={"Spell_Nature_StarFall","Ability_Racial_BearForm","Spell_Nature_HealingTouch"},
+    HUNTER={"Ability_Hunter_BeastTaming","Ability_Marksmanship","Ability_Hunter_SwiftStrike"},
+    MAGE={"Spell_Holy_MagicalSentry","Spell_Fire_FireBolt02","Spell_Frost_FrostBolt02"},
+    PALADIN={"Spell_Holy_HolyBolt","Spell_Holy_DevotionAura","Spell_Holy_AuraOfLight"},
+    PRIEST={"Spell_Holy_WordFortitude","Spell_Holy_HolyBolt","Spell_Shadow_ShadowWordPain"},
+    ROGUE={"Ability_Rogue_Eviscerate","Ability_BackStab","Ability_Stealth"},
+    SHAMAN={"Spell_Nature_Lightning","Spell_Nature_LightningShield","Spell_Nature_MagicImmunity"},
+    WARLOCK={"Spell_Shadow_DeathCoil","Spell_Shadow_Metamorphosis","Spell_Shadow_RainOfFire"},
+    WARRIOR={"Ability_Warrior_SavageBlow","Ability_Warrior_InnerRage","INV_Shield_06"},
+}
 function Q.TalentIcon(plan,talent)
-    return Q.talentIcons[plan.class..":"..talent[1]] or Q.SpellIcon(talent[2]) or classIcon(plan.class)
+    local key=plan.class..":"..talent[1]
+    return Q.talentIcons[key] or Q.SpellIcon(Q.talentSpells[key]) or Q.SpellIcon(talent[2]) or root..treeIcons[plan.class][talent[3]+1]
 end
 
 function Q.BuildIcon(plan)
@@ -38,6 +50,7 @@ end
 
 
 local function selection(f)
+    if f.talentBuild=="recommendation" then return f.read().recommendation.plan end
     return Q.TalentPlan(f.talentClass,f.talentBuild)
 end
 
@@ -45,45 +58,71 @@ function Q.SelectTalentGuideSpec(f,spec)
     f.talentSpec,f.offset=spec,0
     local plan=Q.FollowedTalentPlan(spec)
     f.talentClass=Q.TalentClass() or "MAGE"
-    f.talentBuild=plan and plan.build.id or nil
+    f.talentBuild=plan and plan.build.id or "recommendation"
 end
 
 function Q.OpenTalents()
-    if not Q.guideFrame then Q.CreateGuide() end
-    local f=Q.guideFrame
-    f.offset=0
-    if not f.talentClass then f.talentClass=Q.TalentClass() or "MAGE" end
-    f:Show(); Q.RefreshGuide()
+    Q.openTalentStep()
 end
 
 function Q.CreateTalentControls(f)
     local controls=CreateFrame("Frame",nil,f)
-    controls:SetPoint("TOPLEFT",18,-105); controls:SetSize(804,60); f.talentControls=controls
-    button(controls,"Classes / builds",0,125,function() f.talentBuild=nil; f.talentClass=nil; f.offset=0; Q.RefreshGuide() end)
-    controls.follow=button(controls,"Follow spec 1",133,125,function()
+    controls:SetPoint("TOPLEFT",12,-58); controls:SetSize(762,58); f.talentControls=controls
+    button(controls,"Classes / builds",0,116,function() f.talentBuild=nil; f.talentClass=nil; f.offset=0; Q.RefreshGuide() end)
+    controls.follow=button(controls,"Follow spec 1",120,113,function()
         local p=selection(f)
         if p and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec) then Q.RefreshGuide(); Q.RefreshTalentOverlay() end
     end)
-    controls.stop=button(controls,"Unfollow spec 1",266,125,function() Q.StopFollowingTalentBuild(f.talentSpec); Q.RefreshGuide(); Q.RefreshTalentOverlay() end)
-    controls.view=button(controls,"View: allocation",399,145,function(self)
+    controls.stop=button(controls,"Unfollow spec 1",237,120,function() Q.StopFollowingTalentBuild(f.talentSpec); Q.RefreshGuide(); Q.RefreshTalentOverlay() end)
+    controls.view=button(controls,"View: allocation",361,141,function(self)
         f.talentOrder=not f.talentOrder; f.offset=0
         self:SetText(f.talentOrder and "View: point order" or "View: allocation"); Q.RefreshGuide()
     end)
     controls.level=CreateFrame("EditBox",nil,controls,"InputBoxTemplate")
-    controls.level:SetPoint("TOPLEFT",600,-1); controls.level:SetSize(45,24); controls.level:SetAutoFocus(false); controls.level:SetMaxLetters(2)
+    controls.level:SetPoint("TOPLEFT",549,-1); controls.level:SetSize(45,24); controls.level:SetAutoFocus(false); controls.level:SetMaxLetters(2)
     controls.level:SetText(tostring(math.min(60,UnitLevel("player"))))
-    label(controls,554,-7,42):SetText("Level:")
+    label(controls,506,-7,42):SetText("Level:")
     local function levelChanged(self)
         f.talentLevel=math.max(1,math.min(60,math.floor(tonumber(self:GetText()) or UnitLevel("player"))))
-        self:SetText(tostring(f.talentLevel)); self:ClearFocus(); f.offset=0; Q.RefreshGuide()
+        self:SetText(tostring(f.talentLevel)); self:ClearFocus(); f.offset=0
+        local p=selection(f)
+        if p and p.level then
+            f.talentBuild="recommendation"; f.change("target",f.talentLevel)
+        end
+        Q.RefreshGuide()
     end
     controls.level:SetScript("OnEnterPressed",levelChanged)
     controls.level:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    button(controls,"Set",657,55,function() levelChanged(controls.level) end)
-    controls.spec=button(controls,"Spec: 1",724,80,function()
-        Q.SelectTalentGuideSpec(f,f.talentSpec==1 and 2 or 1); Q.RefreshGuide()
+    button(controls,"Set",602,52,function() levelChanged(controls.level) end)
+    controls.spec=button(controls,"Spec: 1",663,99,function()
+        local spec=f.talentSpec==1 and 2 or 1
+        if spec<=Q.groupCount() then f.change("group",spec) end
+        Q.SelectTalentGuideSpec(f,spec); Q.RefreshGuide()
     end)
-    controls.hint=label(controls,0,-36,804)
+    local planning=CreateFrame("Frame",nil,f)
+    planning:SetPoint("TOPLEFT",12,-89); planning:SetSize(762,26)
+    local function recommend()
+        f.talentClass,f.talentBuild,f.offset=Q.TalentClass(),"recommendation",0
+        Q.RefreshGuide()
+    end
+    f.recommended=button(planning,"Level plan",0,108,recommend)
+    f.role=button(planning,"Role",114,242,function()
+        local info=f.read()
+        f.change("override",info.recommendation.profileID%#Q.profiles[info.ctx.class]+1)
+        recommend()
+    end)
+    f.auto=button(planning,"Auto role",362,92,function() f.change("override",nil); recommend() end)
+    f.legacy=button(planning,"Legacy Talented",460,146,function()
+        f.change("legacy",((f.read().pref.legacy or 0)+1)%6); recommend()
+    end)
+    f.reference=button(planning,"Role reference",612,150,function()
+        local p=selection(f)
+        if p then f.source:SetText(p.build.source); f.source:Show(); f.source:SetFocus(); f.source:HighlightText() end
+    end)
+    f.source=CreateFrame("EditBox",nil,f,"InputBoxTemplate")
+    f.source:SetPoint("TOPLEFT",16,-119); f.source:SetSize(750,22); f.source:SetAutoFocus(false); f.source:Hide()
+    f.source:SetScript("OnEscapePressed",function(self) self:ClearFocus(); self:Hide() end)
+    controls.hint=label(controls,0,-64,762)
     controls.hint:SetText("Preview level: enter a number and click Set. Live advice always uses your actual talents.")
 end
 
@@ -93,7 +132,13 @@ function Q.TalentRows(f)
         Q.SelectTalentGuideSpec(f,active or 1)
     end
     if active then f.talentLastActive=active end
+    local info=f.read()
+    if not info then return {} end
+    f.role:SetText(Q.profiles[info.ctx.class][info.recommendation.profileID][1].." • Change role")
+    f.legacy:SetText("Legacy Talented "..(info.pref.legacy or 0).."/5")
     local rows, p={},selection(f)
+    f.reference:SetEnabled(p~=nil)
+    f.source:Hide()
     local followed=Q.FollowedTalentPlan(f.talentSpec)
     local advice=Q.TalentAdvice()
     if p and p.class==Q.TalentClass() and advice.plan~=p then pcall(Q.ReadTalentAllocation,p) end
@@ -122,9 +167,14 @@ function Q.TalentRows(f)
         end
     else
         local level=f.talentLevel or math.min(60,UnitLevel("player"))
-        local ranks,totals=Q.TalentAllocation(p,level)
+        local ranks,totals
+        if p.level then
+            level=p.level
+            ranks,totals=Q.TalentAllocation(p,level+(p.legacy or 0))
+        else ranks,totals=Q.TalentAllocation(p,level) end
+        if not f.talentControls.level:HasFocus() then f.talentControls.level:SetText(tostring(level)) end
         rows[#rows+1]={title=p.build.name,icon=Q.BuildIcon(p),status="Level "..level,
-            detail=table.concat(totals," / ").." points | Legal build route; leveling order is not independently optimized.",
+            detail=table.concat(totals," / ").." points • "..(p.level and "Target-level allocation" or "Published build route"),
             tip=p.build.name.."\n"..p.build.source.."\nCompendium: "..Q.TalentData.url}
         if followed and followed.class==p.class and followed.build.id==p.build.id and f.talentSpec==active then
             rows[#rows+1]={title=advice.state=="respec" and "|cffff8877Respec needed|r" or advice.state=="undo" and "|cffffd46dUndo pending changes|r" or "Live guidance",
@@ -134,13 +184,13 @@ function Q.TalentRows(f)
             local counts={}
             for i,t in ipairs(p.sequence) do
                 counts[t[1]]=(counts[t[1]] or 0)+1
-                rows[#rows+1]={title="Level "..(i+9)..": "..t[2],icon=Q.TalentIcon(p,t),status=counts[t[1]].."/"..t[4],
+                rows[#rows+1]={title=(p.level and "Point "..i or "Level "..(i+9)).." • "..t[2],icon=Q.TalentIcon(p,t),status=counts[t[1]].."/"..t[4],
                     tip=t[2].."\nFinal build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
-                    detail=p.data.trees[t[3]+1]..(i<=math.max(0,level-9) and " | Included in preview" or " | Later point")}
+                    detail=p.data.trees[t[3]+1]..(i<=math.max(0,level-9+(p.legacy or 0)) and " | Included in preview" or " | Later point")}
             end
         else
             for _, t in ipairs(p.data.talents) do
-                if p.target[t[1]]>0 then
+                if (p.target[t[1]] or 0)>0 then
                     rows[#rows+1]={title=t[2],icon=Q.TalentIcon(p,t),status=(ranks[t[1]] or 0).."/"..t[4],
                         tip=t[2].."\nFinal build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
                         detail=p.data.trees[t[3]+1].." | Final build: "..p.target[t[1]].."/"..t[4]}
@@ -192,6 +242,7 @@ function Q.RefreshTalentOverlay()
     if not advice.plan then overlay:Hide(); refreshHoveredTalent(); return end
     if advice.live and native.GetConfigID and native:GetConfigID()~=advice.live.configID then overlay:Hide(); refreshHoveredTalent(); return end
     overlay:Show()
+    overlay.icon:SetTexture(advice.next and Q.TalentIcon(advice.plan,advice.next) or Q.BuildIcon(advice.plan))
     overlay.title:SetText("Forever Set Builder - Spec "..(Q.ActiveTalentSpec() or "?").." - "..advice.plan.build.name)
     overlay.text:SetText(advice.message)
     overlay.text:SetTextColor(advice.state=="respec" and 1 or .85,advice.state=="respec" and .45 or .95,.75)
@@ -232,8 +283,9 @@ function Q.HookTalentWindow()
     local overlay=CreateFrame("Frame",nil,native,"BackdropTemplate"); Q.talentOverlay=overlay
     overlay:SetPoint("TOPLEFT",native,"BOTTOMLEFT",0,-5); overlay:SetSize(600,86); overlay:SetClampedToScreen(true)
     Q.SuiteUI.surface(overlay)
-    overlay.title=label(overlay,10,-9,580,"GameFontNormal")
-    overlay.text=label(overlay,10,-29,580); overlay.text:SetWordWrap(true); overlay.text:SetHeight(48)
+    overlay.icon=Q.SuiteUI.icon(overlay,nil,24,10,-7)
+    overlay.title=label(overlay,41,-9,549,"GameFontNormal")
+    overlay.text=label(overlay,10,-35,580); overlay.text:SetWordWrap(true); overlay.text:SetHeight(48)
     overlay:EnableMouse(true)
     overlay:SetScript("OnEnter",function(self) GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText(self.tip or "",1,1,1,1,true); GameTooltip:Show() end)
     overlay:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -251,7 +303,7 @@ end
 
 function Q.RefreshGuide()
     local f = Q.guideFrame
-    if not f or not f:IsShown() then return end
+    if not f or not f:IsVisible() then return end
     local entries = Q.TalentRows(f)
     local count = #f.rows
     local pages = math.max(1, math.ceil(#entries / count))
@@ -272,38 +324,30 @@ function Q.RefreshGuide()
     f.page:SetText(("Page %d of %d"):format(math.floor(f.offset / count) + 1, pages))
 end
 
-function Q.CreateGuide()
-    local f = CreateFrame("Frame", "ForeverSetBuilderTalentGuide", UIParent, "BackdropTemplate")
-    Q.guideFrame = f
-    f:Hide(); f:SetSize(840, 540); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
-    f:SetClampedToScreen(true); f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetScript("OnShow", function()
-        f:SetScale(math.min(1, UIParent:GetWidth() / 860, UIParent:GetHeight() / 560))
-    end)
-    Q.SuiteUI.surface(f)
-    Q.SuiteUI.heading(f, "Forever Set Builder / Live talent guide", root .. "INV_Chest_Plate04")
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -3, -3); close:SetScript("OnClick", function() f:Hide() end)
-    table.insert(UISpecialFrames, "ForeverSetBuilderTalentGuide")
-    f.status = label(f, 18, -48, 804, "GameFontNormal")
-    f.next = label(f, 18, -70, 804)
+function Q.CreateGuide(parent,read,change)
+    local f=CreateFrame("Frame",nil,parent)
+    Q.guideFrame=f
+    f.read,f.change=read,change
+    f:SetSize(786,444); f:SetPoint("TOPLEFT",parent,"TOPLEFT",0,-47)
+    f:Hide()
+    f.status=label(f,12,-2,762,"GameFontNormal")
+    f.next=label(f,12,-25,762)
     f.next:SetHeight(30); f.next:SetWordWrap(true)
     Q.CreateTalentControls(f)
-    label(f, 62, -173, 280, "GameFontNormal"):SetText("Build / talent")
-    label(f, 350, -173, 130, "GameFontNormal"):SetText("Rank / status")
-    label(f, 487, -173, 320, "GameFontNormal"):SetText("Details")
+    label(f, 54, -147, 262, "GameFontNormal"):SetText("Build / talent")
+    label(f, 322, -147, 114, "GameFontNormal"):SetText("Rank / status")
+    label(f, 444, -147, 319, "GameFontNormal"):SetText("Details")
     f.rows, f.offset = {}, 0
     for i = 1, 7 do
         local row = CreateFrame("Button", nil, f, "BackdropTemplate")
-        row:SetSize(804, 41); row:SetPoint("TOPLEFT", 18, -194 - (i - 1) * 43)
+        row:SetSize(762, 33); row:SetPoint("TOPLEFT", 12, -168 - (i - 1) * 35)
         Q.SuiteUI.surface(row, i % 2 == 0 and "stripe" or "row")
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetPoint("LEFT", 6, 0); row.icon:SetSize(26, 26); row.icon:SetTexCoord(.07, .93, .07, .93)
-        row.name = label(row, 42, -5, 278); row.rank = label(row, 332, -5, 130)
-        row.detail = label(row, 469, -5, 325)
-        row.name:SetHeight(33); row.detail:SetHeight(33)
+        row.name = label(row, 42, -3, 262); row.rank = label(row, 310, -3, 114)
+        row.detail = label(row, 432, -3, 321)
+        row.name:SetHeight(29); row.detail:SetHeight(29)
         row:SetScript("OnClick", function()
             if row.entry and row.entry.action then row.entry.action(); Q.RefreshGuide() end
         end)
@@ -317,13 +361,14 @@ function Q.CreateGuide()
         f.rows[i] = row
     end
     local footer = CreateFrame("Frame", nil, f)
-    footer:SetPoint("TOPLEFT", 18, -502); footer:SetSize(804, 25)
+    footer:SetPoint("TOPLEFT", 12, -419); footer:SetSize(762, 25)
     local function turn(delta) f.offset = f.offset + delta * #f.rows; Q.RefreshGuide() end
     f.previous = button(footer, "Previous", 0, 100, function() turn(-1) end)
     f.nextPage = button(footer, "Next page", 108, 100, function() turn(1) end)
     f.page = label(footer, 225, -7, 225)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, delta) turn(delta > 0 and -1 or 1) end)
+    return f
 end
 
 -- Both addons' saved variables are available by PLAYER_LOGIN. Keep the old

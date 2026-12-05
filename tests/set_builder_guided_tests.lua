@@ -139,11 +139,14 @@ Click(wizard.continue)
 check(wizard.step==3 and wizard.talents:IsVisible(),"talent step")
 check(wizard.talents.rows[1]:GetRect()~=nil,"talent rows have a visible layout")
 check(panel.planInfo.recommendation.profileID==1 and panel.planInfo.recommendation.points==10,"automatic hunter recommendation")
-check(wizard.talents.rows[1].title:GetText():match("Point 1"),"target allocation shows first point")
+local guide=B.guideFrame
+check(wizard.talents==guide and guide.rows[2].entry.icon,"Talents goes directly to the illustrated guide")
+Click(guide.talentControls.view)
+check(guide.rows[2].entry.title:match("Point 1"),"target allocation shows first point")
 for i=1,5 do Click(wizard.talents.legacy) end
 check(panel.planInfo.recommendation.points==15,"Legacy points through UI")
-Click(wizard.talents.view)
-check(not wizard.order and wizard.talents.rows[1].rank:GetText():find("/"),"rank allocation view")
+Click(guide.talentControls.view)
+check(not guide.talentOrder and wizard.talents.rows[2].rank:GetText():find("/"),"rank allocation view")
 Click(wizard.continue)
 check(not wizard:IsShown() and panel.spec:GetText():match("Beast Mastery"),"gear follows recommended spec")
 for _,r in ipairs(panel.runWindow.info.set and {panel.runWindow.info.set[18]} or {}) do
@@ -151,7 +154,7 @@ for _,r in ipairs(panel.runWindow.info.set and {panel.runWindow.info.set[18]} or
 end
 Click(panel.setup)
 Click(wizard.steps[3])
-Click(wizard.talents.spec)
+Click(wizard.talents.role)
 check(panel.planInfo.pref.override==2 and panel.spec:GetText():match("Marksmanship"),"manual spec updates gear")
 Click(wizard.group)
 check(panel.planInfo.group==2 and not panel.planInfo.pref.override,"independent secondary plan")
