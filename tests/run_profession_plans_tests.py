@@ -74,10 +74,26 @@ assert(P.Price(m,15725,1)==12000)
 assert(not P.Price({now=100,maxAge=60},4304,1))
 
 -- Load through the manifest, exercise slash command, controls and saved range.
+C_Item.GetItemIconByID = function(id) return 100000 + id end
+C_Spell.GetSpellTexture = function(id) return 200000 + id end
+local function rowIcon(title)
+    for _, row in ipairs(ForeverProfessionPlansScroll.scrollChild.children) do
+        if row:IsShown() and row:GetText():find(title, 1, true) then
+            return tonumber(row:GetText():match('^|T(%d+):'))
+        end
+    end
+    error('Missing plan row: ' .. title)
+end
 events.dispatch(nil, 'ADDON_LOADED', 'ForeverProfessionPlans')
 SlashCmdList.FOREVERPROFESSIONPLANS('Leatherworking 215 225')
 assert(ForeverProfessionPlansFrame:IsShown())
 assert(ForeverProfessionPlansDB.ranges.Leatherworking.first==215)
+assert(rowIcon('10 x Nightscape Pants') == 108193)
+SlashCmdList.FOREVERPROFESSIONPLANS('Enchanting 1 2')
+assert(rowIcon('Make once: Runed Copper Rod') == 106218)
+assert(rowIcon('1 x Enchant Bracer - Inferior Stamina') == 207418)
+SlashCmdList.FOREVERPROFESSIONPLANS('Mining 1 2')
+assert(rowIcon('Bring: Mining Pick') == nil and rowIcon('Mine Copper Veins') == nil)
 local function find(text)
     for _, f in ipairs(FRAMES) do if f.text==text and f.kind=='Button' then return f end end
 end

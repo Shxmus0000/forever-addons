@@ -34,7 +34,9 @@ test('workspace navigation generates a plan from live skill and credits bags and
     end
     assert(hasRow("125 x Thick Leather") and hasRow("40 x Silken Thread"))
     FP.ahOpen = false
-    Click(findControl(view, "Button", "Buy entire plan"))
+    local buyButton = assert(findControl(view, "Button", "Buy entire plan"))
+    assert(buyButton:IsVisible() and not buyButton.fpAccent)
+    Click(buyButton)
     assert(api.Status("Leatherworking/current/225"):find("Open the auction house",1,true))
     PROFESSION_ROWS[1].rank = 220
     PLAN_EVENTS(nil,"SKILL_LINES_CHANGED"); CLOCK=CLOCK+2; view:GetScript("OnUpdate")(view)

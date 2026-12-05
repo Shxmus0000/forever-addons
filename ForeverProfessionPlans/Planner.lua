@@ -75,6 +75,7 @@ local function tool(plan, id)
     local row = append(plan, (materials and "Make once: " or "Bring: ") .. P.items[id], "Keep this tool in your bags.")
     row.materials = materials
     if materials then
+        row.output = id
         for mat, amount in pairs(materials) do need(plan, row, mat, amount, plan.useBags) end
     else
         need(plan, row, id, 1, false)

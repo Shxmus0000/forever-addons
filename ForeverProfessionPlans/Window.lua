@@ -63,6 +63,18 @@ local function materialText(mats)
     return table.concat(parts, "   /   ")
 end
 
+local function craftTitle(step)
+    if not (step.output or step.spell) then return step.title end
+    local itemIcon = C_Item and C_Item.GetItemIconByID or GetItemIcon
+    local texture = step.output and itemIcon and itemIcon(step.output)
+    if (not texture or texture == 0) and step.spell then
+        local spellTexture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
+        texture = spellTexture and spellTexture(step.spell)
+    end
+    if not texture or texture == 0 then texture = 134400 end
+    return "|T" .. texture .. ":18:18|t " .. step.title
+end
+
 local function showRows(rows, reset)
     local y = 2
     for i, line in ipairs(rows) do
@@ -117,7 +129,7 @@ local function render(reset)
     elseif tab == "Craft order" then
         if P.guidance[profession] then rows[#rows + 1] = muted .. P.guidance[profession] .. "|r" end
         for i, step in ipairs(plan.steps) do
-            local body = step.title
+            local body = craftTitle(step)
             if next(step.buy) then
                 body = body .. "   " .. (cost.costs[i] and green .. P.Money(cost.costs[i]) or amber .. "Price pending") .. "|r"
             end
@@ -260,7 +272,6 @@ local function create()
     end)
     buyButton:SetShown(api ~= nil)
     if api then
-        api.Emphasize(buyButton)
         skipButton = button(pane, "Skip material", 324, -139, 121, function()
             api.Skip(planKey(profession, db.ranges[profession]))
         end)
