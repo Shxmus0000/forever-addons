@@ -16,7 +16,7 @@ test('focused auction pages contain no main menu or recipe-buying shortcut', fun
         assert(not page.tabs and not page.navigation and not page.marketTabs)
         for _, child in ipairs(page.children) do
             local text = child:GetText()
-            assert(text ~= 'Planning' and text ~= 'History' and text ~= 'Settings' and text ~= 'Buy recipes')
+            assert(text ~= 'Skill plans' and text ~= 'History' and text ~= 'Settings' and text ~= 'Buy recipes')
         end
         if page == ah.ForeverProfitSelling then
             assert(not page.guide)
@@ -25,7 +25,7 @@ test('focused auction pages contain no main menu or recipe-buying shortcut', fun
         end
     end
     FP.Navigate('settings', nil, true)
-    assert(FP.frame.tabs.planning:IsVisible() and FP.frame.tabs.history:IsVisible())
+    assert(not FP.frame.tabs.planning and FP.frame.tabs.history:IsVisible())
     FP.Navigate('recipes', nil, true)
     assert(not FP.frame.guide and not FP.frame.recipes.guide)
 end)
@@ -68,13 +68,12 @@ test('legacy buying links open the native market and cannot open buying outside 
     end
 end)
 
-test('recipe buying and profession planning keep independent selections and controls', function()
+test('recipe buying retains its selection and assessment quantity when returning from the workspace', function()
     fixture(); FP.ShowRecipeMarket(165)
     local market = AuctionHouseFrame.ForeverProfitRecipeMarket.panel
     Click(market.rows[1]); local selection = market.selectedMarketItem
     market.controls.learn.crafts:SetText('3'); market.controls.learn.crafts:GetScript('OnEnterPressed')(market.controls.learn.crafts)
-    FP.ShowPlanner('learn'); assert(FP.plannerFrame.controls.learn.cost:IsVisible())
-    assert(not FP.plannerFrame.controls.learn.available and not FP.plannerFrame.controls.learn.scan)
+    FP.ShowProfessions(); assert(FP.professionsFrame:IsVisible())
     FP.frame:Hide(); AuctionHouseFrame:SetDisplayMode(FP.recipeMarketMode)
     assert(market.selectedMarketItem == selection and market.current.itemID == selection)
     assert(market.headers[4]:GetText() == 'AFTER 3 CRAFTS')
@@ -98,7 +97,7 @@ end)
 
 test('commands and minimap still open the main tools removed from AH navigation', function()
     local ah = fixture()
-    for _, section in ipairs({'planning', 'history', 'professions', 'settings', 'recipes'}) do
+    for _, section in ipairs({'history', 'professions', 'settings', 'recipes'}) do
         SlashCmdList.FOREVERPROFIT(section); assert(FP.frame.section == section and FP.frame:IsVisible())
     end
     FP.frame:Hide(); FP.launcher.ignoreClickUntil = nil
@@ -265,7 +264,7 @@ test('main menu removes Next step and keeps one opaque backing through repeated 
     local background = host.fpOpaqueBackground
     FP.WindowBackground(host); FP.WindowBackground(host); near(#FRAMES, frames)
     assert(host.fpOpaqueBackground == background)
-    for _, section in ipairs({'recipes','planning','history','professions','settings','selling','shopping'}) do
+    for _, section in ipairs({'recipes','history','professions','settings','selling','shopping'}) do
         FP.Navigate(section, nil, true)
         assert(not host.guide and not host.activeView.guide)
         assert(host.activeView.fpOpaqueBackground.color[4] == 1)

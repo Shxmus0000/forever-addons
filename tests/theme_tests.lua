@@ -9,7 +9,7 @@ test('branded workspace stays opaque and usable at desktop and laptop sizes',fun
     local host=fixture()
     for _,size in ipairs({{1920,1080},{1366,768},{1280,720}}) do
         UIParent:SetSize(unpack(size))
-        for _,section in ipairs({'recipes','planning','history','wishlist','professions','settings'}) do
+        for _,section in ipairs({'recipes','history','wishlist','professions','settings'}) do
             FP.Navigate(section,nil,true)
             local r=FP.FrameBounds(host)
             assert(r.w<=size[1] and r.h<=size[2])

@@ -17,18 +17,14 @@ local function entry(kind, data)
     return data
 end
 
-local function addLot(id, quantity, cost, professionID, gatherSession)
+local function addLot(id, quantity, cost, professionID)
     if not FP.Positive(quantity) then return end
     local db = FP.LedgerDB(); db.lots[id] = db.lots[id] or {}
     local lots = db.lots[id]
     local last = lots[#lots]
     local unit = cost and cost / quantity
-    if last and last.unit == unit and last.professionID == professionID and last.gatherSession == gatherSession then last.quantity = last.quantity + quantity
-    else lots[#lots + 1] = {quantity = quantity, unit = unit, professionID = professionID, gatherSession = gatherSession} end
-end
-
-function FP.LedgerAddGathered(id, quantity, sessionID)
-    addLot(id, quantity, nil, nil, sessionID)
+    if last and last.unit == unit and last.professionID == professionID then last.quantity = last.quantity + quantity
+    else lots[#lots + 1] = {quantity = quantity, unit = unit, professionID = professionID} end
 end
 
 function FP.LedgerTake(id, quantity)
@@ -37,7 +33,7 @@ function FP.LedgerTake(id, quantity)
     while remaining > 0 and #lots > 0 do
         local lot = lots[1]; local take = math.min(remaining, lot.quantity)
         local cost = lot.unit and lot.unit * take
-        result.parts[#result.parts + 1] = {quantity = take, cost = cost, professionID = lot.professionID, gatherSession = lot.gatherSession}
+        result.parts[#result.parts + 1] = {quantity = take, cost = cost, professionID = lot.professionID}
         if cost then result.knownCost = result.knownCost + cost else result.unknown = result.unknown + take end
         lot.quantity, remaining = lot.quantity - take, remaining - take
         if lot.quantity == 0 then table.remove(lots, 1) end
@@ -86,7 +82,6 @@ function FP.RecordSale(id, quantity, gross, cut, basis, source, receipt)
     if not FP.Positive(quantity) or not FP.Finite(gross) or not FP.Finite(cut) or gross < 0 or cut < 0 or cut > gross then return end
     basis = basis or {unknown = quantity}
     local net = gross - cut
-    FP.RecordGatheringSale(id, quantity, net, basis.parts)
     if source == "Verified vendor sale" then FP.WorkflowOutputConfirmed(id, quantity, "vendor") end
     return entry("sale", {itemID = id, quantity = quantity, gross = gross, cut = cut, net = net,
         cost = basis.cost, profit = basis.cost and net - basis.cost or nil, professionID = basis.professionID,
@@ -110,12 +105,10 @@ function FP.RecordAuctionFailure(id, reason)
     local auction = FP.LedgerDB().auctions[id]
     if not auction or auction.status ~= "active" then return end
     auction.status = reason
-    FP.RecordGatheringSale(auction.itemID, auction.remaining or auction.quantity, auction.depositRemaining, auction.basis.parts, true)
     entry("deposit", {auctionID = id, itemID = auction.itemID, quantity = auction.remaining or auction.quantity,
         lostDeposit = auction.depositRemaining, profit = auction.depositRemaining and -auction.depositRemaining or nil,
         professionID = auction.basis.professionID, source = reason})
     if reason == "Cancelled" then
-        FP.RecordGatheringSale(auction.itemID, auction.remaining or auction.quantity, auction.cancelFee, auction.basis.parts, true)
         entry("cancel_fee", {auctionID = id, itemID = auction.itemID, quantity = auction.remaining or auction.quantity,
             cancelFee = auction.cancelFee, profit = auction.cancelFee and -auction.cancelFee or nil,
             professionID = auction.basis.professionID, source = "Cancellation fee"})
@@ -125,7 +118,6 @@ end
 
 function FP.LedgerReconcile()
     if FP.MailboxPending() then return end
-    if FP.gatherLoot then return end
     if FP.pendingPost and time() - FP.pendingPost.at <= 60 then return end
     local db, stock = FP.LedgerDB(), FP.PersonalStock()
     local _, character = FP.InventoryDB()
@@ -215,7 +207,7 @@ local function commodityBasis(mail, itemID)
             if not part then basis.unknown = basis.unknown + left; break end
             local used = math.min(left, part.quantity)
             local cost = part.cost and part.cost * used / part.quantity
-            basis.parts[#basis.parts + 1] = {quantity = used, cost = cost, professionID = part.professionID, gatherSession = part.gatherSession}
+            basis.parts[#basis.parts + 1] = {quantity = used, cost = cost, professionID = part.professionID}
             if cost then basis.knownCost = basis.knownCost + cost else basis.unknown = basis.unknown + used end
             if basis.professionID == nil then basis.professionID = part.professionID or 0
             elseif basis.professionID ~= (part.professionID or 0) then basis.professionID = 0 end
@@ -262,7 +254,7 @@ local function returnedAuction(mail)
     FP.RecordAuctionFailure(candidate.id, reason == "AUCTION_EXPIRED_MAIL_SUBJECT" and "Expired" or "Cancelled")
     candidate.auction.returned = true
     for _, part in ipairs(candidate.auction.basis.parts) do
-        addLot(item.itemID, part.quantity, part.cost, part.professionID, part.gatherSession)
+        addLot(item.itemID, part.quantity, part.cost, part.professionID)
     end
     return true
 end

@@ -1,11 +1,74 @@
 local _, FP = ...
 local gold, muted = FP.Palette.heading, FP.Palette.muted
 
+local function salesEvidence(itemID)
+    local result = {sold = 0, failed = 0}
+    local since = time() - 14 * 86400
+    local ledger = FP.AccountMarket().ledger
+    for _, character in pairs(ledger and ledger.characters or {}) do
+        for _, e in ipairs(character.entries) do
+            if e.itemID == itemID and e.at >= since then
+                if e.kind == "sale" and string.find(e.source or "", "AH", 1, true) then result.sold = result.sold + e.quantity end
+                if e.kind == "deposit" then result.failed = result.failed + (e.quantity or 1) end
+            end
+        end
+    end
+    result.unproven = result.sold < 3 or result.sold <= result.failed
+    return result
+end
+
+function FP.AuctionRecipeDetails(row, crafts)
+    local item, offer, recipe = row.marketItem, row.offer, row.recipe
+    local lines = {FP.ItemLabel(item.itemID, "|cffdfb66b" .. (item.name or FP.ItemName(item.itemID)) .. "|r")}
+    if offer then
+        lines[#lines + 1] = "Buy recipe: " .. FP.CostText(offer.cost) .. " for " .. offer.quantity .. " / " ..
+            FP.StockTimestamp(offer.at) .. (offer.stale and " / OLD PRICE: rescan" or "")
+        if offer.quantity > 1 then lines[#lines + 1] = "Includes the entire auction stack. Spare recipes are not credited as income." end
+    else lines[#lines + 1] = row.offerState or "Scan the recipe purchase price." end
+    if not recipe then
+        lines[#lines + 1] = "Recipe data needed. Open your profession, then scan again to load the ingredients and output."
+    else
+        local investment = FP.RecipeInvestment(recipe, offer, crafts, true)
+        local quote = investment.quote
+        lines[#lines + 1] = "Crafts " .. FP.RecipeLabel(recipe) .. " / " .. (recipe.outputCount or "--") .. " output items per craft"
+        lines[#lines + 1] = "Materials / craft: " .. FP.CostText(quote.materialsComplete and quote.cost) ..
+            "; operating profit: " .. FP.ProfitText(quote.actionable and quote.profit or nil) .. " / " .. (quote.route or "sale data needed")
+        lines[#lines + 1] = "Sell each output: AH " .. FP.MoneyText(quote.outputPrice and quote.outputPrice.unit) ..
+            " / vendor " .. FP.MoneyText(quote.sales and quote.sales.vendorUnit)
+        lines[#lines + 1] = "AH profit / craft: " .. FP.ProfitText(quote.ahRiskProfit) .. " / vendor profit: " .. FP.ProfitText(quote.vendorProfit)
+        if investment.complete then
+            lines[#lines + 1] = "After " .. investment.crafts .. " crafts and buying the recipe: " .. FP.ProfitText(investment.afterPurchase)
+            lines[#lines + 1] = "Materials total: " .. FP.CostText(investment.materials) .. "; net sale returns: " .. FP.MoneyText(investment.returns)
+            lines[#lines + 1] = investment.paybackCrafts and ("Recipe cost recovered after " .. investment.paybackCrafts .. " crafts / " ..
+                investment.paybackCrafts * recipe.outputCount .. " output items sold at these estimates.") or
+                ("Recipe cost is not recovered within the checked " .. investment.crafts .. " crafts.")
+        else lines[#lines + 1] = "Investment comparison needs fresh purchase and crafting prices with sufficient material supply." end
+        lines[#lines + 1] = FP.Status(quote) .. ". " .. (quote.saleReason or "")
+        lines[#lines + 1] = "\n|cffdfb66bIngredients for " .. investment.crafts .. " crafts|r"
+        for _, line in ipairs(quote.lines) do
+            lines[#lines + 1] = FP.ItemLabel(line.itemID, line.needed .. "x " .. FP.ItemName(line.itemID)) .. ": " ..
+                FP.CostText(line.cost and line.cost * investment.crafts) .. " / " .. (line.price and line.price.source or "price needed")
+        end
+        local evidence = recipe.outputID and salesEvidence(recipe.outputID)
+        if evidence then lines[#lines + 1] = "\nYour AH sales in the last 14 days: " .. evidence.sold ..
+            " items" .. (evidence.unproven and " / unproven seller" or "") .. ". Listings do not guarantee demand." end
+        local trainer = FP.db.learningCosts[recipe.id]
+        if trainer and offer and trainer.source:match("^Trainer:") and trainer.cost < offer.cost then
+            lines[#lines + 1] = "A cheaper trainer cost was seen: " .. FP.CostText(trainer.cost) .. " / " .. FP.StockTimestamp(trainer.at) .. ". Check before buying."
+        end
+        if recipe.sourceText then lines[#lines + 1] = recipe.sourceText end
+        if recipe.craftWarning then lines[#lines + 1] = recipe.craftWarning end
+    end
+    for _, requirement in ipairs(item.requirements or {}) do lines[#lines + 1] = requirement end
+    lines[#lines + 1] = "Check the recipe item's current skill, level and other requirements before buying."
+    return table.concat(lines, "\n")
+end
+
 function FP.CreateRecipeMarketPanel(parent)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     f:SetSize(784, 472); FP.Background(f)
     f.page, f.rows, f.headers, f.actions = 1, {}, {}, {}
-    f.mode, f.recipeMarketOnly, f.professionID = "learn", true, parent.professionID
+    f.professionID = parent.professionID
     f.title = FP.PageTitle(f, "Buy recipes", "learning", 320)
     FP.Surface(f, 10, -132, 760, 23, "header")
     FP.Surface(f, 10, -333, 760, 109)

@@ -56,8 +56,7 @@ function FP.ProfessionSkillRecommendations(provider, professionID)
             if info.learned and info.canSkillUp == true and not info.disabled and not info.isDummyRecipe then
                 local cost = FP.ProfessionRowCost(info)
                 local ups = info.numSkillUps == nil and 1 or info.numSkillUps
-                local chance = FP.SkillChance({skillUp = true, difficulty = info.relativeDifficulty,
-                    maxTrivialLevel = info.maxTrivialLevel}, profession.skill, profession.skill)
+                local chance = ({[0] = 1, [1] = .75, [2] = .25})[info.relativeDifficulty]
                 if cost and cost.recipe.professionID == rootID and FP.CanPlan(cost.recipe) and not cost.recipe.craftWarning and
                     cost.cost ~= nil and not cost.old and not cost.limited and chance and FP.Positive(ups) then
                     rows[#rows + 1] = {info = info, cost = cost.cost, chance = chance, ups = ups,

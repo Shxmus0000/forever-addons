@@ -9,16 +9,12 @@ FP.Icons = {
     settings = root .. "INV_Gizmo_02", wishlist = root .. "INV_Misc_Note_01",
     queue = root .. "Trade_Engineering", stock = root .. "INV_Misc_Bag_10",
     scan = root .. "INV_Misc_Spyglass_03", learning = root .. "INV_Scroll_03",
-    budget = root .. "INV_Misc_Coin_01", gather = root .. "INV_Misc_Herb_01",
-    alts = root .. "INV_Misc_GroupNeedMore", charts = root .. "INV_Misc_Note_02",
 }
 FP.Theme = FP.SuiteUI.colors
-local tabIcons = {Recipes = "recipes", Planning = "planning", Wishlist = "wishlist", History = "history",
+local tabIcons = {Recipes = "recipes", ["Skill plans"] = "planning", Wishlist = "wishlist", History = "history",
     Professions = "professions", Settings = "settings", Materials = "shopping", ["Craft queue"] = "queue",
     General = "settings", Selling = "selling", ["Items in bags"] = "stock", ["Listed auctions"] = "selling",
-    ["Vendor deals"] = "vendor", Disenchanting = "disenchant", Gathering = "gather", ["Alt crafting"] = "alts",
-    Budget = "budget", ["Gold budget"] = "budget", Charts = "charts", ["Skill-up costs"] = "learning",
-    ["Learn recipes"] = "recipes", ["New recipes"] = "recipes", ["Costs & profit"] = "selling", Crafting = "queue"}
+    ["Vendor deals"] = "vendor", Disenchanting = "disenchant", ["Costs & profit"] = "selling", Crafting = "queue"}
 
 function FP.ThemeIcon(key) return FP.Icons[key] or FP.Icons[tabIcons[key]] or FP.Icons.logo end
 

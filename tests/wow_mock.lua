@@ -415,9 +415,7 @@ function resetMarket()
     FP.recipeDisplayCache,FP.recipeCoverageCache=nil,nil
     FP.priceMaintenance=nil
     FP.lastBuySearch=nil
-    FP.chartTracked, FP.chartRecipeQueue, FP.recipeHistoryDue = nil, nil, nil
     FP.AccountMarket().planning = nil
-    FP.AccountMarket().charts = nil
     FP.sourceIndex = nil
     FP.scanner.job=nil; FP.scanner.purchaseJob=nil; FP.scanner.nextRequest=0; FP.ahOpen=true
     FP.dealBuy=nil;FP.dealBuyAttempts=nil;FP.preparedItemRequest=nil

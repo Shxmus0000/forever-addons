@@ -150,7 +150,10 @@ end)
 test('unknown and partially known inventory costs never become free profit',function()
     BagTooltipFixture();FP.db.recipes={};local d=details();assert(d.cost==nil and d.result.profit==nil)
     assert(value(FP.BagTooltipLines(d,true),'Estimated profit / AH first sale'):find('--',1,true))
-    FP.RecordPurchase(200,1,100,'test');FP.LedgerAddGathered(200,1);d=details();assert(d.cost==nil and d.unknownCosts==1)
+    FP.RecordPurchase(200,1,100,'test')
+    -- An unknown-cost lot saved by the old gathering tracker still counts as stock.
+    table.insert(FP.LedgerDB().lots[200],{quantity=1,gatherSession=12})
+    d=details();assert(d.cost==nil and d.unknownCosts==1)
     assert(d.result.ahFirstNet~=nil and d.result.vendorNet~=nil)
 end)
 

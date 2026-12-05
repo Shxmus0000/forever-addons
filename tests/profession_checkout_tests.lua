@@ -21,6 +21,16 @@ test('workspace navigation generates a plan from live skill and credits bags and
     Click(assert(findControl(FP.professionsFrame, "Button", "Skill plan")))
     local view = ForeverProfessionPlansFrame
     assert(FP.frame.activeView == view and view.fpDocked and view.fpTitleIcon and view.fpWoWWindow)
+    for _, command in ipairs({"plans","planning"}) do
+        FP.ShowProfessions()
+        SlashCmdList.FOREVERPROFIT(command)
+        assert(FP.frame.activeView == view and FP.frame.tabs.planning.selected)
+    end
+    FP.ShowProfessions()
+    local tab = FP.frame.tabs.planning
+    assert(tab:GetText() == "Skill plans")
+    Click(tab)
+    assert(FP.frame.activeView == view and view:IsVisible())
     local range = ForeverProfessionPlansDB.ranges.Leatherworking
     local target = assert(findControl(view, "EditBox", tostring(range.target)))
     target:SetText("225")
@@ -153,4 +163,15 @@ test('vendor-only patterns are bought at the matching merchant and await bag del
     GetMerchantItemLink=function() return "item:"..id end
     api.Buy("pattern",needs); api.Buy("pattern",needs); near(bought,1)
     BAGS[id]=1; FP.PlanCheckoutTick(); assert(api.Status("pattern"):find("All materials covered",1,true))
+end)
+
+test('the native profession shortcut opens the companion on the current profession',function()
+    local page=InlineProfessionFixture()
+    FP.OpenProfessionPlans("Cooking")
+    assert(ForeverProfessionPlansDB.selected=="Cooking")
+    Click(page.ForeverProfitInline.tools)
+    local button=page.ForeverProfitDetails.skillPlan
+    assert(button:IsVisible())
+    Click(button)
+    assert(FP.frame.activeView==ForeverProfessionPlansFrame and ForeverProfessionPlansDB.selected=="Leatherworking")
 end)

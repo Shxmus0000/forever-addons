@@ -164,13 +164,10 @@ test('DE committed filters follow the active host without erasing an unfinished 
     assert(f.minimum:GetText()=='0.004' and not f.current)
 end)
 
-test('recipe books and gathered materials show their own icons when planner rows are reused', function()
+test('recipe buying rows show the pattern icon', function()
     icons(); RecipeMarketFixture(); FP.ShowRecipeMarket(165)
     local panel=AuctionHouseFrame.ForeverProfitRecipeMarket.panel
     near(panel.rows[1].icon.texture,500900) -- The book, not its crafted output (200).
-    FP.StartGathering(); FP.RecordGathered(30,5); FP.ShowPlanner('gather')
-    panel=FP.plannerFrame
-    near(panel.rows[1].icon.texture,500030); assert(panel.rows[1].icon:IsShown())
     C_Item.GetItemIconByID=originalIcon
 end)
 

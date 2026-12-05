@@ -163,7 +163,7 @@ def render(panel, path, tab=None, profession=False):
             if isinstance(second[2], (int,float)):
                 relative=positions.get(identity(f['parent']), (px,py,0,0)); target=second[1]; dx,dy=second[2],second[3]
             else:
-                relative=positions.get(identity(second[2]), (px,py,0,0)); target=second[3]; dx,dy=second[4],second[5]
+                relative=positions.get(identity(second[2]), (px,py,0,0)); target=second[3] or second[1]; dx,dy=second[4] or 0,second[5] or 0
             rx=relative[0]+(relative[2] if 'RIGHT' in target else 0)+dx
             ry=relative[1]+(relative[3] if 'BOTTOM' in target else 0)-dy
             if 'RIGHT' in second[1]: w=max(0,rx-x)
@@ -299,8 +299,6 @@ if "--theme" in sys.argv:
     render(lua.globals().AuctionHouseFrame.ForeverProfitRecipes, out / f"ForeverProfit-{version}-theme-ah-recipes.png", "Recipes")
     lua.execute("FP.ahOpen=false;AuctionHouseFrame:Hide();FP.Navigate('recipes',nil,true)")
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-main.png")
-    lua.execute("FP.ShowPlanner('budget')")
-    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-planning.png")
     lua.execute("FP.ShowSettings()")
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-theme-settings.png")
     lua.execute("FP.ShowProfessions()")
@@ -449,8 +447,6 @@ if "--focused-tabs" in sys.argv:
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-native-menu.png")
     lua.execute("FP.ShowSettings()")
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-native-settings.png")
-    lua.execute("FP.ShowPlanner('budget')")
-    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-native-planning.png")
     lua.execute("LayoutFixture();FP.RefreshProfessionPrices()")
     render(lua.globals().ProfessionsFrame.CraftingPage.ForeverProfitDetails, out / f"ForeverProfit-{version}-profession-guide.png")
     print("Rendered focused AH pages, compact tabs, recipe investments, native-themed windows and the Next step guide.")
@@ -972,8 +968,6 @@ if "--navigation" in sys.argv:
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-menu-settings.png")
     lua.execute("AuctionHouseFrame:Show();FP.ahOpen=true;FP.ShowRecipeMarket(165)")
     render(lua.globals().AuctionHouseFrame.ForeverProfitRecipeMarket, out / f"ForeverProfit-{version}-menu-buy-recipes.png", "Buy recipes")
-    lua.execute("FP.ShowPlanner('budget')")
-    render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-menu-planning.png")
     lua.execute("FP.ShowTools('queue')")
     render(lua.globals().FP.frame, out / f"ForeverProfit-{version}-menu-queue.png")
     for section in ("stock", "history", "professions", "selling"):
@@ -1291,48 +1285,6 @@ render(lua.globals().FP.frame.shopping, out / f"ForeverProfit-{version}-stored-s
 print("Rendered stored inventory, actual profit history, prerequisite queue and shopping integration.")
 
 lua.execute("""
-    PlanningFixture();local session=FP.StartGathering();session.name='Wetlands skinning';session.started=NOW-1800
-    FP.RecordGathered(30,42);FP.RecordGathered(20,8);CLOCK=CLOCK+1800;FP.GatheringTick()
-    FP.RecordSale(30,10,250,12,FP.LedgerTake(30,10),'AH sale invoice')
-    FP.ShowPlanner('gather');Click(FP.plannerFrame.rows[1])
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-gathering-preview.png")
-lua.execute("""
-    local final,intermediate=PlanningFixture();local db=FP.AccountPlanning()
-    db.characters.CrafterAlt={name='Hideworker',at=NOW-3600,professions={[165]={active=true}},recipes={[1002]=FP.Copy(intermediate)}}
-    FP.db.recipes[1002]=nil;db.revision=db.revision+1;FP.sourceIndex=nil
-    FP.db.plan={[1001]=3};FP.ShowPlanner('alts')
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-alt-crafting-preview.png")
-lua.execute("""
-    PlanningFixture();FP.plannerResults={budget=FP.GenerateBudgetPlan({budget=10000,keep=10000,maxCrafts=3,slowPercent=25})}
-    FP.ShowPlanner('budget');FP.plannerFrame.controls.budget.keep:SetText('1')
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-budget-preview.png")
-lua.execute("""
-    local final=PlanningFixture()
-    for i=1,8 do NOW=NOW+1801;CLOCK=CLOCK+1801;save(200,800+i*70);save(30,12+i*2);FP.RecordRecipeChart(final) end
-    FP.ShowPlanner('charts',final)
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-charts-preview.png")
-lua.execute("""
-    local final,intermediate=PlanningFixture()
-    final.difficulty=0;final.maxTrivialLevel=160;final.numSkillUps=1;final.skillUp=true
-    intermediate.difficulty=1;intermediate.maxTrivialLevel=150;intermediate.numSkillUps=1;intermediate.skillUp=true
-    FP.plannerResults={level=FP.GenerateLevelPlan({professionID=165,target=145,medium=.75,easy=.25})}
-    FP.ShowPlanner('level');FP.plannerFrame.controls.level.target:SetText('145');Click(FP.plannerFrame.rows[1])
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-levelling-preview.png")
-lua.execute("""
-    local final=PlanningFixture();local recipe=FP.Copy(final);recipe.id=555;recipe.name='Example Unlearned Leather Recipe';recipe.learned=false
-    recipe.sourceText='Source: profession trainer. Requires Leatherworking 150.';recipe.at=NOW;FP.db.catalog[555]=recipe
-    FP.db.learningCosts[555]={cost=2500,source='Trainer: example visit',at=NOW-1800,requiredSkill='Leatherworking',requiredRank=150,requiredLevel=20}
-    FP.ShowPlanner('learn');Click(FP.plannerFrame.rows[1])
-""")
-render(lua.globals().FP.plannerFrame, out / f"ForeverProfit-{version}-unlearned-recipes-preview.png")
-print("Rendered all six planning tools with illustrative data.")
-
-lua.execute("""
     local recipe=RecipeMarketFixture();recipe.name='Guardian Belt';FACTS[200].name='Guardian Belt'
     FACTS[900].name='Pattern: Guardian Belt';FP.RecipeMarketDB().items[900].name=FACTS[900].name
     FACTS[20].name='Cured Light Hide';FACTS[30].name='Light Hide'
@@ -1358,7 +1310,7 @@ render(lua.globals().AuctionHouseFrame.ForeverProfitRecipeMarket, out / f"Foreve
 print("Rendered AH recipe investment, payback and unresolved-data views with illustrative data.")
 
 lua.execute("""
-    ShoppingFlowFixture();FP.plannerFrame:Hide();FP.queueCraftRun=nil
+    ShoppingFlowFixture();FP.queueCraftRun=nil
     FACTS[20].name='Light Leather';FP.db.recipes[1001].name='Handstitched Leather Boots'
     FP.ShowWindow('shopping')
     C_AuctionHouse.ConfirmCommoditiesPurchase(20,2);events.dispatch(nil,'COMMODITY_PURCHASED',20,2)

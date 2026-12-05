@@ -6,10 +6,15 @@ local API = {WindowBackground = FP.WindowBackground, DialogHeading = FP.DialogHe
     Surface = FP.Surface, TabButton = FP.TabButton, Emphasize = FP.Emphasize}
 ForeverProfitPlansAPI = API
 
-function API.Register(provider) FP.professionPlans = provider end
+function API.Register(provider)
+    FP.professionPlans = provider
+    if FP.frame then FP.RefreshNavigationTabs(FP.frame) end
+    local panel = FP.nativeProfessionPage and FP.nativeProfessionPage.ForeverProfitDetails
+    if panel then panel.skillPlan:Show() end
+    if FP.db then FP.Refresh() end
+end
 
 function FP.OpenProfessionPlans(context)
-    if not FP.professionPlans then FP.Say("Enable Forever Profession Plans to open skill plans."); return false end
     return FP.Navigate("planning", "professionPlans", true, context)
 end
 API.Open = FP.OpenProfessionPlans

@@ -98,7 +98,6 @@ function FP.ReadRecipe(id, hint)
     FP.db.catalog[id] = nil
     FP.db.recipes[id], FP.recipeSession[id] = recipe, true
     FP.ownedProfessions[professionID].canOpen = true
-    FP.recipeHistoryDue = GetTime() + 1
     if recipe.loading or recipe.pendingItemData then return false, "loading" end
     return true
 end

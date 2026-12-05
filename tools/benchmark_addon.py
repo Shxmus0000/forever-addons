@@ -36,7 +36,7 @@ function BenchmarkFixture(mode)
     end
     save(20,100,10000);save(30,10,10000);TestRecipes(records)
     FP.professionOpen=false;FP.discoveryJob=nil;FP.discoveryDue=nil;FP.rosterCheckDue=nil
-    FP.recipeHistoryDue=nil;FP.chartRecipeQueue=nil;FP.scanner.job=nil;FP.ledgerDirtyAt=nil;FP.pendingCrafts={}
+    FP.scanner.job=nil;FP.ledgerDirtyAt=nil;FP.pendingCrafts={}
     FP.professionFilter=nil;FP.newRecipeIDs={};FP.QueueRecipeScan()
     if mode=='recipes' then FP.ahOpen=true;ah:Show();ah:SetDisplayMode(FP.recipeMode)
     elseif mode=='profession' then
@@ -45,7 +45,7 @@ function BenchmarkFixture(mode)
         page.CreateButton:ClearAllPoints();page.CreateButton:SetPoint('BOTTOMRIGHT',page,'BOTTOMRIGHT',-9,13)
         FP.AttachProfessionUI();FP.professionOpen=true
     end
-    FP.discoveryJob=nil;FP.discoveryDue=nil;FP.recipeHistoryDue=nil;FP.chartRecipeQueue=nil
+    FP.discoveryJob=nil;FP.discoveryDue=nil
     for _,frame in ipairs(FRAMES) do
         if frame.scripts.OnUpdate and frame.scripts.OnEvent then BENCH_UPDATE=frame.scripts.OnUpdate;break end
     end

@@ -150,15 +150,28 @@ function FP.RecipePurchaseOffer(itemID)
         key = observation.itemKey, commodity = purchase.commodity}
 end
 
-function FP.BestRecipePurchase(recipeID)
-    local best
-    for id, item in pairs(FP.RecipeMarketDB().items) do
-        if item.recipeID == recipeID and not item.ignored then
-            local offer = FP.RecipePurchaseOffer(id)
-            if offer and not offer.stale and (not best or offer.cost < best.cost or (offer.cost == best.cost and id < best.itemID)) then best = offer end
+function FP.ObserveTrainer()
+    for index = 1, FP.Call(GetNumTrainerServices) or 0 do
+        local name, kind, _, level = FP.Call(GetTrainerServiceInfo, index)
+        if name and kind ~= "used" then
+            local profession = FP.Call(GetTrainerServiceSkillLine, index)
+            local link = FP.Call(GetTrainerServiceItemLink, index)
+            local spellID = tonumber((link or ""):match("spell:(%d+)"))
+            local matches = {}
+            for id, recipe in pairs(FP.db.catalog) do
+                if FP.ownedProfessions[recipe.professionID] and
+                    ((spellID and spellID == id) or (not spellID and name == recipe.name and profession == recipe.professionName)) then
+                    matches[#matches + 1] = id
+                end
+            end
+            local cost = FP.Call(GetTrainerServiceCost, index)
+            if #matches == 1 and type(cost) == "number" and cost >= 0 then
+                local skill, rank = FP.Call(GetTrainerServiceSkillReq, index)
+                FP.db.learningCosts[matches[1]] = {cost = cost, at = time(), source = "Trainer: " ..
+                    (FP.Call(UnitName, "npc") or "visited trainer"), requiredSkill = skill, requiredRank = rank, requiredLevel = level}
+            end
         end
     end
-    return best
 end
 
 function FP.RecipeInvestment(recipe, offer, crafts, payback)

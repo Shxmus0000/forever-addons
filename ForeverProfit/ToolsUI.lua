@@ -105,6 +105,8 @@ function FP.RefreshToolsUI()
     f.all:SetShown(profit); f.allLabel:SetShown(profit)
     for _, button in ipairs(f.groups) do button:SetShown(profit) end
     f.source:SetShown(not stock and not profit)
+    f.altCrafting:SetShown(not stock and not profit)
+    f.altCrafting:SetText("Alt crafting: " .. (FP.db.settings.useAltCrafting == false and "off" or "on"))
     f.source:SetText("Buy or craft: " .. (FP.db.settings.buyOrCraft == false and "off" or "on"))
     local rows
     if stock then
@@ -204,6 +206,10 @@ function FP.OpenToolsView(mode)
         f.all:SetScript("OnClick", function() f.selected = nil; FP.RefreshToolsUI() end)
         f.source = FP.Button(f, "Buy or craft: on", 20, -88, 215, function()
             FP.db.settings.buyOrCraft = FP.db.settings.buyOrCraft == false; FP.Refresh()
+        end)
+        f.altCrafting = FP.Button(f, "Alt crafting", 245, -88, 200, function()
+            FP.db.settings.useAltCrafting = FP.db.settings.useAltCrafting == false
+            FP.Refresh()
         end)
         f.summary = FP.Label(f, "", 20, -125, 720); f.summary:SetHeight(35)
         f.columns = FP.Label(f, "", 20, -169, 265, "GameFontNormalSmall", gold)

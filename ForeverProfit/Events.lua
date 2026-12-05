@@ -57,8 +57,8 @@ local function command(message)
     cmd = string.lower(cmd or "")
     if cmd == "next" then FP.ShowWorkflow()
     elseif cmd == "recipes" then FP.Navigate("recipes", nil, true)
-    elseif cmd == "plans" then FP.OpenProfessionPlans()
-    elseif cmd == "planning" or cmd == "history" or cmd == "professions" or cmd == "settings" or cmd == "wishlist" then FP.Navigate(cmd, nil, true)
+    elseif cmd == "plans" or cmd == "planning" then FP.OpenProfessionPlans()
+    elseif cmd == "history" or cmd == "professions" or cmd == "settings" or cmd == "wishlist" then FP.Navigate(cmd, nil, true)
     elseif cmd == "shopping" then FP.ShowWindow("shopping")
     elseif cmd == "selling" then FP.ShowSellingTools("listed")
     elseif cmd == "vendor" or cmd == "disenchant" then FP.Navigate("deals", cmd)
@@ -84,8 +84,8 @@ local function command(message)
     elseif cmd == "help" then
         FP.Say("/fprofit opens the main addon menu; /fprofit scan refreshes your recipes; /fprofit status shows diagnostics.")
         FP.Say("/fprofit next opens the persistent Scan > Buy > Collect > Craft > Sell guide.")
-        FP.Say("/fprofit plans opens profession skill targets and material checkout.")
-        FP.Say("/fprofit planning, history, professions or settings opens the main addon menu. /fprofit buyrecipes opens the AH Buy recipes tab.")
+        FP.Say("/fprofit plans or /fprofit planning opens Forever Profession Plans for skill targets and material checkout.")
+        FP.Say("/fprofit history, professions or settings opens the main addon menu. /fprofit buyrecipes opens the AH Buy recipes tab.")
         FP.Say("/fprofit wishlist opens your saved items to buy later. Use the wishlist star on AH listing pages to save an item.")
         FP.Say("/fprofit destroy opens the manual disenchant queue. You can also Shift-left-click the minimap icon.")
         FP.Say("/fprofit enchant opens the quantity helper for your selected enchanting recipe.")
@@ -120,14 +120,12 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
     FP.DisenchantEvent(event, name, arg2, arg3)
     FP.DisenchantQueueEvent(event, name, arg2, arg3)
     FP.EnchantQueueEvent(event, name, arg2, arg3, arg4)
-    FP.GatheringEvent(event, name)
     FP.LedgerEvent(event, name, arg2, arg3)
     FP.CraftQueueEvent(event, name, arg2, arg3)
     FP.InventoryEvent(event)
     FP.CancelBatchEvent(event, name)
     if event == "PLAYER_LOGOUT" then
-        -- Completed scan follow-up contains no AH requests; retain chart and
-        -- recipe-book discoveries even if the player reloads immediately.
+        -- Save completed recipe-book discoveries even when the player reloads immediately.
         while FP.priceMaintenance do FP.PriceMaintenanceTick(true) end
     end
     if event == "PLAYER_LOGIN" then
@@ -237,7 +235,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
         tick = 0; if not scanning then FP.ScanTick() end
         FP.FlushDeferredScanWork()
         FP.ProfessionTick(); FP.AutoScanTick(); FP.ListedTick()
-        FP.GatheringTick(); FP.LedgerTick(); FP.ChartTick(); FP.PlannerTick(); FP.RecipeItemTick()
+        FP.LedgerTick(); FP.RecipeItemTick()
         FP.PurchaseTick(); FP.CraftQueueTick(); FP.WorkflowTick(); FP.BagTooltipTick()
         FP.PayoutTick(); FP.CancelBatchTick(); FP.LayoutTick(); FP.VendorDealsTick()
         FP.DisenchantDealsTick()
@@ -267,7 +265,7 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "TRADE_SKILL_SHOW", "TR
     "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
     "OWNED_AUCTIONS_UPDATED", "AUCTION_CANCELED", "AUCTION_HOUSE_AUCTION_CREATED",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-    "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "LOOT_SLOT_CLEARED", "PLAYER_LOGOUT", "PLAYER_MONEY",
+    "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "PLAYER_LOGOUT", "PLAYER_MONEY",
     "TRAINER_SHOW", "TRAINER_UPDATE", "TRADE_SHOW",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BANK_TABS_CHANGED",
     "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MAIL_SUCCESS", "MAIL_SEND_SUCCESS", "MERCHANT_CLOSED",

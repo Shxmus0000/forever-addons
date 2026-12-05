@@ -47,7 +47,6 @@ function FP.PreparePriceObservation(observation)
 end
 
 local function observationExtras(observation)
-    if FP.RecordChartPrice then FP.RecordChartPrice(observation) end
     if FP.QueueRecipeItem then FP.QueueRecipeItem(observation.itemKey.itemID) end
 end
 
@@ -98,7 +97,6 @@ function FP.ShareObservation(observation, prepared, deferred)
         db.priceRevision = db.priceRevision + 1
         if deferred then queueObservationExtras(observation, identity) else observationExtras(observation) end
         if FP.NotifyDisenchantPrice then FP.NotifyDisenchantPrice(observation) end
-        FP.recipeHistoryDue = GetTime() + 1
     end
 end
 
@@ -197,19 +195,6 @@ end
 function FP.AddAssignedPlan(recipe, owner, quantity)
     if not FP.CanPlanFor(recipe, owner) or not FP.Positive(quantity) then return false end
     FP.ChangeAssignedPlan(owner, recipe.id, math.floor(quantity))
-    return true
-end
-
-function FP.CanAddRequests(requests)
-    local totals = {}
-    for _, request in ipairs(requests) do
-        if not FP.CanPlanFor(request.recipe, request.owner) or not FP.Positive(request.crafts) or
-            request.crafts ~= math.floor(request.crafts) then return false end
-        local key = (request.owner or FP.CharacterKey()) .. ":" .. request.recipe.id
-        local quantity = (totals[key] or FP.PlanTable(request.owner)[request.recipe.id] or 0) + request.crafts
-        if quantity > 1000 then return false end
-        totals[key] = quantity
-    end
     return true
 end
 

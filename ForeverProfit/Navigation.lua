@@ -1,18 +1,28 @@
 local _, FP = ...
-local sections = {{"recipes", "Recipes"}, {"planning", "Planning"}, {"wishlist", "Wishlist"}, {"history", "History"},
+local sections = {{"recipes", "Recipes"}, {"planning", "Skill plans"}, {"wishlist", "Wishlist"}, {"history", "History"},
     {"professions", "Professions"}, {"settings", "Settings"}}
 -- Keep action links and cached views reachable without duplicating the AH tabs.
 local actionSections = {stock = true, shopping = true, selling = true, deals = true}
 
-function FP.CreateNavigationTabs(parent, selected, x, y, width, main)
-    local tabs, step = {}, width / #sections
-    for i, spec in ipairs(sections) do
+function FP.RefreshNavigationTabs(f)
+    local step = 816 / (FP.professionPlans and #sections or #sections - 1)
+    local x = 12
+    for _, spec in ipairs(sections) do
         local key = spec[1]
-        local tab = FP.TabButton(parent, spec[2], x + (i - 1) * step, y, step - 3,
-            function() FP.Navigate(key, nil, main) end)
-        tab:SetSelected(selected == key); tabs[key] = tab
+        if key ~= "planning" or FP.professionPlans then
+            local tab = f.tabs[key]
+            if not tab then
+                tab = FP.TabButton(f, spec[2], x, -56, step - 3, function() FP.Navigate(key, nil, true) end)
+                f.tabs[key] = tab
+            else
+                tab:ClearAllPoints()
+                tab:SetPoint("TOPLEFT", x, -56)
+                tab:SetWidth(step - 3)
+            end
+            tab:SetSelected((f.section or "recipes") == key)
+            x = x + step
+        end
     end
-    return tabs
 end
 
 function FP.CreateSectionTabs(parent, section, x, y, selected)
@@ -41,7 +51,8 @@ local function workspace()
     FP.Label(f, "v" .. FP.version, 710, -17, 85, nil, FP.Palette.muted):SetJustifyH("RIGHT")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -3, -3); close:SetScript("OnClick", function() f:Hide() end)
-    f.tabs = FP.CreateNavigationTabs(f, "recipes", 12, -56, 816, true)
+    f.tabs = {}
+    FP.RefreshNavigationTabs(f)
     f.content = CreateFrame("Frame", nil, f); f.content:SetPoint("TOPLEFT", 10, -94); f.content:SetSize(820, 472)
     f.views = {}
     FP.RegisterLayoutDialog(f)
@@ -66,10 +77,14 @@ local function dock(host, view)
     host.activeView = view; view:Show()
 end
 
-function FP.Navigate(section, detail, main, context, itemID)
+function FP.Navigate(section, detail, main, context)
     if not FP.db then return false end
     if FP.Call(InCombatLockdown) then FP.Say("Open Forever Profit after combat."); return false end
     section = section or "recipes"
+    if section == "planning" and not FP.professionPlans then
+        FP.Say("Enable Forever Profession Plans to open skill plans.")
+        return false
+    end
     -- Recipe purchases live exclusively in the AH; even old command/action
     -- links must not reopen the retired standalone buying view.
     if section == "recipes" and detail == "buy" then return FP.OpenAuctionRecipeMarket(context) end
@@ -105,11 +120,7 @@ function FP.Navigate(section, detail, main, context, itemID)
         elseif section == "stock" or section == "history" or section == "shopping" then
             FP.OpenToolsView(section == "stock" and "stock" or section == "history" and "profit" or "queue"); view = FP.toolsFrame
         elseif section == "planning" then
-            if detail == "professionPlans" and FP.professionPlans then
-                view = FP.professionPlans.openView(context)
-            else
-                FP.OpenPlannerView(detail or "budget", context, itemID); view = FP.plannerFrame
-            end
+            view = FP.professionPlans.openView(context)
         elseif section == "wishlist" then
             if not f.wishlist then f.wishlist = FP.CreateWishlistPanel(f.content) end
             view = f.wishlist
@@ -142,8 +153,8 @@ end
 
 function FP.ShowWindow(kind) return FP.Navigate(kind or "recipes") end
 function FP.ShowTools(mode) return FP.Navigate(mode == "stock" and "stock" or mode == "profit" and "history" or "shopping", mode == "queue" and "queue" or nil, true) end
-function FP.ShowPlanner(mode, recipe, itemID) return FP.Navigate("planning", mode, true, recipe, itemID) end
-function FP.ShowRecipeMarket(professionID) return FP.OpenAuctionRecipeMarket(professionID) end
+FP.ShowRecipeMarket = FP.OpenAuctionRecipeMarket
+FP.OpenRecipeMarketView = FP.OpenAuctionRecipeMarket
 function FP.ShowProfessions() return FP.Navigate("professions", nil, true) end
 function FP.ShowSettings() return FP.Navigate("settings", "general", true) end
 function FP.ShowSellSettings() return FP.Navigate("settings", "selling", true) end

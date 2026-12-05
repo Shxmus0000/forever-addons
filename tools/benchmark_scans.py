@@ -15,8 +15,8 @@ function ScanBenchmarkFixture()
     FP.nativeProfessionPage=nil;FP.frame=nil;FP.panels={}
     for _,frame in ipairs(FRAMES) do frame:Hide() end
     FP.ahOpen=true
-    for _,name in ipairs({'Refresh','ProfessionTick','AutoScanTick','ListedTick','GatheringTick','LedgerTick',
-        'ChartTick','PlannerTick','RecipeItemTick','PurchaseTick','CraftQueueTick','WorkflowTick','BagTooltipTick',
+    for _,name in ipairs({'Refresh','ProfessionTick','AutoScanTick','ListedTick','LedgerTick',
+        'RecipeItemTick','PurchaseTick','CraftQueueTick','WorkflowTick','BagTooltipTick',
         'PayoutTick','CancelBatchTick','LayoutTick','VendorDealsTick','DisenchantDealsTick'}) do FP[name]=function() end end
     for _,frame in ipairs(FRAMES) do
         if frame.scripts.OnUpdate and frame.scripts.OnEvent then SCAN_UPDATE=frame.scripts.OnUpdate;break end

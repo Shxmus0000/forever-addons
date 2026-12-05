@@ -6,7 +6,6 @@ function RecipeMarketFixture()
     FP.recipeItemQueue, FP.recipeInvestmentCache = {}, nil
     FP.db.settings.recipeAssessmentCrafts=10
     FP.db.settings.recipeMarketAvailableOnly=false
-    if FP.plannerFrame then FP.plannerFrame.recipeMarketOnly=false end
     FACTS[900]={name='Pattern: Test Shoulders',class=9,subclass=1,sell=10}
     infos={[555]={recipeID=555,name='Test Shoulders',learned=false}}
     roots={[555]={professionID=165}}
@@ -150,7 +149,6 @@ test('investment subtracts recipe outlay once and calculates non-linear craft pa
     local offer=SaveRecipeOffer(1000)
     local inv=FP.RecipeInvestment(r,offer,3,true)
     near(inv.materials,1800);near(inv.returns,2850);near(inv.afterPurchase,50);near(inv.paybackCrafts,3)
-    near(FP.RecipeOpportunity(r).recoveryCrafts,3)
     near(FP.RecipeInvestment(r,offer,2,true).afterPurchase,-150)
     TEST_INV[0]={{itemID=20,stackCount=100}};FP.CaptureBags()
     near(FP.RecipeInvestment(r,offer,3,true).afterPurchase,50)
@@ -189,10 +187,13 @@ test('unlearned roots can price learned prerequisites but cannot enter the craft
     assert(not seen[30])
 end)
 
-test('recipe costs in all-sources use fresh auctions while respecting entered learning costs',function()
-    local r=RecipeMarketFixture();SaveRecipeOffer(500);near(FP.RecipeOpportunity(r).learning.cost,500)
-    FP.db.learningCosts[555]={cost=100,source='Trainer: Test',at=NOW};near(FP.RecipeOpportunity(r).learning.cost,100)
-    FP.SetLearningCost(555,900);near(FP.RecipeOpportunity(r).learning.cost,900)
+test('auction recipe details flag a cheaper observed trainer price',function()
+    RecipeMarketFixture();SaveRecipeOffer(500)
+    local row=FP.AuctionRecipeOpportunities(165,3)[1]
+    FP.db.learningCosts[555]={cost=100,source='Trainer: Test',at=NOW}
+    assert(FP.AuctionRecipeDetails(row,3):find('A cheaper trainer cost was seen',1,true))
+    FP.db.learningCosts[555].cost=600
+    assert(not FP.AuctionRecipeDetails(row,3):find('A cheaper trainer cost was seen',1,true))
 end)
 
 local function browseFixture()
@@ -245,13 +246,12 @@ end)
 
 test('recipe buying UI exposes profit after learning, requirements and material breakdown',function()
     RecipeMarketFixture();SaveRecipeOffer(1000);FP.ShowRecipeMarket(165);local f=AuctionHouseFrame.ForeverProfitRecipeMarket.panel
-    assert(f.mode=='learn' and f.recipeMarketOnly);assert(f.controls.learn.scan:IsShown() and not f.controls.learn.cost)
+    assert(f.controls.learn.scan:IsShown() and not f.controls.learn.cost)
     Click(f.rows[1]);assert(f.details.text:find('After 10 crafts and buying the recipe',1,true))
     assert(f.details.text:find('Ingredients for 10 crafts',1,true));assert(f.details.text:find('Requires Leatherworking (150)',1,true))
     assert(f.actions[1].enabled and f.actions[2].enabled and f.actions[3].enabled)
     f.controls.learn.crafts:SetText('3');f.controls.learn.crafts:GetScript('OnEnterPressed')(f.controls.learn.crafts)
     near(FP.db.settings.recipeAssessmentCrafts,3);assert(f.headers[4].text=='AFTER 3 CRAFTS')
-    FP.ShowPlanner('learn');assert(FP.plannerFrame.controls.learn.cost:IsShown() and not FP.plannerFrame.recipeMarketOnly)
 end)
 
 test('unresolved recipe UI offers a price scan without inventing profit or enabling the native craft',function()
@@ -344,7 +344,6 @@ test('Available on AH filters buyable listings without hiding missing-profit rec
     assert(f.summary.text:find('Showing 2 available / 7',1,true))
     f:Hide();FP.Init();FP.ShowRecipeMarket(165)
     assert(f.controls.learn.available:GetChecked());near(#f.data,2)
-    FP.ShowPlanner('learn');assert(FP.plannerFrame.controls.learn.cost:IsVisible())
     assert(FP.db.settings.recipeMarketAvailableOnly)
     FP.ShowRecipeMarket(165);assert(f.controls.learn.available:IsVisible());near(#f.data,2)
     f.controls.learn.available:SetChecked(false);Click(f.controls.learn.available);near(#f.data,7)

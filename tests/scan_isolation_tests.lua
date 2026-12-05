@@ -28,7 +28,7 @@ end
 test('full scans suspend open profession discovery repricing and repeated metadata events',function()
     local state,page=fixture();sent()
     FP.visibleRecipeScan={entries={{id=1}},index=1,count=0,rootID=165,started=CLOCK}
-    FP.discoveryDue=CLOCK;FP.recipeHistoryDue=CLOCK
+    FP.discoveryDue=CLOCK
     local read,calculate,materials,itemInfo=FP.ReadRecipe,FP.Calculate,FP.CalculateMaterials,C_TradeSkillUI.GetRecipeInfo
     local reads,costs,metadata=0,0,0
     FP.ReadRecipe=function(...) reads=reads+1;return read(...) end
@@ -38,7 +38,7 @@ test('full scans suspend open profession discovery repricing and repeated metada
     for _=1,100 do
         events.dispatch(nil,'GET_ITEM_INFO_RECEIVED',80001,true)
         events.dispatch(nil,'TRADE_SKILL_LIST_UPDATE')
-        FP.ProfessionTick();FP.VisibleRecipeScanTick();FP.AutoScanTick();FP.RecipeItemTick();FP.ChartTick()
+        FP.ProfessionTick();FP.VisibleRecipeScanTick();FP.AutoScanTick();FP.RecipeItemTick()
     end
     FP.RefreshProfessionPrices();FP.QueueProfessionRefresh();FP.ScanRecipes()
     assert(not FP.BeginDiscovery());near(reads,0);near(costs,0);near(metadata,0)

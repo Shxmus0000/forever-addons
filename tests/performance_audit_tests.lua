@@ -224,7 +224,7 @@ test('deferred price follow-up is bounded and runs only for still-current observ
     near(count,99);FP.QueueRecipeItem=original
 end)
 
-test('deferred chart and recipe work never leaks into a replacement market',function()
+test('deferred recipe work never leaks into a replacement market',function()
     fixture();local o=FP.NewObservation(key(500));FP.AddListing(o,10,2);FP.SaveObservation(FP.FinishObservation(o),nil,true)
     local old=FP.market;FP.market=FP.Copy(old)
     local fn=FP.QueueRecipeItem;FP.QueueRecipeItem=function() error('old market work') end
@@ -238,35 +238,13 @@ test('logout retains completed-scan recipe discoveries even before background wo
     assert(not FP.priceMaintenance and FP.RecipeMarketDB().items[500])
 end)
 
-test('budget sales index matches direct evidence across characters and ignores vendor sales',function()
-    fixture();FP.RecordSale(200,5,1000,50,{},'AH sale invoice');FP.RecordSale(200,9,1000,0,{},'Verified vendor sale')
-    local db=FP.LedgerDB();db.entries[#db.entries+1]={kind='deposit',itemID=200,quantity=2,at=NOW}
-    db.entries[#db.entries+1]={kind='sale',itemID=200,quantity=30,source='AH sale invoice',at=NOW-15*86400}
-    db.auctions[1]={itemID=200,status='active',quantity=5,remaining=2}
-    FP.AccountMarket().ledger.characters.Alt={entries={{kind='sale',itemID=200,quantity=3,source='AH sale invoice',at=NOW}},
-        auctions={[2]={itemID=200,status='active',quantity=4}}}
-    local index=FP.PlanningSalesIndex();local direct,indexed=FP.SalesEvidence(200),FP.SalesEvidence(200,index)
-    near(indexed.sold,8);near(indexed.sold,direct.sold);near(indexed.failed,direct.failed)
-    assert(indexed.unproven==direct.unproven);near(FP.CommittedOutput(200,index),FP.CommittedOutput(200))
-end)
-
-test('budget indexing reads large histories once and yields between chunks',function()
-    fixture();local entries=FP.LedgerDB().entries;local reads,yields=0,0
-    for i=1,10000 do
-        entries[i]=setmetatable({at=NOW,kind='sale',quantity=1,source='AH sale invoice'}, {__index=function(_,field)
-            if field=='itemID' then reads=reads+1;return 200 end
-        end})
-    end
-    local index=FP.PlanningSalesIndex(function() yields=yields+1 end)
-    local before=reads;for i=1,250 do near(FP.SalesEvidence(200,index).sold,10000) end
-    near(reads,before);assert(reads<=40000);near(yields,50)
-end)
-
-test('budget acceptance rechecks the sales index rather than accepting an outdated plan',function()
-    local final=PlanningFixture();TestRecipes({[1001]=final});FP.db.settings.buyOrCraft=false
-    local result=FP.GenerateBudgetPlan({budget=1000,slowPercent=100,maxCrafts=1});assert(#result.additions>0)
-    FP.RecordSale(200,1,1000,50,{},'AH sale invoice')
-    assert(not FP.AcceptBudgetPlan(result));assert(FP.plannerMessage:find('sales history changed',1,true))
+test('auction recipe details count recent AH sales across characters and exclude vendor sales',function()
+    RecipeMarketFixture();SaveRecipeOffer(500)
+    FP.RecordSale(200,5,1000,50,{},'AH sale invoice');FP.RecordSale(200,9,1000,0,{},'Verified vendor sale')
+    local db=FP.LedgerDB();db.entries[#db.entries+1]={kind='sale',itemID=200,quantity=30,source='AH sale invoice',at=NOW-15*86400}
+    FP.AccountMarket().ledger.characters.Alt={entries={{kind='sale',itemID=200,quantity=3,source='AH sale invoice',at=NOW}},auctions={}}
+    local row=FP.AuctionRecipeOpportunities(165,3)[1]
+    assert(FP.AuctionRecipeDetails(row,3):find('last 14 days: 8 items.',1,true))
 end)
 
 test('receipt pruning is stable and removes only expired duplicate-detection records',function()

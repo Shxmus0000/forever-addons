@@ -12,8 +12,8 @@ end
 test('main navigation omits dedicated AH tabs and keeps one active view', function()
     fixture()
     assert(not FP.frame.tabs.stock and not FP.frame.tabs.shopping and not FP.frame.tabs.selling and not FP.frame.tabs.deals)
-    local count=0;for _ in pairs(FP.frame.tabs) do count=count+1 end;near(count,6)
-    for _, key in ipairs({'recipes','planning','wishlist','history','professions','settings'}) do
+    local count=0;for _ in pairs(FP.frame.tabs) do count=count+1 end;near(count,5)
+    for _, key in ipairs({'recipes','wishlist','history','professions','settings'}) do
         Click(FP.frame.tabs[key]); assert(FP.frame.section == key and FP.frame.tabs[key].selected)
         local visible = 0
         for _, view in ipairs(FP.frame.views) do if view:IsVisible() then visible = visible + 1 end end
@@ -33,16 +33,21 @@ test('recipe buying stays in the AH while shopping and settings retain their rel
     FP.ShowSettings(); assert(FP.settingsFrame:IsVisible() and not FP.sellSettingsFrame:IsVisible())
 end)
 
-test('switching from buying recipes to learning opportunities clears the AH-only mode', function()
-    fixture(); AuctionHouseFrame:Show(); FP.ahOpen=true; FP.ShowRecipeMarket(165); FP.ShowPlanner('learn')
-    assert(not FP.plannerFrame.recipeMarketOnly and FP.frame.section == 'planning')
-    assert(FP.plannerFrame.tabs.learn:IsVisible() and not FP.plannerFrame.marketTabs)
+test('without the companion, planning shortcuts leave the current workspace open', function()
+    fixture()
+    local view = FP.frame.activeView
+    assert(not FP.frame.tabs.planning)
+    for _, command in ipairs({'plans', 'planning'}) do
+        SlashCmdList.FOREVERPROFIT(command)
+        assert(FP.frame.activeView == view and view:IsVisible())
+    end
+    assert(not FP.Navigate('planning', 'budget', true))
 end)
 
 test('reopening all main views does not allocate more frames', function()
     fixture()
     local function visit()
-        for _, key in ipairs({'recipes','shopping','selling','planning','stock','history','professions','settings'}) do FP.Navigate(key, nil, true) end
+        for _, key in ipairs({'recipes','shopping','selling','stock','history','professions','settings'}) do FP.Navigate(key, nil, true) end
         FP.ShowRecipeMarket(165); FP.ShowTools('queue'); FP.ShowSellSettings()
     end
     visit(); local count = #FRAMES
@@ -136,19 +141,6 @@ test('saved numeric settings recover from nonfinite values without contaminating
     near(FP.db.sellSettings.skipCheapCount, 3); assert(FP.Money(0/0) == '--' and FP.Money(math.huge) == '--')
 end)
 
-test('learning cost rejects NaN and infinity while accepting a free trainer recipe', function()
-    local recipe = fixture(); FP.db.catalog[recipe.id] = recipe
-    assert(not FP.SetLearningCost(recipe.id, 0/0)); assert(not FP.SetLearningCost(recipe.id, math.huge))
-    assert(FP.SetLearningCost(recipe.id, 0)); near(FP.db.learningCosts[recipe.id].cost, 0)
-end)
-
-test('combined duplicate requests cannot overflow the queue limit', function()
-    local recipe = fixture(); FP.db.plan = {}; local owner = FP.CharacterKey()
-    assert(not FP.CanAddRequests({{recipe=recipe,owner=owner,crafts=600},{recipe=recipe,owner=owner,crafts=600}}))
-    for _, n in ipairs({0,-1,.5,math.huge,0/0}) do assert(not FP.CanAddRequests({{recipe=recipe,owner=owner,crafts=n}})) end
-    assert(FP.CanAddRequests({{recipe=recipe,owner=owner,crafts=500},{recipe=recipe,owner=owner,crafts=500}}))
-end)
-
 test('queued recipe selection cannot affect a hidden or changing profession', function()
     local recipe = fixture(); local after, open = C_Timer.After, FP.OpenProfession
     local changing, base = C_TradeSkillUI.IsDataSourceChanging, C_TradeSkillUI.GetBaseProfessionInfo
@@ -165,15 +157,6 @@ test('queued recipe selection cannot affect a hidden or changing profession', fu
     C_Timer.After, FP.OpenProfession = after, open
     C_TradeSkillUI.IsDataSourceChanging, C_TradeSkillUI.GetBaseProfessionInfo = changing, base
     page:Hide()
-end)
-
-test('budget and levelling results reject changed recipe knowledge before modifying plans', function()
-    local recipe = fixture(); local before = FP.db.plan[recipe.id]
-    local revision = FP.AccountPlanning().revision
-    local budget = {economics={},recipeRevision=revision-1}
-    assert(not FP.AcceptBudgetPlan(budget)); assert(FP.db.plan[recipe.id] == before)
-    local levels = {steps={{recipe=recipe,crafts=1}},recipeRevision=revision-1}
-    assert(not FP.AcceptLevelPlan(levels)); assert(FP.db.plan[recipe.id] == before)
 end)
 
 test('large visible profession refreshes yield and keep highest-level recipes first', function()

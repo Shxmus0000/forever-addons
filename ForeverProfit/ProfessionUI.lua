@@ -288,10 +288,11 @@ local function createDetails(page)
     panel.detailSurface = FP.Surface(panel, 8, -88, 372, 345)
     FP.Button(panel, "Stock", 194, -8, 52, function() FP.ShowTools("stock") end)
     FP.Button(panel, "History", 250, -8, 60, function() FP.ShowTools("profit") end)
-    FP.Button(panel, "Plan", 314, -8, 63, function()
-        local info = page.SchematicForm:GetRecipeInfo()
-        FP.ShowPlanner("budget", info and FP.db.recipes[info.recipeID])
+    panel.skillPlan = FP.Button(panel, "Skill plan", 314, -8, 63, function()
+        local profession = professionSource()
+        FP.OpenProfessionPlans(profession and profession.professionID)
     end)
+    panel.skillPlan:SetShown(FP.professionPlans ~= nil)
     FP.Label(panel, "Profit & shopping / guided help", 12, -37, 220, nil, muted)
     panel.guide = FP.NextStepButton(panel, 237, -31, 140)
     panel.mode, panel.crafts = "profit", 1
@@ -323,12 +324,12 @@ local function createDetails(page)
         local info = page.SchematicForm:GetRecipeInfo()
         if info and FP.AddToPlan(info.recipeID, panel.crafts) then panel.mode = "shopping"; FP.RefreshProfessionPrices() end
     end)
-    panel.scan = FP.Button(panel, "Scan recipe", 12, -475, 86, function()
+    panel.scan = FP.Button(panel, "Scan recipe", 12, -475, 117, function()
         local info = page.SchematicForm:GetRecipeInfo()
         if info then FP.StartTargetScan("recipes", info.recipeID) end
         FP.RefreshProfessionPrices()
     end)
-    panel.prices = FP.Button(panel, "Item prices", 104, -475, 86, function()
+    panel.prices = FP.Button(panel, "Item prices", 135, -475, 117, function()
         local info = page.SchematicForm:GetRecipeInfo()
         local data = FP.ProfessionPriceData(info)
         if not data then return end
@@ -337,17 +338,13 @@ local function createDetails(page)
         for _, reagent in ipairs(data.recipe.reagents or {}) do items[#items + 1] = reagent.itemID end
         FP.ShowPriceEditor(items)
     end)
-    panel.charts = FP.Button(panel, "Charts", 196, -475, 86, function()
-        local info = page.SchematicForm:GetRecipeInfo()
-        FP.ShowPlanner("charts", info and FP.db.recipes[info.recipeID])
-    end)
-    panel.settings = FP.Button(panel, "Settings", 288, -475, 89, FP.ShowSettings)
+    panel.settings = FP.Button(panel, "Settings", 258, -475, 119, FP.ShowSettings)
     panel.status = FP.Label(panel, "", 12, -513, 365, nil, muted)
     local function resize(height)
         panel:SetHeight(height); panel.scroll:SetHeight(height - 236)
         panel.detailSurface:SetHeight(height - 225)
         for _, spec in ipairs({{panel.craftLabel, 12, 123}, {panel.quantity, 63, 131}, {panel.add, 131, 131},
-            {panel.scan, 12, 95}, {panel.prices, 104, 95}, {panel.charts, 196, 95}, {panel.settings, 288, 95}, {panel.status, 12, 57}}) do
+            {panel.scan, 12, 95}, {panel.prices, 135, 95}, {panel.settings, 258, 95}, {panel.status, 12, 57}}) do
             spec[1]:ClearAllPoints(); spec[1]:SetPoint("TOPLEFT", spec[2], -(height - spec[3]))
         end
     end
