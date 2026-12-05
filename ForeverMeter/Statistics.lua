@@ -1,12 +1,31 @@
 local _, Meter = ...
 
+local ICON = "Interface\\Icons\\"
+local BOOK = ICON .. "INV_Misc_Book_09"
+local BATTLE = ICON .. "Ability_DualWield"
+-- Children inherit the nearest category's artwork, including on localized clients.
+local categoryIcons = {
+    [21] = BATTLE,                               -- Player vs. Player
+    [122] = ICON .. "Spell_Shadow_DeathScream",   -- Deaths
+    [128] = ICON .. "INV_Misc_Bone_02",           -- Kills
+    [130] = ICON .. "INV_Shirt_01",               -- Character
+    [131] = ICON .. "INV_Misc_GroupLooking",      -- Social
+    [132] = ICON .. "Trade_BlackSmithing",        -- Skills
+    [133] = ICON .. "INV_Misc_Note_01",           -- Quests
+    [134] = ICON .. "INV_Misc_Map_01",            -- Travel
+    [140] = ICON .. "INV_Misc_Coin_01",           -- Wealth
+    [141] = ICON .. "INV_Sword_04",               -- Combat
+    [145] = ICON .. "INV_Potion_51",              -- Consumables
+    [14807] = ICON .. "INV_Misc_Key_03",          -- Dungeons & Raids
+}
+
 -- Statistic IDs identify Blizzard's counters across client languages.
 local maps = {
     {name = "All battlegrounds", played = 839, won = 840},
-    {name = "Alterac Valley", zone = 30, played = 53, won = 49},
-    {name = "Arathi Basin", zone = 529, played = 55, won = 51},
-    {name = "Darkspear Islands", played = 64179, won = 64176},
-    {name = "Warsong Gulch", zone = 489, played = 52, won = 105},
+    {name = "Alterac Valley", zone = 30, played = 53, won = 49, mark = 20560},
+    {name = "Arathi Basin", zone = 529, played = 55, won = 51, mark = 20559},
+    {name = "Darkspear Islands", played = 64179, won = 64176, mark = 274895},
+    {name = "Warsong Gulch", zone = 489, played = 52, won = 105, mark = 20558},
 }
 local fields = {battles = "played", played = "played", victories = "won", won = "won",
     losses = "lost", lost = "lost", draws = "draws"}
@@ -19,14 +38,16 @@ local function counter(raw)
     if n and n >= 0 and n == math.floor(n) then return n end
 end
 
-local function categoryPath(id, categories)
+local function categoryInfo(id, categories)
     local parts, seen = {}, {}
+    local icon
     while categories[id] and not seen[id] do
         seen[id] = true
+        icon = icon or categoryIcons[id]
         table.insert(parts, 1, categories[id].name)
         id = categories[id].parent
     end
-    return table.concat(parts, " / ")
+    return table.concat(parts, " / "), icon
 end
 
 local function battlegroundRows(stats, byID)
@@ -37,6 +58,7 @@ local function battlegroundRows(stats, byID)
             local name = map.zone and GetRealZoneText and GetRealZoneText(map.zone)
             if not name or name == "" then name = map.name end
             local row = {name = name, played = played and counter(played.value), won = won and counter(won.value)}
+            row.icon = map.mark and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(map.mark) or BATTLE
             rows[#rows + 1] = row
             byName[map.name:lower()] = row
             byName[name:lower()] = row
@@ -53,7 +75,7 @@ local function battlegroundRows(stats, byID)
             if field then
                 local row = byName[name:lower()]
                 if not row then
-                    row = {name = name}
+                    row = {name = name, icon = BATTLE}
                     byName[name:lower()] = row
                     rows[#rows + 1] = row
                 end
@@ -67,7 +89,7 @@ local function battlegroundRows(stats, byID)
                 local result = row.played - row.won - (row.draws or 0)
                 if result >= 0 then row.lost, row.derived = result, true end
             end
-            if row.played > 0 then row.rate = ("%.1f%%"):format(100 * row.won / row.played) end
+            if row.played > 0 then row.rate = 100 * row.won / row.played end
         end
     end
     return rows
@@ -84,12 +106,14 @@ local function readStatistics()
         end
     end
     for id in pairs(categories) do
-        local path = categoryPath(id, categories)
+        local path, categoryIcon = categoryInfo(id, categories)
         for index = 1, GetCategoryNumAchievements(id) or 0 do
             local value, skip, statID = GetStatistic(id, index)
             if statID and not skip then
-                local name = select(2, GetAchievementInfo(statID)) or ("Statistic " .. statID)
-                local stat = {id = statID, category = id, name = name, path = path, value = value}
+                local _, name, _, _, _, _, _, _, _, icon = GetAchievementInfo(statID)
+                if not icon or icon == 0 or icon == "" or icon == 134400 then icon = BOOK end -- Unknown icon
+                local stat = {id = statID, category = id, name = name or ("Statistic " .. statID), path = path,
+                    value = value, icon = categoryIcon or icon}
                 stats[#stats + 1], byID[statID] = stat, stat
             end
         end
@@ -102,7 +126,7 @@ local function readStatistics()
     return stats, battlegroundRows(stats, byID)
 end
 
-local PAGE, WIDTH, HEIGHT = 9, 568, 430
+local PAGE, WIDTH, HEIGHT = 9, 600, 430
 local function display(value)
     if value == nil or value == "" then return "—" end
     return tostring(value)
@@ -134,15 +158,19 @@ local function draw(p)
         row.entry = entry
         row:SetShown(entry ~= nil)
         if entry then
+            row.icon:SetTexture(entry.icon)
             row.name:SetWidth(bg and 253 or 345)
             row.name:ClearAllPoints()
-            row.name:SetPoint("LEFT", row, "LEFT", 7, bg and 0 or 6)
+            row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, bg and 0 or 6)
             row.name:SetText(entry.name)
             row.path:SetText(entry.path or "")
             row.path:SetShown(not bg)
+            row.rateBar:SetShown(bg and entry.rate ~= nil)
+            if bg and entry.rate then row.rateBar:SetValue(entry.rate) end
             for col, cell in ipairs(row.cells) do
                 if bg then
                     local value = entry[({"played", "won", "lost", "rate"})[col]]
+                    if col == 4 and value then value = ("%.1f%%"):format(value) end
                     cell:SetText(display(value) .. (col == 3 and entry.derived and "*" or ""))
                 else cell:SetText(col == 4 and display(entry.value) or "") end
                 cell:SetWidth(not bg and col == 4 and 166 or 65)
@@ -176,13 +204,16 @@ local function createPanel()
     p:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     table.insert(UISpecialFrames, "ForeverMeterStatistics")
     Meter.SuiteUI.surface(p)
-    Meter.SuiteUI.header(p, 28)
+    Meter.SuiteUI.header(p, 34)
+    local portrait = p:CreateTexture(nil, "ARTWORK")
+    portrait:SetSize(30, 30)
+    portrait:SetPoint("TOPLEFT", 12, -6)
     local title = Meter.label(p, "GameFontNormalLarge")
     Meter.accentText(title)
-    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetPoint("LEFT", portrait, "RIGHT", 8, 0)
     title:SetText("Character statistics")
     local close = Meter.button(p, "Close", function() p:Hide() end)
-    close:SetPoint("TOPRIGHT", -12, -8)
+    close:SetPoint("TOPRIGHT", -12, -10)
     close:SetSize(52, 23)
     p.bgButton = Meter.button(p, "Battlegrounds", function() Meter.openStatistics("pvp") end)
     p.bgButton:SetSize(116, 24)
@@ -201,7 +232,7 @@ local function createPanel()
     p.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     p.search:SetScript("OnTextChanged", function() p.offset = 0; if p.stats then draw(p) end end)
     p.heading = Meter.label(p, "GameFontNormal")
-    p.heading:SetPoint("TOPLEFT", 17, -78)
+    p.heading:SetPoint("TOPLEFT", 49, -78)
     p.headers, p.rows = {}, {}
     for col = 1, 4 do
         local header = Meter.label(p, "GameFontNormal", "RIGHT")
@@ -214,10 +245,11 @@ local function createPanel()
         row:SetSize(WIDTH - 20, 30)
         row:EnableMouse(true)
         Meter.colourFill(row, "BACKGROUND", "row", i % 2 == 1 and 1 or 0.5)
+        row.icon = Meter.SuiteUI.icon(row, nil, 24, 7, -3)
         row.name = Meter.label(row, "GameFontHighlight")
         row.path = Meter.label(row)
         row.path:SetTextColor(0.64, 0.8, 0.8)
-        row.path:SetPoint("BOTTOMLEFT", 7, 1)
+        row.path:SetPoint("BOTTOMLEFT", 39, 1)
         row.path:SetWidth(345)
         row.cells = {}
         for col = 1, 4 do
@@ -225,6 +257,13 @@ local function createPanel()
             cell:SetPoint("RIGHT", row, "RIGHT", -6 - (4 - col) * 68, 0)
             row.cells[col] = cell
         end
+        row.rateBar = CreateFrame("StatusBar", nil, row)
+        row.rateBar:SetPoint("BOTTOMRIGHT", -6, 3)
+        row.rateBar:SetSize(55, 3)
+        row.rateBar:SetMinMaxValues(0, 100)
+        row.rateBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        Meter.colourFill(row.rateBar, "BACKGROUND", "header")
+        Meter.colourBar(row.rateBar)
         row:SetScript("OnEnter", function(self)
             local e = self.entry
             if not e then return end
@@ -257,6 +296,7 @@ local function createPanel()
     local function fit() p:SetScale(math.min(1, UIParent:GetWidth() / WIDTH, UIParent:GetHeight() / HEIGHT)) end
     p:SetScript("OnShow", function()
         fit()
+        SetPortraitTexture(portrait, "player")
         p:RegisterEvent("CRITERIA_UPDATE")
         p:RegisterEvent("DISPLAY_SIZE_CHANGED")
         p:RegisterEvent("UI_SCALE_CHANGED")

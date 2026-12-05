@@ -23,8 +23,8 @@ Install the `ForeverMeter` folder under `_forever_/Interface/AddOns/` and restar
 | Drag title / bottom-right grip | Move or resize a window. Menu → Lock window fixes both in place. |
 | Menu → Show second meter | Keep two different metrics or fights visible together. |
 | Menu → Last activity recap or `/fm recap` | Reopen your latest battleground, dungeon or raid recap. |
-| Menu → Battleground statistics or `/fm pvp` | View lifetime matches played, wins, losses and win rate for each battleground. |
-| Menu → All character statistics or `/fm stats` | Browse every statistic listed by WoW. Search by name or category, then scroll or page through matching entries. |
+| Menu → Battleground statistics or `/fm pvp` | Identify battlegrounds by their Marks of Honor. Compare win rates using the bars beneath the percentages, alongside lifetime matches played, won and lost. |
+| Menu → All character statistics or `/fm stats` | Browse lifetime counters by their category icons. Search by name or category, then scroll or page through matching entries. |
 | `/fm`, `/fm show`, `/fm hide` | Toggle, show or hide the primary meter. `/fm second` toggles the second. |
 | `/fm resetui` | Recover the primary meter and restore both windows' default positions and sizes. Combat history is owned by WoW. |
 

@@ -17,6 +17,7 @@ function widgets:SetStatusBarTexture(tex) self.texture = tex end
 function widgets:SetMinMaxValues(low, high) self.low, self.high = low, high end
 function widgets:SetValue(value) self.amount = value end
 function widgets:SetStatusBarColor(...) self.barColor = {...} end
+function SetPortraitTexture(texture, unit) assert(texture.kind == "Texture" and unit == "player"); texture.portraitUnit = unit end
 
 -- Secret leaves may only be submitted to the widget sinks. Formatting one in ordinary Lua fails.
 local opaque = setmetatable({}, {__tostring = function() error("tried to stringify a secret") end})

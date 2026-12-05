@@ -544,8 +544,8 @@ check(restored.count == 2 and not ns2.report(restored):find("Opponent", 1, true)
 
 -- Drive the character statistics window from the same UI and API as the player.
 local counters = {
-    [10] = {{id=61, name="Lifetime damage", value="123456"}},
-    [21] = {{id=52, name="Warsong Gulch battles", value="10"}, {id=105, name="Warsong Gulch victories", value=6},
+    [10] = {{id=61, name="Lifetime damage", value="123456", icon=132355}},
+    [153] = {{id=52, name="Warsong Gulch battles", value="10"}, {id=105, name="Warsong Gulch victories", value=6},
         {id=53, name="Alterac Valley battles", value="0"}, {id=49, name="Alterac Valley victories", value="0"},
         {id=55, name="Arathi Basin battles", value="--"}, {id=51, name="Arathi Basin victories", value=2},
         {id=64179, name="Darkspear Islands battles", value=12}, {id=64176, name="Darkspear Island victories", value=7},
@@ -553,15 +553,18 @@ local counters = {
         {id=1002, name="Warsong Gulch losses", value=3}, {id=1003, name="Warsong Gulch draws", value=1},
         {id=839, name="Battlegrounds played", value=30}, {id=840, name="Battlegrounds won", value=17}},
 }
-local names = {[10] = {"General", -1}, [15] = {"Combat", -1}, [20] = {"PvP", 15}, [21] = {"Battlegrounds", 20}}
+local names = {[10] = {"General", -1}, [141] = {"Combat", -1}, [21] = {"PvP", 141}, [153] = {"Battlegrounds", 21}}
 local scans = 0
-GetStatisticsCategoryList = function() scans = scans + 1; return {[2]=21, [5]=15, [7]=20, [9]=10} end
+GetStatisticsCategoryList = function() scans = scans + 1; return {[2]=153, [5]=141, [7]=21, [9]=10} end
 GetCategoryInfo = function(id) return unpack(names[id]) end
 GetCategoryNumAchievements = function(id) return #(counters[id] or {}) end
 GetStatistic = function(id, i) local s = counters[id][i]; return s.value, s.skip, s.id end
 GetAchievementInfo = function(id)
-    for _, category in pairs(counters) do for _, s in ipairs(category) do if s.id == id then return id, s.name end end end
+    for _, category in pairs(counters) do for _, s in ipairs(category) do
+        if s.id == id then return id, s.name, 0, false, nil, nil, nil, nil, 0, s.icon end
+    end end
 end
+C_Item.GetItemIconByID = function(id) return ({[20558]=101, [20560]=102, [274895]=103})[id] end
 local driverEvent = events.dispatch
 Click(restored.menu)
 pick(restored, "pvp")
@@ -572,30 +575,47 @@ native.setting:SetValue("Rose")
 check(p.bgButton.caption.color[1] == ns2.colour[1] and p.statsButton.caption.color[2] == 1
     and hover.rows[1].barColor[3] == ns2.colour.bar[3] and scans == 1, "statistics and existing spell bars recolour without refetching statistics")
 search("warsong")
+check(p.rows[1].icon.texture == 101 and p.rows[1].rateBar:IsShown() and p.rows[1].rateBar.amount == 60,
+    "filtered battleground shows its Mark of Honor and exact win-rate fill")
 check(p.rows[1].cells[1].text == "10" and p.rows[1].cells[2].text == "6" and p.rows[1].cells[3].text == "3"
     and p.rows[1].cells[4].text == "60.0%", "reported losses override inference with a drawn match")
 search("darkspear")
+check(p.rows[1].icon.texture == 103, "Darkspear uses its own Mark of Honor on the reused row")
 check(p.rows[1].cells[3].text == "5*" and p.rows[1].cells[4].text == "58.3%", "Forever-specific battleground and inferred losses")
 search("Alterac")
+check(p.rows[1].icon.texture == 102 and not p.rows[1].rateBar:IsShown(), "unplayed battleground hides previous rate")
 check(p.rows[1].cells[3].text == "0*" and p.rows[1].cells[4].text == "—", "zero plays are distinct from unavailable rate")
 search("Arathi")
+check(p.rows[1].icon.texture == "Interface\\Icons\\Ability_DualWield", "unavailable mark falls back to crossed swords")
 check(p.rows[1].cells[3].text == "—" and p.rows[1].cells[4].text == "—", "absent counters never fabricated")
+search("warsong")
 SlashCmdList.FOREVERMETER("stats")
+check(not p.rows[1].rateBar:IsShown(), "switching tabs clears the prior battleground's win-rate bar")
 check(p.tab == "stats" and p.next:IsEnabled() and scans == 1, "all categories browsable without rescanning on filtering")
 Click(p.next)
 check(p.prev:IsEnabled() and p.status.text == "10–14 of 14", "all records reachable with pagination")
 search("combat / pvp")
 check(p.status.text == "1–9 of 13" and p.rows[1].path.text == "Combat / PvP / Battlegrounds", "sparse, nested categories searchable")
 search("flags returned")
+check(p.rows[1].icon.texture == "Interface\\Icons\\Ability_DualWield" and not p.rows[1].rateBar:IsShown(),
+    "statistic inherits nearest parent category art with no win-rate bar")
 check(p.rows[1].cells[4].text == "17" and not p.rows[2]:IsShown(), "objectives searchable outside W/L summary")
 search("Hidden")
 check(p.empty.text == "No matching statistics.", "native skipped rows omitted")
 search("Lifetime damage")
+check(p.rows[1].icon.texture == 132355, "unmapped category uses the statistic's own artwork")
 check(p.rows[1].cells[4].text == "123456", "non-PvP statistics available")
 counters[10][1].value = "123500"
+counters[10][1].icon = nil
+counters[153][3].value = "4"
 for i = 1, 5 do run(p, "OnEvent", "CRITERIA_UPDATE") end
 tick()
 check(scans == 2 and p.rows[1].cells[4].text == "123500", "stat updates coalesced while open")
+check(p.rows[1].icon.texture == "Interface\\Icons\\INV_Misc_Book_09", "missing art resets to the statistics book")
+SlashCmdList.FOREVERMETER("pvp")
+search("Alterac")
+check(p.rows[1].rateBar:IsShown() and p.rows[1].rateBar.amount == 0 and p.rows[1].cells[4].text == "0.0%",
+    "zero wins in played matches show a valid empty bar")
 p:Hide()
 run(p, "OnEvent", "CRITERIA_UPDATE")
 tick()
