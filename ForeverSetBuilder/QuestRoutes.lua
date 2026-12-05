@@ -1,0 +1,76 @@
+local _, B = ...
+
+-- Map pins are on travel maps. Indoor landmarks are directions from the portal.
+-- Coordinates are in Forever map percentages, as in GuideData.lua.
+local entrances = {
+    ["Scarlet Monastery Graveyard"] = {"Tirisfal Glades",1420,84.8,30.4},
+    ["Scarlet Monastery Cathedral"] = {"Tirisfal Glades",1420,82.6,33.8,"Enter the monastery courtyard and take the Cathedral door."},
+    ["Razorfen Kraul"] = {"The Barrens",1413,42.9,90.2},
+    ["Razorfen Downs"] = {"The Barrens",1413,49.0,93.9},
+    ["Blackfathom Deeps"] = {"Ashenvale",1440,14.5,14.2,"Dive beneath the ruins on the Zoram Strand and follow the tunnel to the portal."},
+    ["Uldaman"] = {"Badlands",1418,44.6,12.1,"Take the main entrance through the northern excavation."},
+    ["Gnomeregan"] = {"Dun Morogh",1426,24.3,39.8,"Take the elevator down to the main entrance."},
+    ["Blackrock Depths"] = {"Searing Gorge",1427,34.8,85.3,"Inside Blackrock Mountain, descend the chain and follow the lower passage to the Depths."},
+    ["Lower Blackrock Spire"] = {"Searing Gorge",1427,34.8,85.3,"Inside Blackrock Mountain, climb to the upper ledge and enter the Spire."},
+    ["Stratholme service entrance"] = {"Eastern Plaguelands",1423,41.5,17.7},
+    ["Ragefire Chasm"] = {"Orgrimmar",1454,52.6,49.0},
+    ["Dire Maul East"] = {"Feralas",1444,64.8,30.2},
+    ["Dire Maul West"] = {"Feralas",1444,60.3,30.2},
+    ["Dire Maul North"] = {"Feralas",1444,62.5,24.9},
+    ["Ruins of Lordaeron"] = {"Undercity",1458,72.4,11.4,"Approach from Tirisfal Glades. The portal is in the surface ruins above Undercity."},
+    ["Alcaz Prison"] = {"Dustwallow Marsh",1445,75.3,14.1,"From the island dock, go uphill to the tower and down to its cellar."},
+    ["Excavation Site: Wetlands"] = {"Wetlands",1437,47.8,56.2},
+    ["Hall of Thanes"] = {"Ironforge",1455,27.6,47.8,"Turn left inside the High Seat at 43.5, 52.0. Descend through Old Ironforge and cross the bridge."},
+    ["City of Dalaran"] = {"Alterac Mountains",1416,8.5,59.2,"Enter the city through the sewers."},
+}
+
+local function dungeon(quest, entrance, faction, inside)
+    local e = entrances[entrance]
+    B.questStarts[quest] = {{entrance,e[1],e[2],e[3],e[4],faction,
+        kind="Entrance",approach=e[5],directions=inside}}
+end
+
+dungeon(1051,"Scarlet Monastery Graveyard","H","Find Vorrel Sengutz on the torture table in Interrogator Vishas's room, before the graveyard.")
+dungeon(1142,"Razorfen Kraul","A","Look for Heralath Fallowbrook beside Willix at the tent below Charlga Razorflank.")
+dungeon(1144,"Razorfen Kraul",nil,"Find Willix the Importer at the tent below Charlga Razorflank. Talk to him to begin the escort.")
+local thaelrid = "At Ghamoo-ra's pool, swim into the side cave to find the wounded Argent Guard Thaelrid."
+dungeon(1200,"Blackfathom Deeps","A",thaelrid)
+dungeon(6561,"Blackfathom Deeps","H",thaelrid)
+dungeon(2240,"Uldaman","A","Speak to Baelog in the Lost Dwarves' camp on the first floor, near the Map Chamber.")
+dungeon(2904,"Gnomeregan",nil,"Go downstairs from the Clean Room into the Dormitory. Look for Kernobee in the first room on the right.")
+dungeon(3525,"Razorfen Downs",nil,"Find the captive Belnistrasz in the northeastern cells. Speak to him after Scourge of the Downs.")
+dungeon(4201,"Blackrock Depths",nil,"Go upstairs to the Grim Guzzler and speak to Mistress Nagmara in the bar.")
+local windsor = "Find Marshal Windsor in his locked cell in the Detention Block near the entrance."
+dungeon(4242,"Blackrock Depths","A",windsor)
+dungeon(4322,"Blackrock Depths","A",windsor)
+dungeon(4743,"Lower Blackrock Spire",nil,"Climb the ramp to the ledge near the start of the lower wing. Approach the Scarshield Infiltrator there to reveal Vaelan.")
+dungeon(4982,"Lower Blackrock Spire","H","Descend the ramp from Shadow Hunter Vosh'gajin's room. Look for Bijou among the troll alcoves.")
+dungeon(5125,"Stratholme service entrance",nil,"Give the Medallion of Faith to Aurius in the chapel. After defeating Baron Rivendare, speak to the fallen Aurius in the Baron's room.")
+dungeon(5724,"Ragefire Chasm","H","Take the side path into the trogg caves. Search Maur Grimtotem's body for the satchel.")
+dungeon(6922,"Blackfathom Deeps","H","Dive beneath the walkway in the Moonshrine Ruins. Use the Fathom Stone to summon Baron Aquanis, then loot and use his Strange Water Globe.")
+dungeon(7461,"Dire Maul West",nil,"Take the stairs to the upper level of the Court of the Highborne. Speak to the Shen'dralar Ancient on the bridge.")
+local books = {
+    [7498]="Garona: A Study on Stealth and Treachery",
+    [7499]="Codex of Defense",
+    [7500]="The Arcanist's Cookbook",
+    [7503]="The Greatest Race of Hunters",
+}
+for quest, book in pairs(books) do
+    dungeon(quest,"Dire Maul East",nil,"East is one farming entrance. Search Dusty Tomes and loot Dire Maul bosses. Use "..book.." from your bags.")
+end
+dungeon(7703,"Dire Maul North",nil,"Complete a tribute run with Captain Kromcrush alive. After becoming king, return to the captain near the throne room.")
+dungeon(8949,"Dire Maul West",nil,"Reach the Athenaeum, the library beyond Immol'thar's prison. Speak to Falrin Treeshaper among the bookshelves.")
+dungeon(79970,"Scarlet Monastery Cathedral","A","Go through Whitemane's door at the rear of the cathedral. Speak to Aeonas after completing By The Light's Grace.")
+dungeon(92415,"Ruins of Lordaeron","A","In Rath'mael's graveyard, examine the Crumpled Paper beside Edward Heartweaver's body for the Blood-Stained Letter.")
+dungeon(95195,"Ruins of Lordaeron","A","Loot skeletons and other undead as you clear the ruins. Use the quest-starting Bloodied Insignia from your bags.")
+dungeon(95250,"Ruins of Lordaeron","A","Turn left just past the portal and speak to Captain Truman.")
+dungeon(95483,"Alcaz Prison","H","Find Commander Folkar behind Katerina the Cleaner. Return to him with Bad News for Folkar to pick up this follow-up.")
+dungeon(95795,"Excavation Site: Wetlands","A","Look inside the tent at the Lost Dig Site. Interact with Daewyn Songblade's body after Songblade Search.")
+dungeon(96395,"Hall of Thanes",nil,"Clear the first room, then speak to the Ghostly Attendant just beyond it.")
+dungeon(96987,"City of Dalaran","H","Look for Rexxie Copperclutch just inside the sewer entrance.")
+dungeon(97288,"Ruins of Lordaeron","H","Defeat The Baron inside the ruins. Loot the Abominable Head and use it from your bags.")
+
+B.questStarts[7704] = {{"Slag Pit cave","Searing Gorge",1427,49.6,45.7,nil,kind="Cave entrance",
+    directions="Classic pickup route: cross the bridge and keep right to the sleeping quarters. During Kill 'Em With Sleep Deprivation, defeat Chambermaid Pillaclencher and loot her ornate pillow."}}
+B.questStarts[93971] = {{"Cavalry Scout Alturin","Riverglades",2548,55.2,63.7,"H",kind="Patrol",
+    directions="Search the road south from the central crossroads toward Farholde Keep. Loot the scouting report from Alturin and use it from your bags."}}

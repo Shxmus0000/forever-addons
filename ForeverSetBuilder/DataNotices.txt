@@ -1,4 +1,17 @@
-Forever Set Builder 1.9.0 | English launch catalogue | 5 December 2026
+Forever Set Builder 1.10.0 | English launch catalogue | 5 December 2026
+
+QuestRoutes.lua supplements the generated starts with outdoor entrances and
+pickup instructions. Entrance coordinates and starter identities use QuestieDB
+Forever and Forever Dungeon Journal (DungeonEntrances, QuestMaps and quest
+records). Indoor directions are authored from those landmarks and player
+observations. The Slag Pit cave approach is a Classic reference location.
+https://www.wowhead.com/forever/quest=93971/farholde-scouting-report
+https://www.wowhead.com/forever/quest=92415/remember-that-i-love-you
+https://www.wowhead.com/forever/quest=6922/baron-aquanis
+https://www.wowhead.com/forever/npc=217996/aeonas
+https://www.wowhead.com/forever/quest=97288/unending-torment
+https://www.warcrafttavern.com/forever/guides/alcaz-island-prison-quests/
+https://www.wowhead.com/wotlk/item=18950/chambermaid-pillaclenchers-pillow
 
 GuideData.lua bundles mapped quest starts from QuestieDB's Forever NPC and
 object spawn records, supplemented by the catalogued Dungeon Journal pickups

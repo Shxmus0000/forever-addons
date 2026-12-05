@@ -137,26 +137,26 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.name:ClearFocus(); f.name:SetText(""); changed()
         f.message:SetText("Saved "..name..". Choose Add to shopping list to queue its purchases.")
     end
-    f.save=button(f,"Save current set",338,8,148,save)
+    f.save=button(f,"Save current set",338,8,148,"saved",save)
     f.name:SetScript("OnEnterPressed",save)
     f.name:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    f.profit=button(f,"Open Profit list",495,8,142,function()
+    f.profit=button(f,"Open Profit list",495,8,142,"profit",function()
         if ForeverProfitSetShopping and ForeverProfitSetShopping.Open() then parent:Hide() end
     end)
-    f.close=button(f,"Back to gear",643,8,131,function() f:Hide(); parent.runWindow:Hide() end)
+    f.close=button(f,"Back to gear",643,8,131,"gear",function() f:Hide(); parent.runWindow:Hide() end)
     local function choose(delta)
         index=index+delta; page,confirmDelete=1,false; f.message:SetText(""); f.render()
     end
-    f.prevSet=button(f,"< Set",12,50,62,function() choose(-1) end)
-    f.nextSet=button(f,"Set >",79,50,62,function() choose(1) end)
+    f.prevSet=button(f,"< Set",12,50,62,"previous",function() choose(-1) end)
+    f.nextSet=button(f,"Set >",79,50,62,"next",function() choose(1) end)
     f.title=label(f,"GameFontNormal",151,55,402)
     f.title:SetWordWrap(false)
-    f.list=button(f,"Add to shopping list",560,50,214,function()
+    f.list=button(f,"Add to shopping list",560,50,214,"shopping",function()
         local s=selected()
         if s then s.listed=not s.listed; shopping,page=true,1; changed() end
     end)
-    f.gear=button(f,"Saved gear",12,85,125,function() shopping,page=false,1; f.render() end)
-    f.shop=button(f,"Purchases",143,85,125,function() shopping,page=true,1; f.render() end)
+    f.gear=button(f,"Saved gear",12,85,125,"gear",function() shopping,page=false,1; f.render() end)
+    f.shop=button(f,"Purchases",143,85,125,"shopping",function() shopping,page=true,1; f.render() end)
     f.subtitle=label(f,"GameFontHighlightSmall",282,92,478)
     f.rows={}
     for i=1,6 do
@@ -166,20 +166,20 @@ function B.createSavedSets(parent,label,button,surface,restore)
         r.title=label(r,"GameFontHighlight",46,5,575)
         r.detail=label(r,"GameFontHighlightSmall",46,24,695,B.SuiteUI.colors.muted)
         r.title:SetWordWrap(false); r.detail:SetWordWrap(false)
-        r.mark=button(r,"Bought",643,3,110,function()
+        r.mark=button(r,"Bought",643,3,110,"apply",function()
             local entry=r.entry
             if entry then mark(entry.key,entry.remaining>0,selected()) end
         end)
         f.rows[i]=r
     end
-    f.prev=button(f,"Previous",12,405,96,function() page=page-1; f.render() end)
-    f.next=button(f,"Next",114,405,80,function() page=page+1; f.render() end)
+    f.prev=button(f,"Previous",12,405,96,"previous",function() page=page-1; f.render() end)
+    f.next=button(f,"Next",114,405,80,"next",function() page=page+1; f.render() end)
     f.page=label(f,"GameFontHighlightSmall",209,411,120)
-    f.load=button(f,"Load saved gear",450,405,157,function()
+    f.load=button(f,"Load saved gear",450,405,157,"saved",function()
         local s=selected()
         if s then f:Hide(); parent.runWindow:Hide(); restore(s) end
     end)
-    f.delete=button(f,"Delete set",615,405,159,function()
+    f.delete=button(f,"Delete set",615,405,159,"remove",function()
         if not confirmDelete then confirmDelete=true; f.render(); return end
         table.remove(savedSets(),index)
         index=math.max(1,math.min(index,#savedSets())); page,confirmDelete=1,false
@@ -194,6 +194,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#sets)
         f.list:SetEnabled(s and next(s.purchases)~=nil or false)
         f.list:SetText(s and s.listed and "Remove from shopping list" or "Add to shopping list")
+        f.list.menuIcon:SetTexture(s and s.listed and B.menuIcons.remove or B.menuIcons.shopping)
         f.profit:SetShown(ForeverProfitSetShopping~=nil)
         f.load:SetEnabled(s~=nil)
         f.delete:SetEnabled(s~=nil); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
@@ -211,6 +212,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
                 r.title:SetText((shopping and e.quantity.." × " or "")..e.title)
                 r.detail:SetText(e.detail)
                 r.mark:SetShown(shopping); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
+                r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)
             end
         end
     end

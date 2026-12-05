@@ -3,9 +3,8 @@ local function label(parent, x, y, width, font)
     local text=parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlightSmall")
     text:SetPoint("TOPLEFT",x,y); text:SetWidth(width); text:SetJustifyH("LEFT"); return text
 end
-local function button(parent,text,x,width,fn)
-    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    b:SetPoint("TOPLEFT",x,0); b:SetSize(width,25); b:SetText(text); b:SetScript("OnClick",fn); return b
+local function button(parent,text,x,width,icon,fn)
+    return Q.menuButton(parent,text,x,0,width,icon,fn)
 end
 local root = "Interface\\Icons\\"
 Q.talentIcons = {}
@@ -30,6 +29,13 @@ local treeIcons={
     WARLOCK={"Spell_Shadow_DeathCoil","Spell_Shadow_Metamorphosis","Spell_Shadow_RainOfFire"},
     WARRIOR={"Ability_Warrior_SavageBlow","Ability_Warrior_InnerRage","INV_Shield_06"},
 }
+function Q.profileIcon(class,index)
+    if class=="DRUID" and index==2 then return root.."Ability_Druid_CatForm" end
+    if class=="DRUID" and index==4 then return root.."Ability_Racial_BearForm" end
+    if class=="SHAMAN" and index==4 then return root.."INV_Shield_06" end
+    if class=="HUNTER" and index==4 then return Q.menuIcons.ranged end
+    return index and root..treeIcons[class][index] or classIcon(class)
+end
 function Q.TalentIcon(plan,talent)
     local key=plan.class..":"..talent[1]
     return Q.talentIcons[key] or Q.SpellIcon(Q.talentSpells[key]) or Q.SpellIcon(talent[2]) or root..treeIcons[plan.class][talent[3]+1]
@@ -68,13 +74,13 @@ end
 function Q.CreateTalentControls(f)
     local controls=CreateFrame("Frame",nil,f)
     controls:SetPoint("TOPLEFT",12,-58); controls:SetSize(762,58); f.talentControls=controls
-    button(controls,"Classes / builds",0,116,function() f.talentBuild=nil; f.talentClass=nil; f.offset=0; Q.RefreshGuide() end)
-    controls.follow=button(controls,"Follow spec 1",120,113,function()
+    button(controls,"Browse builds",0,116,"talents",function() f.talentBuild=nil; f.talentClass=nil; f.offset=0; Q.RefreshGuide() end)
+    controls.follow=button(controls,"Follow spec 1",120,113,"apply",function()
         local p=selection(f)
         if p and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec) then Q.RefreshGuide(); Q.RefreshTalentOverlay() end
     end)
-    controls.stop=button(controls,"Unfollow spec 1",237,120,function() Q.StopFollowingTalentBuild(f.talentSpec); Q.RefreshGuide(); Q.RefreshTalentOverlay() end)
-    controls.view=button(controls,"View: allocation",361,141,function(self)
+    controls.stop=button(controls,"Unfollow spec 1",237,120,"remove",function() Q.StopFollowingTalentBuild(f.talentSpec); Q.RefreshGuide(); Q.RefreshTalentOverlay() end)
+    controls.view=button(controls,"View: allocation",361,141,"talents",function(self)
         f.talentOrder=not f.talentOrder; f.offset=0
         self:SetText(f.talentOrder and "View: point order" or "View: allocation"); Q.RefreshGuide()
     end)
@@ -93,8 +99,8 @@ function Q.CreateTalentControls(f)
     end
     controls.level:SetScript("OnEnterPressed",levelChanged)
     controls.level:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    button(controls,"Set",602,52,function() levelChanged(controls.level) end)
-    controls.spec=button(controls,"Spec: 1",663,99,function()
+    button(controls,"Set",602,52,"apply",function() levelChanged(controls.level) end)
+    controls.spec=button(controls,"Spec: 1",663,99,"primary",function()
         local spec=f.talentSpec==1 and 2 or 1
         if spec<=Q.groupCount() then f.change("group",spec) end
         Q.SelectTalentGuideSpec(f,spec); Q.RefreshGuide()
@@ -105,17 +111,17 @@ function Q.CreateTalentControls(f)
         f.talentClass,f.talentBuild,f.offset=Q.TalentClass(),"recommendation",0
         Q.RefreshGuide()
     end
-    f.recommended=button(planning,"Level plan",0,108,recommend)
-    f.role=button(planning,"Role",114,242,function()
+    f.recommended=button(planning,"Level plan",0,108,"talents",recommend)
+    f.role=button(planning,"Role",114,230,"talents",function()
         local info=f.read()
         f.change("override",info.recommendation.profileID%#Q.profiles[info.ctx.class]+1)
         recommend()
     end)
-    f.auto=button(planning,"Auto role",362,92,function() f.change("override",nil); recommend() end)
-    f.legacy=button(planning,"Legacy Talented",460,146,function()
+    f.auto=button(planning,"Auto role",350,92,"talents",function() f.change("override",nil); recommend() end)
+    f.legacy=button(planning,"Legacy Talented",448,158,"legacy",function()
         f.change("legacy",((f.read().pref.legacy or 0)+1)%6); recommend()
     end)
-    f.reference=button(planning,"Role reference",612,150,function()
+    f.reference=button(planning,"Role reference",612,150,"reference",function()
         local p=selection(f)
         if p then f.source:SetText(p.build.source); f.source:Show(); f.source:SetFocus(); f.source:HighlightText() end
     end)
@@ -135,6 +141,7 @@ function Q.TalentRows(f)
     local info=f.read()
     if not info then return {} end
     f.role:SetText(Q.profiles[info.ctx.class][info.recommendation.profileID][1].." • Change role")
+    f.role.menuIcon:SetTexture(Q.profileIcon(info.ctx.class,info.recommendation.profileID))
     f.legacy:SetText("Legacy Talented "..(info.pref.legacy or 0).."/5")
     local rows, p={},selection(f)
     f.reference:SetEnabled(p~=nil)
@@ -150,6 +157,7 @@ function Q.TalentRows(f)
     f.talentControls.follow:SetText((p and followed and p.class==followed.class and p.build.id==followed.build.id and "Following " or "Follow spec ")..f.talentSpec)
     f.talentControls.stop:SetText("Unfollow spec "..f.talentSpec); f.talentControls.stop:SetEnabled(followed~=nil)
     f.talentControls.spec:SetText("Spec: "..f.talentSpec)
+    f.talentControls.spec.menuIcon:SetTexture(f.talentSpec==1 and Q.menuIcons.primary or Q.menuIcons.secondary)
     if not f.talentClass then
         local classes = {}
         for class in pairs(Q.TalentData.classes) do classes[#classes + 1] = class end
@@ -363,8 +371,8 @@ function Q.CreateGuide(parent,read,change)
     local footer = CreateFrame("Frame", nil, f)
     footer:SetPoint("TOPLEFT", 12, -419); footer:SetSize(762, 25)
     local function turn(delta) f.offset = f.offset + delta * #f.rows; Q.RefreshGuide() end
-    f.previous = button(footer, "Previous", 0, 100, function() turn(-1) end)
-    f.nextPage = button(footer, "Next page", 108, 100, function() turn(1) end)
+    f.previous = button(footer, "Previous", 0, 100,"previous", function() turn(-1) end)
+    f.nextPage = button(footer, "Next page", 108, 100,"next", function() turn(1) end)
     f.page = label(footer, 225, -7, 225)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, delta) turn(delta > 0 and -1 or 1) end)

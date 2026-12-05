@@ -23,23 +23,33 @@ function B.pickupLabel(p)
     return ("%s • %s (%.1f, %.1f)"):format(p[1],p[2],p[4],p[5])
 end
 
+local function routeText(p)
+    local title=(p.kind or "Questgiver").." • "..B.pickupLabel(p)
+    local lines={title}
+    if p.approach then lines[#lines+1]=p.approach end
+    if p.directions then
+        lines[#lines+1]=(p.kind=="Entrance" and "Inside • " or "")..p.directions
+    end
+    return table.concat(lines,"\n"),title
+end
+
 local waypoint
 function B.navigateQuest(source,faction)
     local p=B.questPickup(source,faction)
     if not p then return source.label.."\nNo mapped questgiver location is recorded." end
-    local title=B.pickupLabel(p)
+    local directions,title=routeText(p)
     if TomTom and TomTom.AddWaypoint then
         if waypoint and TomTom.RemoveWaypoint then TomTom:RemoveWaypoint(waypoint) end
         waypoint=TomTom:AddWaypoint(p[3],p[4]/100,p[5]/100,{title=title,persistent=false,
             minimap=true,world=true,crazy=true,arrivaldistance=15})
-        if waypoint then return "TomTom • "..title end
+        if waypoint then return "TomTom • "..directions end
     end
     if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
         and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(p[3])) then
         C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p[3],p[4]/100,p[5]/100))
         if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     end
-    return title
+    return directions
 end
 
 function B.createRunWindow(parent,label,button,surface,onProfession)
@@ -54,22 +64,23 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     local rows={}
     local render
     local function selectTab(tab)
-        f.tab,f.page=tab,1
+        f.tab,f.page,f.route=tab,1,nil
         render()
     end
-    f.runs=button(f,"Gear runs",8,8,100,function() selectTab("runs") end)
-    f.enchants=button(f,"Enchants",110,8,100,function() selectTab("enchants") end)
-    f.shopping=button(f,"Shopping",212,8,100,function() selectTab("shopping") end)
-    f.crafting=button(f,"Use materials",388,8,155,function()
+    f.runs=button(f,"Gear runs",8,8,100,"route",function() selectTab("runs") end)
+    f.enchants=button(f,"Enchants",110,8,100,"enchant",function() selectTab("enchants") end)
+    f.shopping=button(f,"Shopping",212,8,100,"shopping",function() selectTab("shopping") end)
+    f.crafting=button(f,"Use materials",388,8,155,"materials",function()
         f.info.state.buyFinished=not f.info.state.buyFinished
         render()
     end)
-    f.owned=button(f,"Use bag materials",549,8,221,function()
+    f.owned=button(f,"Use bag materials",549,8,221,"bags",function()
         f.info.state.useOwned=not f.info.state.useOwned
         render()
     end)
-    f.summary=label(f,"GameFontHighlight",12,43,755)
-    f.summary:SetHeight(42)
+    f.summary=label(f,"GameFontHighlightSmall",12,38,755)
+    f.summary:SetHeight(55)
+    f.summary:SetJustifyV("TOP")
     for i=1,4 do
         local r=CreateFrame("Button",nil,f,"BackdropTemplate")
         r:SetPoint("TOPLEFT",f,"TOPLEFT",8,-(95+(i-1)*78))
@@ -81,7 +92,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r.detail=label(r,"GameFontHighlightSmall",48,27,507)
         r.detail:SetHeight(41)
         r.detail:SetJustifyV("TOP")
-        r.action=button(r,"Acquired",650,5,112,function()
+        r.action=button(r,"Acquired",650,5,112,"apply",function()
             local entry=r.entry
             if entry and entry.key then
                 f.info.state.done[entry.key]=not f.info.state.done[entry.key]
@@ -91,11 +102,20 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local function navigate()
             local s=r.entry and r.entry.questSource
             if not s then return end
-            f.summary:SetText(B.navigateQuest(s,f.info.ctx.faction))
+            f.route={quest=s.quest,key=r.entry.key,text=B.navigateQuest(s,f.info.ctx.faction)}
+            f.summary:SetText(f.route.text)
         end
         r:SetScript("OnClick",navigate)
-        r.waypoint=button(r,"Questgiver",640,40,122,navigate)
-        r.nextEnchant=button(r,"Next enchant",566,42,196,function()
+        r.waypoint=button(r,"Questgiver",640,40,122,"quest",navigate)
+        r.waypoint:SetScript("OnEnter",function(self)
+            if not GameTooltip or not r.pickup then return end
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            GameTooltip:SetText(r.entry.questSource.label)
+            GameTooltip:AddLine(routeText(r.pickup),1,1,1,true)
+            GameTooltip:Show()
+        end)
+        r.waypoint:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        r.nextEnchant=button(r,"Next enchant",566,42,196,"enchant",function()
             local entry=r.entry
             if not entry or not entry.enchant then return end
             local index=1
@@ -120,7 +140,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 f.summary:SetText("Enter a non-negative price in gold. Decimals are accepted. Clear the field to use an available quote.")
             end
         end
-        r.save=button(r,"Save",695,36,67,save)
+        r.save=button(r,"Save",695,36,67,"apply",save)
         r.price:SetScript("OnEnterPressed",save)
         r.price:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
         r:SetScript("OnEnter",function()
@@ -137,12 +157,12 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
         rows[i]=r
     end
-    f.previous=button(f,"Previous",8,414,90,function() f.page=f.page-1; render() end)
-    f.next=button(f,"Next",102,414,90,function() f.page=f.page+1; render() end)
+    f.previous=button(f,"Previous",8,414,90,"previous",function() f.page=f.page-1; render() end)
+    f.next=button(f,"Next",102,414,90,"next",function() f.page=f.page+1; render() end)
     f.pageText=label(f,"GameFontHighlightSmall",207,421,120)
-    f.profession=button(f,"Current professions",390,414,243,function() onProfession() end)
-    f.savedSets=button(f,"Saved sets",278,414,107,function() parent.savedSets:Show() end)
-    f.close=button(f,"Back to gear",645,414,130,function() f:Hide() end)
+    f.profession=button(f,"Current professions",390,414,243,"profession",function() onProfession() end)
+    f.savedSets=button(f,"Saved sets",278,414,107,"saved",function() parent.savedSets:Show() end)
+    f.close=button(f,"Back to gear",645,414,130,"gear",function() f:Hide() end)
     label(f,"GameFontHighlightSmall",12,449,760,B.SuiteUI.colors.muted):SetText(
         "Hover for full details. Target plans assume profession training and Fishing. Mark each piece and enchant as obtained.")
     f.rows=rows
@@ -157,19 +177,22 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local entries=plan[f.tab]
         local pages=math.max(1,math.ceil(#entries/4))
         f.page=math.max(1,math.min(pages,f.page))
-        f.summary:SetText(("Level %d • %s • %s\nPriced estimate %s • %d unpriced entries • %d Honor"):format(
-            info.ctx.level,info.profile[1],info.mode,B.money(plan.subtotal),plan.unknown,plan.honor))
+        local summary=("Level %d • %s • %s\nPriced estimate %s • %d unpriced entries • %d Honor"):format(
+            info.ctx.level,info.profile[1],info.mode,B.money(plan.subtotal),plan.unknown,plan.honor)
+        local activeRoute
         f.crafting:SetText(info.state.buyFinished and "Buy finished crafts" or "Use craft materials")
+        f.crafting.menuIcon:SetTexture(info.state.buyFinished and B.menuIcons.shopping or B.menuIcons.materials)
         f.owned:SetText(info.state.useOwned and "Subtract bags + bank" or "Budget all materials")
         f.profession:SetEnabled(true)
         local prof=B.professions[(info.professionIndex or 1)]
         f.profession:SetText(prof[2])
+        f.profession.menuIcon:SetTexture(B.professionIcon(prof[1]))
         f.pageText:SetText(("%d / %d"):format(f.page,pages))
         f.previous:SetEnabled(f.page>1)
         f.next:SetEnabled(f.page<pages)
         for i,r in ipairs(rows) do
             local entry=entries[(f.page-1)*4+i]
-            r.entry=entry
+            r.entry,r.pickup=entry,nil
             if entry then
                 r:Show()
                 local text=entry.detail
@@ -186,7 +209,12 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r.waypoint:SetShown(f.tab=="runs" and entry.questSource~=nil)
                 if entry.questSource then
                     local p=B.questPickup(entry.questSource,info.ctx.faction)
-                    text=text.."\n"..(p and ("Questgiver • "..B.pickupLabel(p)) or "No mapped pickup • "..entry.questSource.label)
+                    r.pickup=p
+                    r.waypoint:SetText(p and p.kind or "Questgiver")
+                    r.waypoint.menuIcon:SetTexture(p and p.kind and (p.kind=="Patrol" and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
+                    if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
+                    text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
+                    if f.route and f.route.quest==entry.questSource.quest and f.route.key==entry.key then activeRoute=f.route end
                 end
                 r.title:SetWidth(f.tab=="shopping" and 714 or 596)
                 r.title:SetText((entry.done and "|cff80d990Done • |r" or "")..entry.title)
@@ -194,6 +222,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r.fullDetail=text
                 r.action:SetShown(entry.key and f.tab~="shopping")
                 r.action:SetText(entry.done and "Undo" or (f.tab=="enchants" and "Applied" or "Acquired"))
+                r.action.menuIcon:SetTexture(entry.done and B.menuIcons.reset or B.menuIcons.apply)
                 r.nextEnchant:SetShown(f.tab=="enchants" and entry.enchant and #entry.options>1)
                 local editable=f.tab=="shopping" and entry.editable
                 r.price:SetShown(editable)
@@ -205,8 +234,11 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 end
             else r:Hide() end
         end
+        f.route=activeRoute
+        f.summary:SetText(activeRoute and activeRoute.text or summary)
     end
     f.render=render
     f:SetScript("OnShow",render)
+    f:SetScript("OnHide",function() f.route=nil end)
     return f
 end

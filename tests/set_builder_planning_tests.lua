@@ -155,5 +155,57 @@ C_SuperTrack={SetSuperTrackedUserWaypoint=function(v) tracked=v end}
 B.navigateQuest(src,"A")
 check(marked[1]==1455 and marked[2]>.50 and marked[2]<.51 and tracked,"native tracked waypoint uses normalized coordinates")
 check(B.navigateQuest({quest=0,label="Test quest"},"A"):find("No mapped") and marked[1]==1455,"missing points leave map intact")
+
+-- Every catalogue quest must have a usable pickup for at least one eligible faction.
+local covered={}
+for _,source in ipairs(B.sources) do
+    if source.quest then
+        local p=B.questPickup(source,source.faction or "A") or (not source.faction and B.questPickup(source,"H"))
+        check(p and p[3]>0 and p[4]>0 and p[4]<100 and p[5]>0 and p[5]<100,"unroutable source: "..source.label)
+        covered[source.quest]=true
+    end
+end
+local count=0
+for _ in pairs(covered) do count=count+1 end
+check(count>=878,"expected complete gear quest catalogue")
+for _,quest in ipairs({1051,1142,1144,1200,2240,2904,3525,4201,4242,4322,4743,4982,5125,5724,6561,6922,
+        7461,7498,7499,7500,7503,7703,8949,79970,92415,95195,95250,95483,95795,96395,96987,97288}) do
+    local p=B.questStarts[quest][1]
+    check(p.kind=="Entrance" and #p.directions>24,"missing indoor directions for "..quest)
+end
+check(not B.questPickup({quest=93971,label=""},"A"),"Horde-only patrol")
+local patrol=B.navigateQuest({quest=93971,label=""},"H")
+check(marked[1]==2548 and patrol:find("Patrol") and patrol:find("Alturin"),"navigate to the scout's patrol")
+local cave=B.navigateQuest({quest=7704,label=""},"A")
+check(marked[1]==1427 and cave:find("Cave entrance") and cave:find("sleeping quarters"),"Slag Pit approach")
+
+local previousInfo=window.info
+local source={quest=1144,label="Quest: Willix the Importer"}
+window.info={set={[18]={item=single.item,source=source,sources={source}}},ctx=ctx,profile=profile,mode="PvP",state={}}
+window:Show(); Click(window.runs)
+local row=window.rows[1]
+check(row.waypoint:GetText()=="Entrance" and row.waypoint.menuIcon.texture==B.menuIcons.entrance,"dungeon button")
+Click(row.waypoint)
+local message=window.summary:GetText()
+check(marked[1]==1413 and math.abs(marked[2]-.429)<.00001 and math.abs(marked[3]-.902)<.00001,"pin the outdoor entrance")
+check(message:find("Inside") and message:find("Willix") and row.fullDetail:find("tent"),"visible and hover directions")
+window.render()
+check(window.summary:GetText()==message,"keep directions through a redraw")
+Click(window.shopping)
+check(not window.summary:GetText():find("Willix"),"clear directions when changing tabs")
+window:Hide(); window.info=previousInfo
 TomTom,C_Map,UiMapPoint,C_SuperTrack=oldTom,oldMap,oldPoint,oldTrack
+
+for _,widget in ipairs(FRAMES) do
+    if widget.template=="UIPanelButtonTemplate" and not tonumber(widget:GetText()) then
+        local owner=widget.parent
+        while owner and owner~=panel do owner=owner.parent end
+        if owner==panel then
+            check(widget.menuIcon and widget.menuIcon.texture,"menu art for "..widget:GetText())
+            local caption=widget:GetFontString()
+            check(caption:GetWidth()+widget.menuIcon:GetWidth()<widget:GetWidth(),"caption beside icon for "..widget:GetText())
+        end
+    end
+end
+check(not panel.levelPicker.levels[19].menuIcon,"compact level grid")
 print(("Passed %d target-level, enchant, budget and UI assertions."):format(checks))

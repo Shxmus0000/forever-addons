@@ -28,14 +28,9 @@ local function label(parent,font,x,y,width,color)
     return t
 end
 
-local function button(parent,title,x,y,width,fn)
-    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    b:SetSize(width,24)
-    b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
-    b:SetText(title)
-    b:SetScript("OnClick",fn)
-    return b
-end
+local button = B.menuButton
+local sourceIcons={Quest=B.menuIcons.quest,Craft=B.menuIcons.profession,Drop=B.menuIcons.pve,
+    Vendor=B.menuIcons.profit,Buy=B.menuIcons.shopping,PvP=B.menuIcons.pvp}
 
 local function singleLine(text)
     text:SetWordWrap(false)
@@ -108,16 +103,18 @@ local function draw()
     end
     panel.target:SetText(ctx.planning and ("Level "..ctx.level.." v") or "Current v")
     panel.spec:SetText(profile[1].."  v")
+    panel.spec.menuIcon:SetTexture(B.profileIcon(ctx.class,profileID))
     B.SuiteUI.selectButton(panel.primary, group == 1)
     B.SuiteUI.selectButton(panel.secondary, group == 2)
     panel.secondary:SetEnabled(B.groupCount()>1)
     B.SuiteUI.selectButton(panel.pve, pref.mode == "PvE")
     B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
+    panel.filter.menuIcon:SetTexture(B.menuIcons[ctx.filter:lower()] or B.menuIcons.browse)
     for _,index in ipairs(B.slots) do
         local b,row=buttons[index],set[index]
         b.row=row
-        b.icon:SetTexture(row and B.itemIcon(row.item.id,row.item.icon))
+        b.icon:SetTexture(row and B.itemIcon(row.item.id,row.item.icon) or B.slotIcon(index))
         b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
         local name=row and qualityText(row) or "—"
         if index==17 and set[16] and set[16].item.slot==17 then name="Two-handed weapon" end
@@ -157,13 +154,14 @@ local function draw()
                 row.breakdown and row.breakdown.uncertain and " • Effect estimate/review" or "",
                 status~="" and "   •   " or "",status))
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
+            card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
             card.enchantIcon:SetTexture(row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
             card.enchant:SetText(row.enchant and row.enchant.name or "No scored permanent enchant")
             card:Show()
         else card:Hide() end
     end
     local equipped=GetInventoryItemLink and GetInventoryItemLink("player",slot)
-    panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped))
+    panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped) or B.slotIcon(slot))
     panel.equipped:SetText("Equipped   "..(equipped or "Empty"))
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
@@ -242,6 +240,7 @@ local function selectProfile()
         local entry=profiles[i-1]
         if i==1 or entry then
             b:SetText(entry and entry[1] or "Recommended build")
+            b.menuIcon:SetTexture(B.profileIcon(ctx.class,entry and i-1 or nil))
             b:Show()
         else b:Hide() end
     end
@@ -268,10 +267,10 @@ local function createPanel()
     close:SetScript("OnClick",function() panel:Hide() end)
     B.SuiteUI.heading(panel, "Forever Set Builder", "Interface\\Icons\\INV_Chest_Plate04", 34)
     panel.context=label(panel,"GameFontHighlightSmall",18,43,765,muted)
-    panel.primary=button(panel,"Primary",16,66,90,function() selectGroup(1) end)
-    panel.secondary=button(panel,"Secondary",106,66,95,function() selectGroup(2) end)
-    panel.spec=button(panel,"Specialization",213,66,200,selectProfile)
-    panel.filter=button(panel,"All sources",421,66,136,function()
+    panel.primary=button(panel,"Primary",16,66,90,"primary",function() selectGroup(1) end)
+    panel.secondary=button(panel,"Secondary",106,66,95,"secondary",function() selectGroup(2) end)
+    panel.spec=button(panel,"Specialization",213,66,200,"talents",selectProfile)
+    panel.filter=button(panel,"All sources",421,66,136,"browse",function()
         if not ctx then return end
         local pref=saved()
         pref.filters=pref.filters or {}
@@ -279,12 +278,12 @@ local function createPanel()
         picker:Hide()
         rebuild()
     end)
-    panel.target=button(panel,"Current v",562,66,96,function()
+    panel.target=button(panel,"Current v",562,66,96,"level",function()
         picker:Hide()
         levelPicker:SetShown(not levelPicker:IsShown())
     end)
-    panel.pve=button(panel,"PvE",664,66,60,function() chooseMode("PvE") end)
-    panel.pvp=button(panel,"PvP",725,66,60,function() chooseMode("PvP") end)
+    panel.pve=button(panel,"PvE",664,66,60,"pve",function() chooseMode("PvE") end)
+    panel.pvp=button(panel,"PvP",725,66,60,"pvp",function() chooseMode("PvP") end)
     label(panel,"GameFontNormal",18,103,300,gold):SetText("Planned set")
     for i,index in ipairs(B.slots) do
         local b=CreateFrame("Button",nil,panel)
@@ -304,10 +303,10 @@ local function createPanel()
         gearTipOwners[b]=true
     end
     panel.slot=label(panel,"GameFontNormalLarge",350,103,270,gold)
-    panel.release=button(panel,"Unpin slot",682,98,105,function()
+    panel.release=button(panel,"Unpin slot",682,98,105,"reset",function()
         if pins then pins[slot]=nil; draw() end
     end)
-    panel.reset=button(panel,"Reset picks",218,98,110,function()
+    panel.reset=button(panel,"Reset picks",218,98,110,"reset",function()
         if pins then for index in pairs(pins) do pins[index]=nil end; draw() end
     end)
     panel.equippedIcon=B.SuiteUI.icon(panel,nil,21,351,-128)
@@ -328,7 +327,8 @@ local function createPanel()
         card.score=label(card,"GameFontNormalSmall",353,12,80,gold)
         card.score:SetJustifyH("RIGHT")
         card.detail=label(card,"GameFontHighlightSmall",53,30,366,muted)
-        card.source=label(card,"GameFontHighlightSmall",12,49,420)
+        card.sourceIcon=B.SuiteUI.icon(card,nil,16,12,-47)
+        card.source=label(card,"GameFontHighlightSmall",33,49,398)
         card.source:SetHeight(28)
         if card.source.SetMaxLines then card.source:SetMaxLines(2) end
         card.enchantIcon=B.SuiteUI.icon(card,nil,16,12,-78)
@@ -344,9 +344,9 @@ local function createPanel()
         cards[i]=card
         gearTipOwners[card]=true
     end
-    panel.browse=button(panel,"Browse all items",350,483,222,function() browsing=not browsing; page=1; draw() end)
-    panel.previous=button(panel,"Previous",578,483,98,function() page=page-1; draw() end)
-    panel.next=button(panel,"Next",682,483,105,function() page=page+1; draw() end)
+    panel.browse=button(panel,"Browse all items",350,483,222,"browse",function() browsing=not browsing; page=1; draw() end)
+    panel.previous=button(panel,"Previous",578,483,98,"previous",function() page=page-1; draw() end)
+    panel.next=button(panel,"Next",682,483,105,"next",function() page=page+1; draw() end)
     panel.explanation=label(panel,"GameFontHighlightSmall",351,521,427,muted)
     panel.explanation:SetHeight(48)
     panel.explanation:SetJustifyV("TOP")
@@ -358,7 +358,7 @@ local function createPanel()
     picker:EnableMouse(true)
     picker.buttons={}
     for i=1,5 do
-        picker.buttons[i]=button(picker,"",3,4+(i-1)*25,195,function()
+        picker.buttons[i]=button(picker,"",3,4+(i-1)*25,195,"talents",function()
             saved().override=i>1 and i-1 or nil
             picker:Hide()
             rebuild()
@@ -372,13 +372,13 @@ local function createPanel()
     levelPicker:SetFrameLevel(panel:GetFrameLevel()+15)
     levelPicker:EnableMouse(true)
     levelPicker.levels={}
-    levelPicker.current=button(levelPicker,"Follow current level",7,7,284,function()
+    levelPicker.current=button(levelPicker,"Follow current level",7,7,284,"level",function()
         saved().target=nil
         levelPicker:Hide()
         rebuild()
     end)
     for n=1,60 do
-        levelPicker.levels[n]=button(levelPicker,tostring(n),7+((n-1)%10)*28,38+math.floor((n-1)/10)*28,28,function()
+        levelPicker.levels[n]=button(levelPicker,tostring(n),7+((n-1)%10)*28,38+math.floor((n-1)/10)*28,28,nil,function()
             saved().target=n
             levelPicker:Hide()
             rebuild()
@@ -406,18 +406,18 @@ local function createPanel()
         pref.plans=pref.plans or {}; pref.plans[key]=state
         rebuild()
     end)
-    panel.savedButton=button(panel,"Saved sets",112,98,102,function()
+    panel.savedButton=button(panel,"Saved sets",112,98,102,"saved",function()
         picker:Hide(); levelPicker:Hide(); panel.savedSets:Show()
     end)
     panel.preview=B.createPreview(panel,label,button,surface)
-    panel.previewButton=button(panel,"Preview set",362,12,112,function()
+    panel.previewButton=button(panel,"Preview set",362,12,112,"preview",function()
         picker:Hide();levelPicker:Hide()
         local show=not panel.preview:IsShown()
         panel.wizard.setStep(4)
         if show then panel.preview.equipped=false end
         panel.preview:SetShown(show)
     end)
-    panel.runButton=button(panel,"Gear runs + costs",571,12,185,function()
+    panel.runButton=button(panel,"Gear runs + costs",571,12,185,"route",function()
         picker:Hide()
         levelPicker:Hide()
         local show=not panel.runWindow:IsShown()
@@ -430,7 +430,7 @@ local function createPanel()
         else saved()[key]=value end
         rebuild()
     end)
-    panel.setup=button(panel,"Setup",480,12,85,function()
+    panel.setup=button(panel,"Setup",480,12,85,"setup",function()
         panel.runWindow:Hide()
         picker:Hide()
         levelPicker:Hide()

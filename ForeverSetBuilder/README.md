@@ -25,7 +25,7 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 
 **Gear runs + costs** opens the acquisition planner. **Gear runs** groups pieces by dungeon, quest area, crafting route or vendor. Mark **Acquired** when you have the required item and random suffix. **Enchants** shows the highest-scoring eligible permanent enchant on each piece; **Next enchant** cycles alternatives and **Applied** marks completion. **Shopping** combines materials, crafting fees, enchant fees and purchase estimates. Enter **gold per unit**, then click **Save** or press Enter. For example, 1.25 means 1 gold and 25 silver. Enter 0 for a free service or clear the field to resume an available quote.
 
-Click **Questgiver** or the quest item row in **Gear runs** to mark its pickup location. The button uses TomTom when available, then the game waypoint. The row also gives the questgiver, zone and coordinates. Quests without a mapped pickup show the recorded source description.
+Click a quest item row in **Gear runs** to set a TomTom or in-game waypoint. **Questgiver** marks a direct pickup. **Entrance** marks the way into a dungeon and shows where to go once inside, including which NPC, object or drop starts the quest. **Patrol** marks a spot along a roaming enemy's route. Hover the waypoint button to read the directions again.
 
 ### Save a set and shop for it
 
