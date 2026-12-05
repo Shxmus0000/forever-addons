@@ -44,20 +44,32 @@ def project_id(toc):
     return match[1] if match else None
 
 
-def releases(before):
+def releases(before, head=None):
     if not before or before == "0" * 40:
         return []  # A new branch establishes the already-shipped baseline.
+    # Disable rename detection so moves between addons count for both owners.
+    paths = output("git", "diff", "--no-renames", "--name-only", "-z", before,
+                   *([head] if head else []), "--").split("\0")
+    touched = {name.partition("/")[0] for name in paths}
+    if "README.md" in paths:  # The Profit builder includes the repository-root guide.
+        touched.add("ForeverProfit")
     changed = []
     for addon in BUILDERS:
         path = manifest(addon)
         previous = output("git", "ls-tree", "--name-only", before, "--", path.as_posix())
         old_toc = output("git", "show", f"{before}:{path.as_posix()}") if previous else ""
-        new_toc = (ADDONS / path).read_text(encoding="utf-8")
+        new_toc = output("git", "show", f"{head}:{path.as_posix()}") if head else (ADDONS / path).read_text(encoding="utf-8")
         old = version(old_toc) if old_toc else None
         new = version(new_toc)
         if old and tuple(map(int, new.split("."))) < tuple(map(int, old.split("."))):
             raise ValueError(f"{addon} version went backwards from {old} to {new}")
-        if project_id(new_toc) and (old != new or not project_id(old_toc)):
+        old_project = project_id(old_toc)
+        new_project = project_id(new_toc)
+        if old_project and not new_project:
+            raise ValueError(f"{addon} lost its CurseForge project ID")
+        if old_project and addon in touched and old == new:
+            raise ValueError(f"{addon} changed but its version is still {new}. Increase ## Version in {path.as_posix()}.")
+        if new_project and (old != new or not old_project):
             changed.append(addon)
     return changed
 
@@ -177,6 +189,7 @@ def main():
     commands.add_parser("build").add_argument("addon", choices=BUILDERS, nargs="?")
     plan = commands.add_parser("plan")
     plan.add_argument("before")
+    plan.add_argument("--head", help="Compare committed trees, ignoring local edits in other addon chats")
     plan.add_argument("selection", nargs="?", choices=["", "build-only", *BUILDERS], default="")
     commands.add_parser("publish").add_argument("addon", choices=BUILDERS)
     args = parser.parse_args()
@@ -185,7 +198,12 @@ def main():
         for addon in ([args.addon] if args.addon else BUILDERS):
             subprocess.run([sys.executable, str(ADDONS / "tools" / BUILDERS[addon])], check=True)
     elif args.command == "plan":
-        selected = [args.selection] if args.selection in BUILDERS else releases(args.before)
+        if args.selection == "build-only":
+            selected = []
+        elif args.selection:
+            selected = [args.selection]
+        else:
+            selected = releases(args.before, args.head)
         print("releases=" + json.dumps(selected))
     else:
         publish(args.addon)

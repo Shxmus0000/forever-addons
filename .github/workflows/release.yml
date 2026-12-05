@@ -35,13 +35,13 @@ jobs:
         run: |
           python3 tests/test_release.py
           python3 tools/release.py build
-      - name: Identify version increases on main
+      - name: Validate addon version increases and plan releases
         id: plan
         working-directory: addons
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SELECTION: ${{ inputs.release }}
-        run: python3 tools/release.py plan "$BEFORE" "$SELECTION" >> "$GITHUB_OUTPUT"
+        run: python3 tools/release.py plan "$BEFORE" "$SELECTION" --head HEAD >> "$GITHUB_OUTPUT"
       - name: Keep verified ZIPs for download
         id: packages
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

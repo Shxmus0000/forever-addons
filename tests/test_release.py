@@ -1,7 +1,6 @@
 """Exercise upload recovery and project metadata without live credentials."""
 import base64
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +10,70 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import release
+
+
+class ReleasePlanning(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(release, "ADDONS", self.root))
+        self.git("init", "-q")
+        self.git("config", "user.name", "Release test")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "commit.gpgSign", "false")
+        for addon in release.BUILDERS:
+            (self.root / addon).mkdir()
+            self.write_toc(addon)
+            (self.root / addon / "SuiteUI.lua").write_text("-- original\n")
+        (self.root / "README.md").write_text("Profit guide\n")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def write_toc(self, addon, number="1.0.0", project="123"):
+        path = self.root / release.manifest(addon)
+        path.write_text(f"## Version: {number}\n## X-Curse-Project-ID: {project}\nSuiteUI.lua\n")
+
+    def test_changed_code_requires_bump_on_push_and_pr(self):
+        (self.root / "ForeverMeter/SuiteUI.lua").write_text("-- changed\n")
+        head = self.commit()
+        with self.assertRaisesRegex(ValueError, "ForeverMeter changed"):
+            release.releases(self.base, head)
+        self.write_toc("ForeverMeter", "1.0.1")
+        head = self.commit()
+        self.assertEqual(release.releases(self.base, head), ["ForeverMeter"])
+        self.assertEqual(release.releases(head, head), [])
+
+    def test_shared_change_requires_a_version_for_each_copy(self):
+        for addon in release.BUILDERS:
+            (self.root / addon / "SuiteUI.lua").write_text("-- shared UI change\n")
+            if addon != "ForeverPartyQuest":
+                self.write_toc(addon, "1.1.0")
+        with self.assertRaisesRegex(ValueError, "ForeverPartyQuest changed"):
+            release.releases(self.base)
+        self.write_toc("ForeverPartyQuest", "1.1.0")
+        self.assertEqual(set(release.releases(self.base, self.commit())), set(release.BUILDERS))
+
+    def test_profit_guide_and_unrelated_work_in_another_chat(self):
+        (self.root / "README.md").write_text("Updated player guide\n")
+        with self.assertRaisesRegex(ValueError, "ForeverProfit changed"):
+            release.releases(self.base)
+        self.write_toc("ForeverProfit", "1.0.1")
+        head = self.commit()
+        (self.root / "ForeverSetBuilder/SuiteUI.lua").write_text("-- in progress\n")
+        self.assertEqual(release.releases(self.base, head), ["ForeverProfit"])
+
+    def test_tooling_only_change_and_protection_against_lost_project_id(self):
+        (self.root / "AGENTS.md").write_text("Development instructions\n")
+        self.assertEqual(release.releases(self.base, self.commit()), [])
+        self.write_toc("ForeverMeter", "1.0.1", "")
+        with self.assertRaisesRegex(ValueError, "ForeverMeter lost"):
+            release.releases(self.base)
 
 
 class Publishing(unittest.TestCase):
@@ -28,8 +91,8 @@ class Publishing(unittest.TestCase):
         (root.parent / "outputs").mkdir()
         (root.parent / "outputs" / f"{self.addon}-{release.version(self.toc)}.zip").touch()
         self.enterContext(patch.object(release, "ADDONS", root))
-        self.enterContext(patch.dict(os.environ, {"GITHUB_SHA": "abc", "CF_API_TOKEN": "test",
-                                                  "RELEASE_NOTES": "Quest sync fixes"}))
+        self.enterContext(patch.object(release.os, "environ", {"GITHUB_SHA": "abc", "CF_API_TOKEN": "test",
+                                                              "RELEASE_NOTES": "Quest sync fixes"}))
         self.draft = None
         self.posts = []
         self.response = (200, '{"id": 678}')
