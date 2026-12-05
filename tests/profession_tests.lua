@@ -212,6 +212,34 @@ test('reading Leatherworking then Alchemy preserves both books for later AH scan
     end
     ah:Hide();FP.ahOpen=false
 end)
+test('AH recipe rows distinguish professions even when recipe names match',function()
+    setup({[1]=samples[5],[2]=samples[1]})
+    local name='A long recipe name shared by two professions'
+    meta[16500].name=name;meta[17100].name=name;discover()
+    FP.db.recipes[16500].professionName=nil
+    local ah=NewAH();FP.ahAttached=nil;FP.ahOpen=true;FP.AttachAuctionUI();FP.ShowWindow('recipes')
+    local panel=ah.ForeverProfitRecipes
+    local function checkRows()
+        local shown={}
+        for _,row in ipairs(panel.rows) do
+            if row:IsShown() then
+                assert(row.name:GetText()==name)
+                shown[row.result.recipe.id]=row.profession:GetText()
+                assert(row.profession:GetStringWidth()<=row.profession:GetWidth())
+            end
+        end
+        return shown
+    end
+    local all=checkRows()
+    assert(all[16500]=='Leatherworking' and all[17100]=='Alchemy')
+    Click(panel.professionFilter)
+    local filtered=checkRows()
+    assert(filtered[17100]=='Alchemy' and not filtered[16500])
+    Click(panel.professionFilter);Click(panel.professionFilter)
+    all=checkRows()
+    assert(all[16500]=='Leatherworking' and all[17100]=='Alchemy')
+    ah:Hide();FP.ahOpen=false
+end)
 test('incomplete background reads keep the last usable schematic',function()
     setup({[1]=samples[1]});discover()
     local previous=FP.db.recipes[17100]

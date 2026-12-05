@@ -480,7 +480,7 @@ function FP.CreateRecipePanel(parent, embedded)
         FP.selectedID, f.page = nil, 1; FP.Refresh()
     end)
     label(f, "RECIPE", 18, -139, 192, nil, gold)
-    label(f, "MATS / CRAFT", 211, -139, 112, nil, gold)
+    label(f, embedded and "MATS / CRAFT" or "PROFESSION / MATS", 211, -139, 118, nil, gold)
     label(f, "PROFIT / CRAFT", 333, -139, 124, nil, gold)
     f.rows = {}
     for i = 1, 7 do
@@ -493,7 +493,12 @@ function FP.CreateRecipePanel(parent, embedded)
         row.name = label(row, "", 37, -4, 155)
         row.state = label(row, "", 37, -21, 155, "GameFontDisableSmall", muted)
         row.name:SetWordWrap(false); row.state:SetWordWrap(false)
-        row.cost = label(row, "", 199, -11, 118); row.profit = label(row, "", 321, -4, 120)
+        if not embedded then
+            row.profession = label(row, "", 199, -4, 118)
+            row.profession:SetWordWrap(false)
+        end
+        row.cost = label(row, "", 199, embedded and -11 or -21, 118)
+        row.profit = label(row, "", 321, -4, 120)
         row.profitBasis = label(row, "", 321, -21, 120, "GameFontDisableSmall", muted)
         row.profit:SetWordWrap(false); row.profitBasis:SetWordWrap(false)
         row:SetScript("OnClick", function(self) FP.selectedID = self.result.recipe.id; FP.Refresh() end)
@@ -561,6 +566,10 @@ function FP.RenderRecipePanel(f)
             local estimate = FP.FirstSaleEstimate(r)
             local route = r.route and r.route ~= estimate.route and (r.route .. " advised") or estimate.route
             row.name:SetText(r.recipe.name)
+            if row.profession then
+                local owner = FP.ownedProfessions[r.recipe.professionID]
+                row.profession:SetText(owner and owner.name or r.recipe.professionName or "")
+            end
             row.state:SetText((r.disenchant and (estimate.basis .. (route ~= estimate.route and " / " .. route or "")) or
                 route or r.recipe.professionName or "") .. " / " .. FP.Status(r))
             row.icon:SetTexture(FP.RecipeIcon(r.recipe))
