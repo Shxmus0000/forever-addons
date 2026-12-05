@@ -425,7 +425,7 @@ function FP.ScanTargets(scope, recipeID)
     else
         local entries = {}
         for id, recipe in pairs(FP.db.recipes) do
-            if FP.IsRecipeAvailable(recipe) and (not recipeID or id == recipeID) then
+            if FP.IsRecordedRecipe(recipe) and (not recipeID or id == recipeID) then
                 entries[#entries + 1] = {recipe = recipe, owner = FP.CharacterKey()}
             end
         end

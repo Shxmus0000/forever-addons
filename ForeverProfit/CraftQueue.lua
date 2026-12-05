@@ -106,7 +106,10 @@ function FP.CraftShoppingNext(expected)
         end
     end
     -- Re-read the schematic on the hardware click, then recheck quantities and the chosen step.
-    FP.ReadRecipe(recipe.id, recipe.professionID)
+    if not FP.ReadRecipe(recipe.id, recipe.professionID) then
+        FP.shoppingMessage = "Could not verify the current recipe. Open its profession and try again."
+        FP.Refresh(); return false
+    end
     local checked = FP.ShoppingCraftState()
     if not checked.enabled or checked.open or checked.recipeID ~= state.recipeID or checked.crafts ~= state.crafts then
         FP.shoppingMessage = checked.message; FP.Refresh(); return false

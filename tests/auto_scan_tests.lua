@@ -46,8 +46,8 @@ test('identical outputs and ingredient variants are searched only once',function
     FP.db.recipes[1].outputLink='item:10';near(#FP.ScanTargets('recipes'),4)
 end)
 test('unlearned and abandoned profession recipes do not enter automatic targets',function()
-    prep();FP.recipeSession[2]=nil;near(#FP.ScanTargets('recipes'),2)
-    FP.recipeSession[2]=true;FP.db.recipes[2].professionID=9999;near(#FP.ScanTargets('recipes'),2)
+    prep();FP.db.recipes[2].learned=false;near(#FP.ScanTargets('recipes'),2)
+    FP.db.recipes[2].learned=true;FP.db.recipes[2].professionID=9999;near(#FP.ScanTargets('recipes'),2)
 end)
 test('bound outputs skip auction searches but their required materials remain',function()
     prep();FACTS[10]={bind=1};local ids={};for _,t in ipairs(FP.ScanTargets('recipes')) do ids[t.itemID]=true end

@@ -18,9 +18,13 @@ function FP.ProfessionDataChanging()
     return not ok or changing == true
 end
 
-function FP.IsRecipeAvailable(recipe)
+function FP.IsRecordedRecipe(recipe)
     return recipe and FP.professionsReady and recipe.learned == true and
-        FP.ownedProfessions[recipe.professionID] ~= nil and FP.recipeSession[recipe.id] == true
+        FP.ownedProfessions[recipe.professionID] ~= nil
+end
+
+function FP.IsRecipeAvailable(recipe)
+    return FP.IsRecordedRecipe(recipe) and FP.recipeSession[recipe.id] == true
 end
 
 function FP.CanPlan(recipe)
@@ -101,6 +105,13 @@ function FP.RecipeProfession(recipeID, hint)
         -- A returned foreign profession must never be replaced by a guessed owner.
         return nil
     end
+    local recorded = FP.db.recipes[recipeID]
+    if recorded then
+        if FP.ownedProfessions[recorded.professionID] then
+            return recorded.professionID, recorded.skillLineID or recorded.professionID
+        end
+        return nil
+    end
     if hint and FP.ownedProfessions[hint] then return hint, hint end
 end
 
@@ -158,7 +169,7 @@ function FP.BeginDiscovery()
             profession.discoverySource = "known spells"
         end
     end
-    -- Revalidate cached recipes on every login rather than treating saved data as proof of ownership.
+    -- Recheck saved recipes for crafting. AH price scans can already use the recorded schematics.
     for id, recipe in pairs(FP.db.recipes) do
         if FP.ownedProfessions[recipe.professionID] then add(id, recipe.professionID) end
     end
@@ -171,8 +182,8 @@ end
 function FP.DiscoverySummary()
     local count, professions = 0, 0
     for _ in pairs(FP.ownedProfessions or {}) do professions = professions + 1 end
-    for _, recipe in pairs(FP.db.recipes) do if FP.IsRecipeAvailable(recipe) then count = count + 1 end end
-    return string.format("%d professions detected; %d learned recipes verified. Professions shows any data still needed.", professions, count)
+    for _, recipe in pairs(FP.db.recipes) do if FP.IsRecordedRecipe(recipe) then count = count + 1 end end
+    return string.format("%d professions detected; %d learned recipes recorded. Professions shows any data still needed.", professions, count)
 end
 
 function FP.ProfessionTick()

@@ -145,16 +145,89 @@ test('temporary empty login roster never deletes saved recipes',function()
 end)
 test('explicit unlearned state removes recipe and its shopping plan',function()
     setup({[1]=samples[1]});discover();FP.AddToPlan(17100,2);meta[17100].learned=false;discover()
+    assert(FP.db.recipes[17100] and FP.db.plan[17100]==2)
+    current=171;FP.professionOpen=true
+    C_TradeSkillUI.GetAllRecipeIDs=function() return {17100} end
+    FP.ScanRecipes();FP.professionOpen=false
     assert(not FP.db.recipes[17100] and not FP.db.plan[17100])
 end)
-test('a saved recipe is not exposed before current-session verification',function()
-    setup({[1]=samples[1]});discover();FP.recipeSession={};assert(#FP.RankedRecipes()==0);discover();near(#FP.RankedRecipes(),1)
+test('saved learned recipes can be priced before crafting knowledge is reverified',function()
+    setup({[1]=samples[1]});discover();FP.recipeSession={}
+    near(#FP.RankedRecipes(),1);assert(not FP.CanPlan(FP.db.recipes[17100]))
+    discover();assert(FP.CanPlan(FP.db.recipes[17100]))
 end)
 test('character DB switch cannot supply another characters profession recipes',function()
     setup({[1]=samples[1]});discover();local first=ForeverProfitDB
     ForeverProfitDB={};FP.recipeSession={};FP.ownedProfessions={};FP.Init();FP.RefreshProfessions()
     assert(next(FP.db.recipes)==nil)
-    ForeverProfitDB=first;FP.Init();FP.recipeSession={};assert(#FP.RankedRecipes()==0)
+    ForeverProfitDB=first;FP.Init();FP.recipeSession={};near(#FP.RankedRecipes(),1)
+end)
+test('reading Leatherworking then Alchemy preserves both books for later AH scans',function()
+    setup({[1]=samples[5],[2]=samples[1]})
+    schematics[17100].outputItemID=11
+    schematics[17100].reagentSlotSchematics[2]={required=true,quantityRequired=1,reagents={{itemID=21}}}
+    C_TradeSkillUI.GetAllRecipeIDs=function() return current and spells[current] or {} end
+    C_TradeSkillUI.GetRecipeInfo=function(id)
+        return {recipeID=id,name=meta[id].name,learned=meta[id].learned and owners[id].professionID==current}
+    end
+    FP.professionOpen=true;current=165;FP.ScanRecipes()
+    assert(FP.AddToPlan(16500,2))
+    current=171;FP.ScanRecipes();discover()
+    assert(FP.db.recipes[16500] and FP.db.recipes[17100] and FP.db.plan[16500]==2)
+    assert(not FP.db.catalog[16500] and FP.AccountPlanning().characters[FP.CharacterKey()].recipes[16500])
+
+    -- After a reload, the client has a roster but no open book to report learning from.
+    FP.professionOpen=false;current=nil;FP.recipeSession={};FP.Init();discover()
+    near(#FP.RankedRecipes(),2);assert(FP.db.plan[16500]==2 and not FP.CanPlan(FP.db.recipes[16500]))
+    local ah=NewAH();FP.ahAttached=nil;FP.ahOpen=true;FP.AttachAuctionUI();FP.ShowWindow('recipes')
+    local panel=ah.ForeverProfitRecipes
+    local prices={[10]=500,[11]=600,[20]=100,[21]=30}
+    C_AuctionHouse.SendSearchQuery=function() end
+    C_AuctionHouse.HasFullCommoditySearchResults=function() return true end
+    C_AuctionHouse.GetNumCommoditySearchResults=function() return 1 end
+    C_AuctionHouse.GetCommoditySearchResultInfo=function(id) return {unitPrice=prices[id],quantity=100} end
+    for pass=1,2 do
+        -- A profession filter changes the list, never the scan. Repeat while quotes are fresh.
+        FP.professionFilter=pass==1 and 165 or 171
+        FP.Refresh();Click(panel.scan)
+        local job=assert(FP.scanner.job);near(#job.targets,4)
+        local seen={}
+        for _,target in ipairs(job.targets) do
+            assert(prices[target.itemID] and not seen[target.itemID]);seen[target.itemID]=true
+        end
+        for tick=1,30 do
+            if not FP.scanner.job then break end
+            CLOCK=CLOCK+1;FP.ScanTick()
+            if job.current and job.sent then FP.SearchEvent(job.current.itemID,true) end
+        end
+        assert(not FP.scanner.job)
+        for id,expected in pairs(prices) do near(FP.GetPrice(id,nil,'output').unit,expected) end
+        prices[10],prices[11]=700,850
+    end
+    FP.professionFilter=nil;FP.Refresh();near(#FP.RankedRecipes(),2)
+    assert(panel.professionFilter:GetText()=='All professions' and not panel.rows[3].result)
+    for i=1,2 do
+        local result=assert(panel.rows[i].result)
+        near(result.outputPrice.unit,prices[result.recipe.outputID])
+    end
+    ah:Hide();FP.ahOpen=false
+end)
+test('incomplete background reads keep the last usable schematic',function()
+    setup({[1]=samples[1]});discover()
+    local previous=FP.db.recipes[17100]
+    schematics[17100]=nil;discover()
+    assert(FP.db.recipes[17100]==previous);near(#FP.ScanTargets('recipes'),2)
+    schematics[17100]={quantityMin=1,quantityMax=1,reagentSlotSchematics={}};discover()
+    assert(FP.db.recipes[17100]==previous);near(#FP.ScanTargets('recipes'),2)
+end)
+test('a recipe with temporarily missing profession metadata keeps its recorded owner',function()
+    setup({[1]=samples[5],[2]=samples[1]});discover()
+    local leather=FP.db.recipes[16500]
+    owners[16500]=nil
+    current=171;FP.professionOpen=true
+    C_TradeSkillUI.GetAllRecipeIDs=function() return {16500,17100} end
+    FP.ScanRecipes();FP.professionOpen=false
+    assert(FP.db.recipes[16500]==leather and leather.professionID==165)
 end)
 test('enchant services support material costs and plans without a fabricated AH profit',function()
     setup({[1]=samples[3]});meta[33300].isEnchantingRecipe=true;schematics[33300].outputItemID=nil;discover();save(20,100)

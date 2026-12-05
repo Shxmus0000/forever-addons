@@ -1,4 +1,4 @@
-# Forever Profit 0.43.0
+# Forever Profit 0.43.1
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,12 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.43.1
+
+The auction house **Recipes** tab remembers learned recipes from every profession on the character. Open each profession once to load its book, then choose **All professions** to see the combined list. **Scan all recipes** refreshes products and materials from every recorded profession, even after a reload or while the list is filtered. Shared items are scanned once.
+
+If an earlier version cleared a profession's results, reopen that profession to record its recipes again.
 
 ## Changes in 0.43.0
 
@@ -707,7 +713,7 @@ The recommendation is **Sell to vendor**. The 1s deposit above is illustrative. 
 - Skinning, Herbalism and Fishing are recognised in the roster. They do not acquire invented crafting recipes or crafting profit estimates. Their gathered materials can be priced by the auction scanner and used in actual crafting recipes.
 - Discovery reads known profession spells in batches, checks the recipe's learned flag and profession ownership, and retries incomplete data. Opening your own profession also reads its available recipe list. New-recipe and profession-change events schedule another discovery pass automatically.
 - Profession discovery, manual recipe refreshes and automatic/targeted profession price scans process **higher-level recipes first**. Priority uses the client's profession skill threshold (maxTrivialLevel), then output item level and a stable recipe-ID tie-breaker. Unavailable level metadata sorts last. Each recipe's output and ingredients stay together; shared ingredients are scanned once at their highest-priority use, including alt recipes. A full AH snapshot still follows the server's snapshot API.
-- Each character has its own verified recipe list and assigned crafting goals, cached together in the account's market plan. Current-character saved records must be verified again during the login before appearing as learned recipes. Alt recipes are labelled with their cached timestamp. Another player's linked profession, guild recipes and NPC crafting views are excluded.
+- Each character keeps a learned recipe list across logins. The AH can display and price a saved recipe as soon as its profession is confirmed on the character. Crafting still requires current-session verification. Alt recipes carry their cached timestamp. Linked, guild and NPC profession windows cannot change the character’s learned recipes.
 - Abandoning a profession hides its recipes immediately. A stable, nonempty profession roster removes abandoned recipes and their plans. A temporarily empty list does not erase the cache, and filtered recipe lists do not delete hidden recipes.
 - Some client data may only be available after opening a profession. **Professions** shows verified counts and pending data; it does not claim that an incomplete list is complete. If only filtered recipe IDs are available, clear the native profession filters before refreshing.
 - Enchant services, bound outputs and variable-yield crafts can show material costs and join the shopping plan when their required ingredients are unambiguous. They have no AH resale-profit estimate. Deterministic bound items can have a vendor-profit estimate if the client reports a vendor sale value. A tradable enchant item is priced normally if the client provides its output data. Quality-dependent, currency-based and alternative-ingredient crafts remain explicitly unsupported for costing.

@@ -237,6 +237,14 @@ test('prerequisite batches run first and only completed output enables the final
     assert(FP.CraftShoppingNext(state));completeCraft(1001,'shoulders');assert(not next(FP.db.plan));near(#s.casts,2)
 end)
 
+test('an AH-cached schematic cannot start a craft while the live schematic is missing',function()
+    local final,_,s=ShoppingFlowFixture();put(20,6)
+    local state=FP.ShoppingCraftState();assert(state.enabled)
+    C_TradeSkillUI.GetRecipeSchematic=function() return nil end
+    assert(not FP.CraftShoppingNext(state));near(#s.casts,0)
+    assert(FP.db.recipes[final.id]==final and FP.db.plan[final.id]==2)
+end)
+
 test('interrupted batches keep only the unfinished crafts in the shopping plan',function()
     local _,_,s=ShoppingFlowFixture();put(20,6);assert(FP.CraftShoppingNext(FP.ShoppingCraftState()))
     completeCraft(1001,'first');events.dispatch(nil,'UNIT_SPELLCAST_START','player','second',1001)

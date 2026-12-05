@@ -135,6 +135,6 @@ test('recipe unlearning removes cached knowledge and the assigned current goal',
     C_TradeSkillUI.GetRecipeInfo=function() return {name=final.name,learned=false} end
     C_TradeSkillUI.GetRecipeSchematic=function() return {outputItemID=200,quantityMin=1,quantityMax=1,reagentSlotSchematics={
         {required=true,quantityRequired=3,reagents={{itemID=20}}}}} end
-    assert(not FP.ReadRecipe(final.id,165));assert(not FP.db.recipes[final.id]);assert(not FP.db.plan[final.id])
+    assert(not FP.ReadRecipe(final.id,165,true));assert(not FP.db.recipes[final.id]);assert(not FP.db.plan[final.id])
     assert(not FP.AccountPlanning().characters[FP.CharacterKey()].recipes[final.id]);assert(FP.db.catalog[final.id])
 end)

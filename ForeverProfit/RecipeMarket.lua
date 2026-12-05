@@ -209,7 +209,7 @@ function FP.AuctionRecipeOpportunities(professionID, crafts)
         local own = item.professionID and FP.ownedProfessions[item.professionID]
         local hint = item.professionID or item.professionHint
         local recipe = item.recipeID and FP.db.catalog[item.recipeID]
-        local known = item.recipeID and FP.IsRecipeAvailable(FP.db.recipes[item.recipeID])
+        local known = item.recipeID and FP.IsRecordedRecipe(FP.db.recipes[item.recipeID])
         if not item.ignored and not known and (own or (not item.professionID and hint and FP.ownedProfessions[hint])) and
             (not professionID or hint == professionID) then
             local offer, state = FP.RecipePurchaseOffer(id)
@@ -244,7 +244,7 @@ function FP.RecipeMarketTargets(items)
     local targets, seen = {}, {}
     for _, item in ipairs(items) do
         local recipe = item.recipeID and FP.db.catalog[item.recipeID]
-        local known = item.recipeID and FP.IsRecipeAvailable(FP.db.recipes[item.recipeID])
+        local known = item.recipeID and FP.IsRecordedRecipe(FP.db.recipes[item.recipeID])
         local profession = item.professionID or item.professionHint
         if not known and not item.ignored and (not profession or FP.ownedProfessions[profession]) then
             addTarget(targets, seen, item.itemID, item.link, item.itemKey)

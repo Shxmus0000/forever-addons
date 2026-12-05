@@ -106,7 +106,7 @@ local function beginWarm()
     end
     for _, target in ipairs(FP.ScanTargets("recipes")) do add(target.itemID) end
     for id, recipe in pairs(FP.db.recipes) do
-        if FP.IsRecipeAvailable(recipe) then entries[#entries + 1] = {recipe = recipe} end
+        if FP.IsRecordedRecipe(recipe) then entries[#entries + 1] = {recipe = recipe} end
     end
     for _, entry in ipairs(FP.SortRecipeEntries(entries)) do add(entry.recipe.outputID); recipes[#recipes + 1] = entry.recipe.id end
     A.warm = {ids = ids, recipes = recipes, index = 1, recipeIndex = 1, missing = false}
@@ -139,7 +139,7 @@ local function warmTick()
                 return
             end
             local recipe = FP.db.recipes[recipeID]
-            if FP.ahOpen and FP.IsRecipeAvailable(recipe) then
+            if FP.ahOpen and FP.IsRecordedRecipe(recipe) then
                 -- Capture quotes for every recipe, including professions hidden by a UI filter.
                 for duration = 1, 3 do
                     FP.GetSaleInfo(recipe, {batch = FP.db.settings.batch, duration = duration,

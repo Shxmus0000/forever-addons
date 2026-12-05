@@ -170,7 +170,7 @@ end
 function FP.RankedRecipes()
     local results, mode = {}, FP.RecipeSortMode()
     for _, recipe in pairs(FP.db.recipes) do
-        if FP.IsRecipeAvailable(recipe) and FP.MatchesProfession(recipe) and
+        if FP.IsRecordedRecipe(recipe) and FP.MatchesProfession(recipe) and
             (not FP.search or FP.search == "" or string.find(string.lower(recipe.name), FP.search, 1, true)) then
             local result = FP.CalculateRecipe(recipe, FP.GetPrice, FP.db.settings, FP.BagCount)
             if not FP.onlyProfitable or FP.IsPositiveRecipeEstimate(result, mode) then

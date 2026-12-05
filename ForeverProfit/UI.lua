@@ -156,7 +156,7 @@ function FP.RenderProfessions()
         row.skillPlan:SetShown(FP.professionPlans ~= nil)
         local count, pending = 0, 0
         for _, recipe in pairs(FP.db.recipes) do
-            if recipe.professionID == row.id and FP.IsRecipeAvailable(recipe) then
+            if recipe.professionID == row.id and FP.IsRecordedRecipe(recipe) then
                 count = count + 1
                 if recipe.loading or recipe.pendingItemData then pending = pending + 1 end
             end
@@ -164,7 +164,7 @@ function FP.RenderProfessions()
         local profession = FP.ownedProfessions[row.id]
         if profession then row.title:SetText(profession.name .. "  " .. profession.skill .. " / " .. profession.maxSkill) end
         local text = not profession and "No longer learned on this character" or
-            (count .. " learned recipes verified" .. (pending > 0 and (" / " .. pending .. " still loading") or ""))
+            (count .. " learned recipes recorded" .. (pending > 0 and (" / " .. pending .. " still loading") or ""))
         if profession and count == 0 then
             text = profession.canOpen == false and "No crafting window detected for this skill" or "Open to load recipes if discovery remains empty"
         end
@@ -371,6 +371,9 @@ local function recipeDetails(result)
         FP.ColorText(FP.Status(result), result.complete and "muted" or "warning"),
         "Output / craft: " .. FP.ColorText(r.outputCount or "?", "price"),
         "Skill-up possible: " .. FP.ColorText(r.skillUp and "Yes (not guaranteed)" or "No / unknown", r.skillUp and "positive" or "muted") }
+    if not FP.IsRecipeAvailable(r) then
+        lines[#lines + 1] = "Saved recipe. Open " .. (r.professionName or "its profession") .. " to verify it for crafting."
+    end
     if r.craftWarning then lines[#lines + 1] = FP.ColorText(r.craftWarning, "warning") end
     local deSort = FP.RecipeSortMode() == "disenchant"
     local deHeadline = FP.RecipeDisenchantHeadline(result)
@@ -576,7 +579,7 @@ function FP.RenderRecipePanel(f)
     f.empty:SetShown(#results == 0)
     f.empty:SetText(FP.onlyProfitable and "No fresh positive " .. (mode == "disenchant" and "disenchant" or mode == "craft" and "crafting sale" or "sale or disenchant") ..
         " estimates with sufficient material supply.\nUntick Profitable to see missing data." or
-        "No verified learned recipes in this view.\nUse Professions to check discovery. Gathering-only skills have no crafting recipes.")
+        "No learned recipes in this view.\nUse Professions to check discovery. Gathering-only skills have no crafting recipes.")
     f.details:SetText(recipeDetails(selected)); f.content:SetHeight(math.max(270, f.details:GetStringHeight() + 12))
     f.add:SetEnabled(selected ~= nil and FP.CanPlan(selected.recipe))
     f.edit:SetEnabled(selected ~= nil); f.selling:SetEnabled(selected ~= nil)

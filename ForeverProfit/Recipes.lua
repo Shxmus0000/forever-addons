@@ -58,21 +58,21 @@ function FP.NormalizeRecipe(id, info, schematic, output, itemFacts)
     return recipe
 end
 
-function FP.ReadRecipe(id, hint)
+function FP.ReadRecipe(id, hint, fromOpenBook)
     if FP.ProfessionDataChanging() then return false, "loading" end
     if FP.ForeignProfessionOpen() then return false end
     local api = C_TradeSkillUI or {}
     local info = FP.Call(api.GetRecipeInfo, id)
-    if not info then return false, "loading" end
+    if not info or (info.recipeID and info.recipeID ~= id) then return false, "loading" end
+    if type(info.learned) ~= "boolean" or info.isDummyRecipe then return false end
     local professionID, skillLineID = FP.RecipeProfession(id, hint)
     if not professionID then return false, "loading" end
-    if info.learned == false then
-        local old = FP.db.recipes[id]
-        if old and old.professionID == professionID then
-            FP.db.recipes[id], FP.db.plan[id], FP.recipeSession[id] = nil, nil, nil
-        end
-    end
-    if type(info.learned) ~= "boolean" or info.isDummyRecipe then return false end
+    if fromOpenBook and professionID ~= hint then return false end
+    local old = FP.db.recipes[id]
+    -- GetRecipeInfo can report learned=false for every recipe outside the current book.
+    -- Only the character's matching, open book can revoke a previously learned recipe.
+    if old and not info.learned and (not fromOpenBook or old.professionID ~= professionID) then return false end
+    if old and not fromOpenBook and old.professionID ~= professionID then return false end
     local schematic = FP.Call(api.GetRecipeSchematic, id, false)
     local recipe
     if schematic then
@@ -81,6 +81,14 @@ function FP.ReadRecipe(id, hint)
     else
         recipe = {id = id, name = info.name or ("Recipe " .. id), reagents = {}, loading = true,
             unsupported = "Recipe data is loading", costUnsupported = "Recipe data is loading"}
+    end
+    if info.learned and old and not old.loading then
+        -- An unloaded book can also return a placeholder schematic. Keep the last usable costs and targets.
+        if recipe.loading or (recipe.pendingItemData and not old.pendingItemData) then return false, "loading" end
+        local hadInputs = #(old.reagents or {}) > 0 or #(old.scanItems or {}) > 0
+        if not fromOpenBook and ((old.outputID and not recipe.outputID) or (hadInputs and #recipe.scanItems == 0)) then
+            return false, "loading"
+        end
     end
     recipe.professionID, recipe.skillLineID = professionID, skillLineID
     recipe.professionName = FP.ownedProfessions[professionID].name
@@ -92,6 +100,7 @@ function FP.ReadRecipe(id, hint)
     if FP.Positive(cooldown) and not FP.Positive(charges) then recipe.cooldownUntil = time() + cooldown end
     FP.ArchiveRecipe(recipe, recipe.learned)
     if not recipe.learned then
+        if old then FP.db.recipes[id], FP.db.plan[id], FP.recipeSession[id] = nil, nil, nil end
         FP.db.catalog[id] = recipe
         return false, recipe.loading and "loading" or nil
     end
@@ -178,7 +187,9 @@ function FP.VisibleRecipeScanTick()
     end
     if FP.ProfessionDataChanging() then return end
     local stop = math.min(job.index + 19, #job.entries)
-    for index = job.index, stop do if FP.ReadRecipe(job.entries[index].id, rootID) then job.count = job.count + 1 end end
+    for index = job.index, stop do
+        if FP.ReadRecipe(job.entries[index].id, rootID, FP.professionOpen) then job.count = job.count + 1 end
+    end
     job.index = stop + 1
     local owned = FP.ownedProfessions[rootID]
     if job.index <= #job.entries then
