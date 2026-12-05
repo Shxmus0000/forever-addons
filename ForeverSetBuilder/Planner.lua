@@ -92,11 +92,29 @@ function B.bestRoll(item, weights, rolls)
         local best={score=0}
         for _,option in ipairs(B.rolls[item.roll]) do
             local score=B.scoreStats(option[2],weights)
-            if score>best.score then best={score=score,name=option[1],stats=option[2]} end
+            if score>best.score then best={score=score,name=option[1],stats=option[2],bonusID=option[3]} end
         end
         rolls[item.roll]=best
     end
     return rolls[item.roll]
+end
+
+-- Forever encodes a random roll as an item bonus, alongside any other bonuses.
+local bonusList = "^item:%d+"..string.rep(":[^:|]*",11)..":(%d+):([%d:%-]+)"
+function B.linkRoll(item,link)
+    if not item.roll or not link then return end
+    local payload=link:match("(item:[%d:%-]+)")
+    local count,ids
+    if payload then count,ids=payload:match(bonusList) end
+    if not count then return end
+    local index=0
+    for id in (ids..":"):gmatch("([^:]*):") do
+        index=index+1
+        if index>tonumber(count) then break end
+        for _,option in ipairs(B.rolls[item.roll]) do
+            if option[3]==tonumber(id) then return option end
+        end
+    end
 end
 
 function B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)

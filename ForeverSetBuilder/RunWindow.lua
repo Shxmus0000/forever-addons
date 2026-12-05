@@ -96,8 +96,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             local entry=r.entry
             if entry and entry.key then
                 f.info.state.done[entry.key]=not f.info.state.done[entry.key]
-                B.refreshLootRolls()
-                render()
+                if f.tab=="runs" then B.refreshAcquiredGear() else render() end
             end
         end)
         local function navigate()
@@ -150,6 +149,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             GameTooltip:SetText(r.entry.title)
             if r.entry.id then
                 local planned=r.entry.slot and f.info.set[r.entry.slot]
+                if planned and planned.roll then B.addGearStats(GameTooltip,planned.roll.stats) end
                 B.addItemScore(GameTooltip,r.entry.id,nil,r.entry.slot,planned)
             end
             GameTooltip:AddLine(r.fullDetail,1,1,1,true)

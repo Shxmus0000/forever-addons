@@ -92,7 +92,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                 bound and "collect" or "material")
         end
     end
-    local products={}
+    local products,acquired={},{}
     local function product(id,quantity,variant,name)
         if B.recipes[id] and (not state.buyFinished or B.binding[id]==1 or B.binding[id]==4) then
             products[id]=(products[id] or 0)+quantity
@@ -125,6 +125,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             local suffix=row.roll and row.roll.name and " "..row.roll.name or ""
             local gearKey=B.gearKey(slot,row)
             local done=state.done[gearKey]
+            if done and suffix=="" then acquired[item.id]=(acquired[item.id] or 0)+1 end
             local detail=row.source.label
             if item.gate then detail=detail.."\nRequires "..item.gate end
             if row.source.quest then detail=detail.."\nQuest #"..row.source.quest end
@@ -194,6 +195,7 @@ function B.runPlan(set,ctx,profile,mode,state)
         local owned=0
         if state.useOwned and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
             owned=C_Item and C_Item.GetItemCount and C_Item.GetItemCount(r.id,true) or 0
+            if r.kind~="material" then owned=math.max(0,owned-(acquired[r.id] or 0)) end
         end
         r.owned=math.min(owned,r.quantity)
         r.need=math.max(0,r.quantity-r.owned)

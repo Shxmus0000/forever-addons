@@ -71,6 +71,12 @@ C_Item.GetItemStats=function(link)
     if link=="item:1608::::::-123" then return {ITEM_MOD_STRENGTH_SHORT=7} end
 end
 local suffix=display("GetItemKey",{id=1608,hyperlink="item:1608"},{1608,47,-123})
+local cloak=catalog[8215]
+local power=B.linkRoll(cloak,"|Hitem:8215::::::::45:1489:::2:3524:12733::::|h[Wild Leather Cloak]|h")
+check(power and power[1]=="of Power" and power[2].ap==24,"resolve actual Forever bonus among multiple IDs")
+check(not B.linkRoll(cloak,"item:8215::::::::::::1:3524:12733"),"ignore fields beyond the declared bonus count")
+local rolledCloak=display("GetHyperlink",{id=8215},{"item:8215::::::::::::1:12733"})
+check(rolledCloak:find(expected(points(cloak,15,{stats=power[2]})),1,true),"score the exact cloak roll without a display name")
 check(suffix:find(expected(points(rolled,16,{stats={str=3}})),1,true),"auction suffix overrides generic link and subtracts base stats")
 check(display("GetHyperlink",{id=1608},{"item:1608:9999:123::::-123"}):find(expected(points(rolled,16,{stats={str=3}})),1,true),"applied enchant and gem excluded from plan enchant score")
 

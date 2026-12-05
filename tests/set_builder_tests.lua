@@ -129,6 +129,22 @@ do
         end
         check(count==1,"one score on cached and uncached planner card")
     end
+    local original=gear.row
+    local cloak
+    for _,item in ipairs(B.items) do if item.id==8215 then cloak=item; break end end
+    local power=B.bestRoll(cloak,{ap=1},{})
+    check(power.name=="of Power" and power.bonusID==12733 and power.stats.ap==24,"Wild Leather Cloak of Power catalogue")
+    gear.row={item=cloak,roll=power,source=original.source,sources=original.sources,score=24}
+    for _,displayed in ipairs({"Wild Leather Cloak of Power","Wild Leather Cloak",""}) do
+        function tip:GetItem() if displayed~="" then return displayed,self.link end end
+        gear:GetScript("OnEnter")(gear)
+        check(tip.link=="item:8215::::::::::::1:12733","native tooltip receives the specific Forever bonus")
+        if displayed~="Wild Leather Cloak of Power" then
+            check(tip.lines[1]:find("Wild Leather Cloak of Power",1,true) and
+                table.concat(tip.lines,"\n"):find("+24 Attack power",1,true),"base-only or uncached tooltip shows rolled stats")
+        end
+    end
+    gear.row=original
     GameTooltip=native
 end
 Click(card())

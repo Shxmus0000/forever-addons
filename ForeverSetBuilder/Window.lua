@@ -57,9 +57,14 @@ end
 local function showTip(owner,row,loaded)
     if not row or not GameTooltip then return end
     GameTooltip:SetOwner(owner,"ANCHOR_RIGHT")
-    GameTooltip:SetHyperlink("item:"..row.item.id)
-    if not GameTooltip:GetItem() then
-        GameTooltip:SetText(row.item.name)
+    local link="item:"..row.item.id
+    if row.roll and row.roll.bonusID then link=link.."::::::::::::1:"..row.roll.bonusID end
+    GameTooltip:SetHyperlink(link)
+    local displayed=GameTooltip:GetItem()
+    if not displayed or (row.roll and row.roll.name and displayed==row.item.name) then
+        GameTooltip:SetText(qualityText(row))
+        B.addGearStats(GameTooltip,row.item.stats)
+        if row.roll then B.addGearStats(GameTooltip,row.roll.stats) end
         B.addItemScore(GameTooltip,row.item.id,nil,nil,row)
         if not loaded and Item and Item.CreateFromItemID then
             local item=Item:CreateFromItemID(row.item.id)
@@ -93,6 +98,8 @@ end
 
 local function draw()
     set,locked=B.buildSet(lists,pins)
+    lootPlan={set=set,state=planState,group=group}
+    B.syncLootInventory(lootPlan)
     local pref=saved()
     local profile=B.profiles[ctx.class][profileID]
     local detection=pref.override and "Selected role" or "Recommended build"
@@ -118,7 +125,9 @@ local function draw()
         b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
         local name=row and qualityText(row) or "—"
         if index==17 and set[16] and set[16].item.slot==17 then name="Two-handed weapon" end
-        b.item:SetText((locked[index] and "|cffffcf66* |r" or "")..name)
+        local acquired=row and planState.done and planState.done[B.gearKey(index,row)]
+        b.item:SetText((acquired and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or "")..
+            (locked[index] and "|cffffcf66* |r" or "")..name)
     end
     panel.slot:SetText(B.slotName[slot])
     panel.release:SetEnabled(pins[slot]~=nil)
@@ -168,7 +177,6 @@ local function draw()
     panel.preview.info=panel.runWindow.info
     ForeverSetBuilderDB.lootGroup=group
     ForeverSetBuilderDB.lootActiveGroup=B.activeGroup()
-    lootPlan=panel.runWindow.info
     B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,group=group,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,pref.legacy)}
@@ -208,9 +216,15 @@ function B.currentLootPlan()
     if not plan then return end
     local key=planKey(plan,id,pref)
     local ranked=B.rankItems(plan.ctx,plan.profile,plan.mode,plan.weights)
-    lootPlan={group=selected,set=B.buildSet(ranked,pref.sets and pref.sets[key] or {}),
-        state=pref.plans and pref.plans[key] or {}}
+    pref.plans=pref.plans or {}
+    pref.plans[key]=pref.plans[key] or {}
+    lootPlan={group=selected,set=B.buildSet(ranked,pref.sets and pref.sets[key] or {}),state=pref.plans[key]}
+    B.syncLootInventory(lootPlan)
     return lootPlan
+end
+
+function B.refreshAcquiredGear()
+    if panel and panel:IsShown() and lists then draw() else B.refreshLootRolls() end
 end
 
 function B.tooltipPlan()
@@ -428,6 +442,11 @@ local function createPanel()
         local state={buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
         for k,v in pairs(s.enchants) do state.enchants[k]=v end
         for k,v in pairs(s.done) do state.done[k]=v end
+        local previous=pref.plans and pref.plans[key]
+        if previous then state.gearGUIDs=previous.gearGUIDs end
+        for k,v in pairs(previous and previous.done or {}) do
+            if k:match("^%d+/%d+[^/]*$") then state.done[k]=v end
+        end
         pref.plans=pref.plans or {}; pref.plans[key]=state
         rebuild()
     end)
@@ -531,6 +550,7 @@ events:SetScript("OnEvent",function(_,event)
         makeLauncher()
     end
     if not panel or not panel:IsShown() then
+        if event=="BAG_UPDATE_DELAYED" or event=="PLAYER_EQUIPMENT_CHANGED" then B.syncLootInventory(B.currentLootPlan()) end
         if event=="PLAYER_ENTERING_WORLD" and not lootPlan then C_Timer.After(.5,B.currentLootPlan) end
         B.refreshLootRolls()
         return

@@ -96,6 +96,8 @@ panel:Hide()
 check(B.currentLootPlan().group==2,"selected group survives closing the planner")
 counts[6469]=1; fire("BAG_UPDATE_DELAYED")
 check(not cue(a),"one owned copy satisfies a one-slot target")
+check(ForeverSetBuilderDB.groups[2].plans["HUNTER/1/PvP/19"].done["18/6469"],
+    "direct loot marks the closed selected plan's persisted checklist")
 counts[6469]=0
 ForeverSetBuilderDB.groups[2].plans["HUNTER/1/PvP/19"].done["18/6469"]=true
 B.refreshLootRolls()
@@ -121,7 +123,9 @@ B.refreshLootRolls()
 check(highlighted(a),"one owned and marked copy still leaves the second ring outstanding")
 bags[2]=rolls[3].link; fire("BAG_UPDATE_DELAYED")
 check(not cue(a),"two matching copies across bags and equipment satisfy both slots")
+check(plan.state.done[B.gearKey(12,row)],"second looted ring checks off the second slot")
 bags[2]=nil
+plan.state.done[B.gearKey(12,row)]=false -- Undo an acquisition to track a replacement.
 rolls[3].need=false; show(a,3)
 local label,glow=cue(a)
 check(label=="Set item • Need unavailable" and not glow and not a.LootButtonContainer.NeedButton:IsEnabled(),
@@ -133,5 +137,63 @@ check(highlighted(a),"late item data updates the same pending roll")
 a:Hide(); show(a,4); fire("GET_ITEM_INFO_RECEIVED",90001,true)
 check(not cue(a),"recycled roll frame cannot inherit a previous reminder")
 a:Hide(); b:Hide()
+local first,second=B.gearKey(11,row),B.gearKey(12,row)
+bags,equipment={},{}
+plan.state={done={}}
+fire("BAG_UPDATE_DELAYED")
+fire("START_LOOT_ROLL",3); fire("START_LOOT_ROLL",4)
+fire("LOOT_ITEM_ROLL_WON",rolls[4].link,1,1)
+fire("LOOT_ITEM_ROLL_WON",rolls[3].link,1,3)
+check(not next(plan.state.done),"other variants and disenchant wins never mark a planned piece")
+show(a,3)
+fire("LOOT_ITEM_ROLL_WON",rolls[3].link,1,1)
+check(plan.state.done[first] and not plan.state.done[second] and highlighted(a),"win marks one slot immediately and still prompts for a second")
+bags[1]=rolls[3].link; fire("BAG_UPDATE_DELAYED"); fire("BAG_UPDATE_DELAYED")
+check(plan.state.done[first] and not plan.state.done[second],"delivery of the winning item cannot fill a second slot")
+fire("START_LOOT_ROLL",3); fire("LOOT_ITEM_ROLL_WON",rolls[3].link,1,2)
+check(plan.state.done[second] and not cue(a),"second win completes the set before delivery")
+plan.state={done={}}
+bags={}; fire("BAG_UPDATE_DELAYED"); fire("START_LOOT_ROLL",3)
+bags[1]=rolls[3].link; fire("BAG_UPDATE_DELAYED"); fire("LOOT_ITEM_ROLL_WON",rolls[3].link,1,1)
+check(plan.state.done[first] and not plan.state.done[second],"bag delivery before the win notification is counted once")
+bags[2]=rolls[3].link; fire("BAG_UPDATE_DELAYED")
+check(plan.state.done[second],"a separate direct pickup completes the pair")
+local oldTimeLeft=GetLootRollTimeLeft
+GetLootRollTimeLeft=function() return 10000 end
+plan.state={done={}}; bags={}; fire("BAG_UPDATE_DELAYED")
+fire("START_LOOT_ROLL",3)
+bags[1]=rolls[3].link; fire("BAG_UPDATE_DELAYED")
+roll(5,90001,"Ring of the Monkey",true); fire("START_LOOT_ROLL",5)
+fire("LOOT_ITEM_ROLL_WON",rolls[3].link,1,1)
+check(not plan.state.done[second],"an overlapping roll starting between delivery and notification does not count the same award twice")
+fire("LOOT_ITEM_ROLL_WON",rolls[5].link,1,1)
+check(plan.state.done[second],"two simultaneous identical wins complete both slots")
+GetLootRollTimeLeft=oldTimeLeft
+local oldLocation,oldGUID=ItemLocation,C_Item.GetItemGUID
+ItemLocation={CreateFromBagAndSlot=function(_,_,slot) return {bagSlot=slot} end,
+    CreateFromEquipmentSlot=function(_,slot) return {equipment=slot} end}
+local guid="first ring"
+C_Item.GetItemGUID=function() return guid end
+plan.state={done={[second]=true}}
+bags={rolls[3].link}; fire("BAG_UPDATE_DELAYED")
+check(not plan.state.done[first] and plan.state.gearGUIDs[second]==guid,"bind an owned copy to the already marked slot")
+bags={}; equipment[11]=rolls[3].link; fire("PLAYER_EQUIPMENT_CHANGED")
+check(not plan.state.done[first],"moving a known item between bags and equipment never consumes a second slot")
+equipment={}; fire("BAG_UPDATE_DELAYED") -- first ring is banked
+guid="second ring"
+bags={rolls[3].link}; fire("BAG_UPDATE_DELAYED")
+check(plan.state.done[first] and plan.state.gearGUIDs[first]==guid,"second distinct pickup counts with the first copy banked")
+ItemLocation,C_Item.GetItemGUID=oldLocation,oldGUID
+local cloak
+for _,item in ipairs(B.items) do if item.id==8215 then cloak=item; break end end
+local physician=B.linkRoll(cloak,"item:8215::::::::::::1:12748")
+plan={set={[15]={item=cloak,roll={name=physician[1],stats=physician[2],bonusID=physician[3]}}},state={done={}}}
+bags={"|Hitem:8215::::::::::::1:12749|h[Wild Leather Cloak of the Physician]|h"}
+fire("BAG_UPDATE_DELAYED")
+check(not next(plan.state.done),"identical suffix text with different stats cannot mark the target")
+bags={"|Hitem:8215::::::::::::1:12748|h[Wild Leather Cloak]|h"}
+fire("GET_ITEM_INFO_RECEIVED",8215,true)
+check(plan.state.done[B.gearKey(15,plan.set[15])],"late inventory links confirm the exact suffix bonus even when the name is generic")
+a:Hide()
 B.currentLootPlan=current
 print(("Passed %d selected-set loot roll checks."):format(checks))

@@ -154,7 +154,17 @@ end
 local statNames={str="Strength",agi="Agility",sta="Stamina",int="Intellect",spi="Spirit",
     ap="Attack power",meleeAP="Melee AP",rangedAP="Ranged AP",feralAP="Feral AP",
     hp="Health",mana="Mana",crit="Crit (%)",spellCrit="Spell crit (%)",armor="Armor",
-    blockValue="Block value",spiritUtility="Spirit regen estimate",heal="Healing",spell="Spell damage"}
+    blockValue="Block value",spiritUtility="Spirit regen estimate",heal="Healing",spell="Spell damage",
+    power="Spell power",mp5="Mana per 5 sec"}
+
+function B.addGearStats(tooltip,stats)
+    local lines={}
+    for key,value in pairs(stats or {}) do
+        lines[#lines+1]=("+%g %s"):format(value,statNames[key] or key)
+    end
+    table.sort(lines)
+    for _,line in ipairs(lines) do tooltip:AddLine(line,1,1,1) end
+end
 
 function B.statScoreLines(stats,w)
     local lines,keys={},{}

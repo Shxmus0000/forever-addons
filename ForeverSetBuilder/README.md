@@ -8,11 +8,15 @@ When a missing piece of your selected set drops, the group roll window highlight
 
 The reminder follows your planned gear, including pinned picks and sets chosen with **Load saved gear**. It keeps that selection when you close the planner. Switching your active talent group switches the reminder to that group's plan. A ring or weapon planned twice can prompt for a second copy. Pieces marked **Acquired** count toward the target. For random-suffix gear, the addon checks the suffix on the drop and on copies you carry or wear. Mark a banked suffix piece **Acquired** to count it too.
 
+Winning a gear roll or picking up a matching item automatically checks off its slot in **Gear runs** and puts a green check beside the piece in the gear list. If your set uses two copies, the first fills one slot and the Need reminder stays active for the other. You can correct a checkmark with **Undo** in Gear runs.
+
 ## Item tooltip scores
 
 Hover an item in your bags, on a character, at a vendor or auction, in a loot or quest window, or through a chat link to see **Set Builder score**. Comparison tooltips show each piece’s own score. The number uses the same item points and recommended permanent enchant as the planner. The line names the role, activity and target level. Opening the planner uses the group you are editing. Closing it uses the saved plan for your active talent group, even if you have never opened the window.
 
 Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available. A generic item preview labels the planner’s target roll. **Outside plan** identifies gear that does not fit the chosen level, role or character. **Stat estimate** identifies equipment outside the bundled catalogue, scored from stats supplied by the client. Materials, consumables and other unscored slots show **N/A**.
+
+Hover a planned random-suffix piece to see its full name and stats. For example, **Wild Leather Cloak of Power** shows the cloak’s 33 Armor and the suffix’s 24 Attack Power.
 
 ## Preview the set
 

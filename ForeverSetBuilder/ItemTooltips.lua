@@ -78,6 +78,8 @@ local function itemFromClient(id,link)
 end
 
 local function tooltipRoll(item,context,link,variant,name)
+    local exact=B.linkRoll(item,link)
+    if exact then return {stats=exact[2],name=exact[1]} end
     if item.roll and name then
         local match
         for _,option in ipairs(B.rolls[item.roll]) do

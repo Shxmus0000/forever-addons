@@ -28,11 +28,12 @@ function B.snapshotSet(info,name)
     end
     -- A bind-on-equip dungeon or quest piece can also be bought from another player.
     -- The run budget keeps its chosen farming route; the saved shopping list offers the trade route.
-    local extraCounts={}
+    local extraCounts,acquired={},{}
     for _,entry in ipairs(plan.enchants) do
         local row=info.set[entry.slot]
         local suffix=row.roll and row.roll.name and " "..row.roll.name or ""
         local id=row.item.id
+        if info.state.done[entry.gearKey] then acquired[id]=(acquired[id] or 0)+1 end
         if entry.enchant then snap.enchants[entry.gearKey]=entry.enchant.spell end
         snap.pieces[#snap.pieces+1]={slot=entry.slot,id=id,title=entry.title,icon=row.item.icon,
             detail=(entry.enchant and entry.enchant.name.." • " or "")..row.source.label}
@@ -62,7 +63,8 @@ function B.snapshotSet(info,name)
         for key,count in pairs(extraCounts) do
             local r=snap.purchases[key]
             if not r.variant then
-                r.quantity=r.quantity-math.min(count,C_Item.GetItemCount(r.id,true) or 0)
+                local spare=math.max(0,(C_Item.GetItemCount(r.id,true) or 0)-(acquired[r.id] or 0))
+                r.quantity=r.quantity-math.min(count,spare)
                 if r.quantity==0 then snap.purchases[key]=nil end
             end
         end

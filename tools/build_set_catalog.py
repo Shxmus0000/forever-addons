@@ -130,7 +130,7 @@ def suffix_options(tree, budget, data, text):
             if stat in stat_codes and value:
                 stats[stat_codes[stat]] = value
         if stats and key in text["sfx"]:
-            options.append([text["sfx"][key], stats])
+            options.append([text["sfx"][key], stats, enchant])
     return options
 
 
