@@ -4,7 +4,7 @@ local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
 local gearTipOwners = {}
-local closedPlan
+local closedPlan,lootPlan
 local colors = B.SuiteUI.colors
 local gold, white, muted = colors.heading, colors.body, colors.muted
 local unpack = unpack or table.unpack
@@ -166,6 +166,10 @@ local function draw()
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
+    ForeverSetBuilderDB.lootGroup=group
+    ForeverSetBuilderDB.lootActiveGroup=B.activeGroup()
+    lootPlan=panel.runWindow.info
+    B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,group=group,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,pref.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
@@ -185,6 +189,28 @@ local function planContext(pref)
     ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,pref.legacy))
     local profile=B.profiles[ctx.class][id]
     return {ctx=ctx,profile=profile,mode=mode,weights=B.scoreWeights(profile,mode,ctx.level,ctx)},id
+end
+
+local function planKey(plan,id,pref)
+    local key=plan.ctx.class.."/"..id.."/"..plan.mode
+    return pref.target and key.."/"..plan.ctx.level or key
+end
+
+-- Keep the selected group when the planner closes. Older profiles only have
+-- pins and settings, so reconstruct their set with the normal planner once.
+function B.currentLootPlan()
+    local db=ForeverSetBuilderDB
+    local selected=db and db.lootGroup or B.activeGroup()
+    if lootPlan and lootPlan.group==selected then return lootPlan end
+    local pref=db and db.groups and db.groups[selected]
+    if not pref then return end
+    local plan,id=planContext(pref)
+    if not plan then return end
+    local key=planKey(plan,id,pref)
+    local ranked=B.rankItems(plan.ctx,plan.profile,plan.mode,plan.weights)
+    lootPlan={group=selected,set=B.buildSet(ranked,pref.sets and pref.sets[key] or {}),
+        state=pref.plans and pref.plans[key] or {}}
+    return lootPlan
 end
 
 function B.tooltipPlan()
@@ -209,8 +235,7 @@ local function rebuild()
     end
     ctx,profileID=plan.ctx,id
     if pref.override and not B.profiles[ctx.class][pref.override] then pref.override=nil end
-    local key=ctx.class.."/"..profileID.."/"..pref.mode
-    if pref.target then key=key.."/"..ctx.level end
+    local key=planKey(plan,profileID,pref)
     pref.plans=pref.plans or {}
     pref.plans[key]=pref.plans[key] or {}
     planState=pref.plans[key]
@@ -493,12 +518,24 @@ for _,ev in ipairs({"PLAYER_LEVEL_UP","PLAYER_EQUIPMENT_CHANGED","PLAYER_TALENT_
 end
 events:SetScript("OnEvent",function(_,event)
     if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="QUEST_TURNED_IN" then closedPlan=nil end
+    if (event=="ACTIVE_TALENT_GROUP_CHANGED" or event=="PLAYER_ENTERING_WORLD") and ForeverSetBuilderDB then
+        local now=B.activeGroup()
+        if ForeverSetBuilderDB.lootActiveGroup~=now then ForeverSetBuilderDB.lootGroup=now end
+        ForeverSetBuilderDB.lootActiveGroup=now
+    end
+    if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="PLAYER_EQUIPMENT_CHANGED"
+        and event~="PLAYER_ENTERING_WORLD" then lootPlan=nil end
     if event=="PLAYER_LOGIN" then
         ForeverSetBuilderDB=ForeverSetBuilderDB or {}
         B.InitTalentGuide(ForeverSetBuilderDB, ForeverPartyQuestDB)
         makeLauncher()
     end
-    if pending or not panel or not panel:IsShown() then return end
+    if not panel or not panel:IsShown() then
+        if event=="PLAYER_ENTERING_WORLD" and not lootPlan then C_Timer.After(.5,B.currentLootPlan) end
+        B.refreshLootRolls()
+        return
+    end
+    if pending then return end
     pending=true
     C_Timer.After(.15,function()
         pending=false

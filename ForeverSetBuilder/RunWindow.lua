@@ -96,6 +96,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             local entry=r.entry
             if entry and entry.key then
                 f.info.state.done[entry.key]=not f.info.state.done[entry.key]
+                B.refreshLootRolls()
                 render()
             end
         end)

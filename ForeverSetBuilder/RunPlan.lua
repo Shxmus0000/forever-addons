@@ -9,6 +9,11 @@ function B.priceKey(id)
     return "item:"..id
 end
 
+function B.gearKey(slot,row)
+    local suffix=row.roll and row.roll.name
+    return slot.."/"..row.item.id..(suffix and " "..suffix or "")
+end
+
 function B.savePrice(key,gold)
     local value=tonumber(gold)
     if gold~="" and (not value or value<0 or value~=value or value>100000000) then return false end
@@ -118,7 +123,7 @@ function B.runPlan(set,ctx,profile,mode,state)
         if row then
             local item=row.item
             local suffix=row.roll and row.roll.name and " "..row.roll.name or ""
-            local gearKey=slot.."/"..item.id..suffix
+            local gearKey=B.gearKey(slot,row)
             local done=state.done[gearKey]
             local detail=row.source.label
             if item.gate then detail=detail.."\nRequires "..item.gate end

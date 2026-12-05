@@ -2,6 +2,12 @@
 
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the chestpiece to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
+## Group loot rolls
+
+When a missing piece of your selected set drops, the group roll window highlights **Need** and shows **Roll Need • Selected set**. Click the button to roll. If the game disables Need, the window shows **Set item • Need unavailable**.
+
+The reminder follows your planned gear, including pinned picks and sets chosen with **Load saved gear**. It keeps that selection when you close the planner. Switching your active talent group switches the reminder to that group's plan. A ring or weapon planned twice can prompt for a second copy. Pieces marked **Acquired** count toward the target. For random-suffix gear, the addon checks the suffix on the drop and on copies you carry or wear. Mark a banked suffix piece **Acquired** to count it too.
+
 ## Item tooltip scores
 
 Hover an item in your bags, on a character, at a vendor or auction, in a loot or quest window, or through a chat link to see **Set Builder score**. Comparison tooltips show each piece’s own score. The number uses the same item points and recommended permanent enchant as the planner. The line names the role, activity and target level. Opening the planner uses the group you are editing. Closing it uses the saved plan for your active talent group, even if you have never opened the window.

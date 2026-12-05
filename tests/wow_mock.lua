@@ -93,6 +93,7 @@ function M:SetWidth(w)
 end
 function M:SetWordWrap(value) self.wordWrap=value end
 function M:SetAlpha(value) self.alpha=value end
+function M:SetIgnoreParentAlpha(value) self.ignoreParentAlpha=value end
 function M:GetAlpha() return self.alpha or 1 end
 function M:GetStringWidth()
     return #(self.text:gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('|T.-|t','cc'))*6
@@ -187,8 +188,15 @@ function M:SetThumbTexture(texture) self.thumb=texture end
 function M:EnableMouseWheel(value) self.mouseWheel=value end
 function M:SetAttribute(key,value) self[key]=value end
 function M:GetAttribute(key) return self[key] end
-function M:RegisterEvent(event) events[event]=true end
-function M:UnregisterEvent(event) end
+function M:RegisterEvent(event)
+    events[event]=true
+    self.registeredEvents=self.registeredEvents or {}
+    self.registeredEvents[event]=true
+end
+function M:UnregisterEvent(event)
+    if self.registeredEvents then self.registeredEvents[event]=nil end
+end
+function M:IsEventRegistered(event) return self.registeredEvents and self.registeredEvents[event] end
 function M:RegisterCallback(event, fn, owner)
     self.callbacks=self.callbacks or {};self.callbacks[event]=self.callbacks[event] or {}
     self.callbacks[event][owner]=fn
