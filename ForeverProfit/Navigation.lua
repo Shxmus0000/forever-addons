@@ -1,5 +1,5 @@
 local _, FP = ...
-local sections = {{"recipes", "Recipes"}, {"planning", "Skill plans"}, {"wishlist", "Wishlist"}, {"flips", "Flips"}, {"history", "History"},
+local sections = {{"recipes", "Recipes"}, {"planning", "Skill plans"}, {"wishlist", "Wishlist"}, {"history", "History"},
     {"professions", "Professions"}, {"settings", "Settings"}}
 -- Keep action links and cached views reachable without duplicating the AH tabs.
 local actionSections = {stock = true, shopping = true, selling = true, deals = true}
@@ -124,9 +124,6 @@ function FP.Navigate(section, detail, main, context)
         elseif section == "wishlist" then
             if not f.wishlist then f.wishlist = FP.CreateWishlistPanel(f.content) end
             view = f.wishlist
-        elseif section == "flips" then
-            if not f.flips then f.flips = FP.CreateFlipPanel(f.content) end
-            view = f.flips
         elseif section == "professions" then FP.OpenProfessionsView(); view = FP.professionsFrame
         elseif section == "settings" then
             if detail == "selling" then FP.OpenSellSettingsView(); view = FP.sellSettingsFrame

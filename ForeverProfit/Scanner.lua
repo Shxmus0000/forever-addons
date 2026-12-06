@@ -60,12 +60,13 @@ end
 
 function FP.NoteScanPurchase(itemID)
     if FP.lastBuySearch and FP.lastBuySearch.key.itemID == itemID then FP.lastBuySearch = nil end
-    FP.InvalidatePartialFlipItem(itemID)
+    for identity, quote in pairs(FP.recentDisenchantQuotes or {}) do
+        if quote.key.itemID == itemID then FP.recentDisenchantQuotes[identity] = nil end
+    end
     local job = S.job and S.job.kind == "full" and S.job or S.lateFull
     if not job or job.phase == "request" then return end
     job.purchasedItems = job.purchasedItems or {}
     job.purchasedItems[itemID] = true
-    if job.flipPreview then job.flipPreview.changed = true end
     if job.liveDeals then job.liveDeals.purchasedItems = job.purchasedItems; job.liveDeals.changed = true end
     for _, scan in ipairs({job.vendorDeals or {}, job.disenchantDeals or {}}) do
         for _, row in pairs(scan.rows or scan.groups or {}) do
@@ -119,6 +120,7 @@ end
 
 function FP.BeginFullScanVisit()
     FP.lastBuySearch = nil
+    FP.recentDisenchantQuotes = {}
     S.openedAt, S.lateFull, S.fullFailure = clock(), nil, nil
     S.lastAuctionActivity = nil
 end
@@ -465,7 +467,8 @@ function FP.StartTargetScan(scope, recipeID, options)
     if FP.CancelBatchBusy and FP.CancelBatchBusy() then return false end
     if not FP.ahOpen then notify("Open the auction house before scanning."); return false end
     options = options or {}
-    local alongside = options.purpose == "dealBuy" and (S.job or S.lateFull)
+    local alongside = options.purpose == "dealBuy" and (S.job or S.lateFull) or
+        options.wheelCheck and (not S.job or S.job.kind == "full") and (S.job or S.lateFull)
     if S.purchaseJob or S.job and not alongside or S.job and S.job.purpose == "dealBuy" then
         notify("A scan is already running. Cancel it first."); return false
     end
@@ -669,6 +672,11 @@ function FP.SearchEvent(itemKey, commodity)
         -- Reuse it briefly for the first Buy click, within this AH visit only.
         FP.lastBuySearch = {key = FP.Copy(observation.itemKey), identity = FP.KeyString(observation.itemKey),
             commodity = commodity == true, observation = observation, at = clock(), market = FP.market, visit = FP.cancelVisit}
+        if matches and not commodity and job.purpose == "disenchantDeals" and job.current.dealEquipment and
+            not (unverified and unverified.disenchantDeals) then
+            FP.recentDisenchantQuotes = FP.recentDisenchantQuotes or {}
+            FP.recentDisenchantQuotes[FP.lastBuySearch.identity] = FP.lastBuySearch
+        end
         if commodity and FP.ApplyCompetitionQuantity then FP.ApplyCompetitionQuantity(key.itemID) end
         if matches then
             if unverified and unverified[job.purpose] then targetFailed(job, "Seller ownership data was incomplete; previous deals kept.")
@@ -711,6 +719,27 @@ local function requestFullItem(job, itemID)
     end
 end
 
+local function skipEquipmentRow(job, itemID, index)
+    local kind = job.itemKinds[itemID]
+    if not kind then
+        if job.materials[itemID] then kind = "material"
+        elseif FP.IsDisenchantExcluded(itemID) then kind = "skip"
+        else
+            local facts = FP.ItemFacts(itemID)
+            if facts.classID then
+                kind = (facts.classID == 2 or facts.classID == 4) and
+                    FP.DisenchantEligibility({itemID = itemID}, nil, facts, "metadata") ~= false and "equipment" or "skip"
+            end
+        end
+        job.itemKinds[itemID] = kind
+    end
+    if kind == "material" and job.phase == "reading" then
+        job.materialRows[#job.materialRows + 1] = index
+        return true
+    end
+    return kind == "skip"
+end
+
 local function replicateRow(job, index)
     local api = C_AuctionHouse
     local ok, _, _, quantity, _, _, _, _, _, _, buyout, _, _, _, owner, fullName, status, itemID, hasAllInfo =
@@ -720,31 +749,16 @@ local function replicateRow(job, index)
     -- texture or seller name, and bid-only/sold/own rows need no item metadata.
     if buyout == 0 or (status and status ~= 0) then return true end
     if job.player and (owner == job.player or fullName == job.fullPlayer) then return true end
+    local hasID = FP.Positive(itemID)
+    -- The server item ID is sufficient to skip an unrelated category. Fetch
+    -- the exact auction link only for relevant rows or to recover a missing ID.
+    if job.equipmentOnly and hasID and itemID == math.floor(itemID) and skipEquipmentRow(job, itemID, index) then return true end
     local link = FP.Call(api.GetReplicateItemLink, index)
     local linkID = tonumber((link or ""):match("item:(%d+)"))
-    if not FP.Positive(itemID) then itemID = linkID end
+    if not hasID then itemID = linkID end
     if not FP.Positive(itemID) or itemID ~= math.floor(itemID) then return false, nil, "item ID unavailable" end
     if linkID and linkID ~= itemID then return false, nil, "item identity mismatch" end
-    if job.equipmentOnly then
-        local kind = job.itemKinds[itemID]
-        if not kind then
-            if job.materials[itemID] then kind = "material"
-            elseif FP.IsDisenchantExcluded(itemID) then kind = "skip"
-            else
-                local facts = FP.ItemFacts(itemID)
-                if facts.classID then
-                    kind = (facts.classID == 2 or facts.classID == 4) and
-                        FP.DisenchantEligibility({itemID = itemID}, nil, facts, "metadata") ~= false and "equipment" or "skip"
-                end
-            end
-            job.itemKinds[itemID] = kind
-        end
-        if kind == "skip" then return true end
-        if kind == "material" and job.phase == "reading" then
-            job.materialRows[#job.materialRows + 1] = index
-            return true
-        end
-    end
+    if job.equipmentOnly and not hasID and skipEquipmentRow(job, itemID, index) then return true end
     if not FP.Positive(quantity) or quantity ~= math.floor(quantity) or not FP.Positive(buyout) then
         return false, itemID, "price or quantity unavailable"
     end
@@ -777,7 +791,6 @@ local function replicateRow(job, index)
     job.snapshot[identity] = observation
     local previousUnit = observation.unit
     FP.AddListing(observation, buyout / quantity, quantity)
-    FP.QueueFlipPreview(job, identity)
     if observation.unit ~= previousUnit then FP.NotifyLiveDealPrice(job, key.itemID) end
     FP.CollectVendorReplicate(job.vendorDeals, key, link, quantity, buyout, owner, fullName)
     FP.CollectDisenchantReplicate(job.disenchantDeals, key, link, quantity, buyout, owner, fullName)
@@ -823,7 +836,6 @@ local function publishSnapshot(job)
     if S.job ~= job then return end
     local incomplete, unresolved, unknown, itemCount = incompleteSnapshot(job)
     local partial, shared = unresolved > 0, FP.AccountPlanning()
-    FP.SavePartialFlipPreview(job, incomplete, partial)
     local function newer(observation, identity)
         return FP.ObservationTime(observation) > job.at or
             (observation and job.concurrentPrices and job.concurrentPrices[identity] == observation)
@@ -943,7 +955,6 @@ local function commitSnapshot(job)
         if not identity then publishSnapshot(job); return end
         job.prepareCursor = identity
         if observation.tiers then FP.FinishObservation(observation) end
-        if job.flipPreview and job.flipPreview.queued[identity] then FP.RecordFlipPreview(job, identity) end
         job.prepared[identity] = FP.PreparePriceObservation(observation)
         job.preparedCount = job.preparedCount + 1
         if started and count % 8 == 0 and debugprofilestop() - started >= READ_BUDGET_MS then break end

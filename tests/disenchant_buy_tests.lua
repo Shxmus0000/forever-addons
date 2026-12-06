@@ -386,6 +386,82 @@ test('an unrelated AH error before Accept does not turn a confirmation into a su
     s.tick();s.popup:Hide();s.tick();assert(job.phase=='ready' and not job.pending);near(#s.buys,0)
 end)
 
+local function wheelFixture(listings, constrained)
+    NewAH(); FP.ahAttached=nil
+    local s=DealBuyFixture(listings)
+    if FP.dealBuyFrame then FP.dealBuyFrame:Hide() end
+    FP.db.settings.disenchantWheelBuy=false; FP.recentDisenchantQuotes={}
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        if constrained then popup.button1.HasAccessConstraints=function() return true end end
+        return popup
+    end
+    FP.Navigate('deals','disenchant',true)
+    assert(FP.RecheckDisenchantDeals(s.identity)); s.responses(); s.tick()
+    return s,FP.frame.disenchantDeals
+end
+
+test('the DE cap stays enforced in the quantity helper and keeps native chaining available',function()
+    local s=DealBuyFixture({offer(101,200),offer(102,250),offer(103,300)})
+    FP.db.settings.disenchantDealMaxUnitPrice=250
+    local job=s.start(3)
+    near(job.plan.quantity,2); near(job.plan.cost,450); assert(FP.dealBuyFrame.chain:IsShown())
+    s.listings[1].buyoutAmount=251; s.listings[2].buyoutAmount=260
+    Click(FP.dealBuyFrame.buy); assert(job.phase=='paused' and not s.popup); near(#s.buys,0)
+    FP.db.settings.disenchantDealMaxUnitPrice=nil; FP.dealBuyFrame:Hide()
+end)
+
+test('a single enabled scroll submits exactly one matching DE buyout without opening the quantity helper',function()
+    local s,f=wheelFixture(); local row=f.rows[1]; local wheel=row:GetScript('OnMouseWheel')
+    wheel(row,-1); near(#s.buys,0); assert(not s.popup)
+    f.wheel:SetChecked(true); Click(f.wheel); assert(row.mouseWheel)
+    wheel(row,1); near(#s.buys,0)
+    local queries=#s.counts
+    wheel(row,-1); wheel(row,-1); near(#s.buys,1); near(s.buys[1].id,101); near(s.buys[1].price,200)
+    near(#s.counts,queries); assert(not FP.dealBuyFrame:IsShown() and FP.dealBuy.pending.submitted)
+    s.ack(101); near(FP.dealBuy.done,1); assert(FP.dealBuy.phase=='complete')
+    FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('scrolling a changed DE buyout refreshes and reranks the table without submitting a purchase',function()
+    local s,f=wheelFixture()
+    FACTS[90002]={name='Second deal',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    local other=key(90002,20)
+    local scan=FP.NewDisenchantDealScan()
+    FP.CollectDisenchantDeal(scan,other,'item:90002',1,225,false)
+    FP.CommitDisenchantDeals(scan,FP.KeyString(other)); FP.DisenchantDealsTick()
+    near(f.rows[1].data.itemID,90001); near(f.rows[2].data.itemID,90002)
+    f.wheel:SetChecked(true); Click(f.wheel)
+    s.listings[1].buyoutAmount=280
+    local row=f.rows[1]; row:GetScript('OnMouseWheel')(row,-1)
+    assert(FP.scanner.job and FP.scanner.job.purpose=='disenchantDeals'); near(#FP.scanner.job.targets,1)
+    assert(not s.popup); near(#s.buys,0); s.responses(); s.tick()
+    near(f.rows[1].data.itemID,90002); near(f.rows[2].data.itemID,90001); near(f.rows[2].data.unit,250)
+    near(#s.buys,0); assert(not s.popup)
+    FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('scrolling a whole-stack DE deal cannot buy extra items',function()
+    local s,f=wheelFixture({offer(101,600,3),offer(102,250)})
+    f.wheel:SetChecked(true); Click(f.wheel)
+    near(f.rows[1].data.unitPurchaseQuantity,3)
+    local row=f.rows[1]; row:GetScript('OnMouseWheel')(row,-1)
+    near(#s.buys,0); assert(not s.popup)
+    FP.CancelScan(); FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('a restricted native button stays available for a manual click and cancelling releases the inline buyer',function()
+    local s,f=wheelFixture(nil,true)
+    f.wheel:SetChecked(true); Click(f.wheel)
+    local row=f.rows[1]; row:GetScript('OnMouseWheel')(row,-1)
+    near(#s.buys,0); assert(s.popup:IsShown() and FP.dealBuy.phase=='confirming' and not FP.dealBuyFrame:IsShown())
+    s.popup:Hide(); s.tick(); assert(FP.dealBuy.phase=='stopped' and not FP.DealBuyBusy())
+    FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
 FP.dealBuy=nil;FP.dealBuyAttempts=nil
 if FP.dealBuyFrame then FP.dealBuyFrame:Hide() end
 GetMoney,InCombatLockdown=originalMoney,originalCombat

@@ -227,6 +227,11 @@ test('both deal filters put sorting alongside affordability without covering any
             local search, minimum, affordable, caption, sort = FP.FrameBounds(panel.search), FP.FrameBounds(panel.minimum),
                 FP.FrameBounds(panel.affordable), FP.FrameBounds(panel.affordableLabel), FP.FrameBounds(panel.sort)
             near(sort.y, affordable.y); assert(search.x + search.w < minimum.x and minimum.x + minimum.w < affordable.x)
+            if panel.cap then
+                local cap, label, wheel = FP.FrameBounds(panel.cap), FP.FrameBounds(panel.capLabel), FP.FrameBounds(panel.wheel)
+                assert(minimum.x + minimum.w < label.x and label.x + label.w < cap.x and cap.x + cap.w < affordable.x)
+                assert(wheel.y + wheel.h < FP.FrameBounds(panel.rows[1]).y)
+            end
             assert(affordable.x + affordable.w <= caption.x and caption.x + caption.w < sort.x)
             local bounds = FP.FrameBounds(panel)
             assert(sort.x + sort.w <= bounds.x + bounds.w - 8 * panel:GetEffectiveScale() / UIParent:GetEffectiveScale())

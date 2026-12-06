@@ -59,7 +59,9 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     label(de and "Buy equipment for less than its expected disenchant material value, after the AH cut." or
         "Buy below vendor value, then collect the item and sell it to a merchant.", 12, -33, width(775), nil, muted)
     f.scan = button(de and "Scan equipment" or "Scan full AH", 12, -58, 145, start)
-    f.recheck = button("Recheck deals", 167, -58, 145, function() recheck() end)
+    f.recheck = button("Recheck deals", 167, -58, 145, function()
+        recheck(nil, de and FP.db.settings.disenchantDealMaxUnitPrice or nil)
+    end)
     f.scan:SetScript("OnEnter", function(self)
         FP.ShowHelpTooltip(self, de and "Scan equipment" or "Scan full AH", de and
             "Reads weapons and armour first, then their disenchant materials. Uses the full AH snapshot and its cooldown." or
@@ -67,6 +69,10 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     end)
     f.scan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.recheck:SetScript("OnEnter", function(self)
+        if de and FP.db.settings.disenchantDealMaxUnitPrice then
+            FP.ShowHelpTooltip(self, "Recheck matches", "Rechecks known items priced within your cap and reuses recent material quotes. Scan equipment to discover new listings.")
+            return
+        end
         FP.ShowHelpTooltip(self, "Recheck deals", "Refreshes known deals, including ones removed by an earlier check. Failed checks keep their previous prices. " ..
             (de and "Equipment is checked first, followed by its material prices." or "Use a full scan to discover new items."))
     end)
@@ -75,10 +81,10 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     f.lastScan = label("", 420, -65, width(367), nil, muted)
     f.status = label("", 12, -89, width(775), nil, muted); f.status:SetWordWrap(false)
     label("Find", 12, -121, 35)
-    f.search = FP.Entry(body, 49, y(-114), 135)
+    f.search = FP.Entry(body, 49, y(-114), de and 103 or 135)
     f.search:SetScript("OnTextChanged", function() f.page, f.selected = 1, nil; FP.RefreshVendorDealsUI() end)
-    label(de and "Min / DE (gold)" or "Min / item (gold)", 196, -121, 104)
-    f.minimum = FP.Entry(body, 304, y(-114), 60)
+    label(de and "Min profit (g)" or "Min / item (gold)", de and 164 or 196, -121, de and 82 or 104)
+    f.minimum = FP.Entry(body, de and 249 or 304, y(-114), de and 55 or 60)
     f.appliedMinimum = FP.db.settings[f.minimumSetting] or 0
     f.minimum:SetText(tostring(f.appliedMinimum / 10000))
     f.minimum:SetScript("OnEnterPressed", function(self)
@@ -89,9 +95,47 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         FP.db.settings[f.minimumSetting] = math.floor(value * 10000 + 0.5)
         f.inputError, f.page, f.selected = nil, 1, nil; self:ClearFocus(); FP.RefreshVendorDealsUI()
     end)
+    if de then
+        f.capLabel = label("Max cost (g)", 317, -121, 71)
+        f.cap = FP.Entry(body, 394, y(-114), 62)
+        f.cap:SetMaxLetters(14)
+        f.appliedCap = FP.db.settings.disenchantDealMaxUnitPrice
+        f.cap:SetText(FP.GoldCapText(f.appliedCap))
+        local function applyCap(self)
+            local ok, value = FP.ParseGoldCap(self:GetText())
+            if not ok then f.inputError = value; FP.RefreshVendorDealsUI(); return false end
+            if FP.db.settings.disenchantDealMaxUnitPrice ~= value then
+                FP.db.settings.disenchantDealMaxUnitPrice = value
+                if FP.dealBuy and FP.dealBuy.mode == "disenchant" and FP.DealBuyBusy() then
+                    FP.StopDealBuy("The price cap changed. Review a new purchase.")
+                end
+            end
+            f.inputError = nil
+            FP.RefreshVendorDealsUI()
+            return true
+        end
+        f.cap:SetScript("OnEnterPressed", function(self) if applyCap(self) then self:ClearFocus() end end)
+        f.cap:SetScript("OnEditFocusLost", applyCap)
+        f.cap:SetScript("OnEscapePressed", function(self) self:SetText(FP.GoldCapText(f.appliedCap)); self:ClearFocus() end)
+        f.cap:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Maximum buyout per item", "Enter a cap in gold. 0.25 means 25 silver per item. Clear the field to include every price. The Buy helper and scroll buying check the cap again against current listings.")
+        end)
+        f.cap:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.wheel = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        f.wheel:SetSize(26, 26); f.wheel:SetPoint("TOPLEFT", 600, y(-142))
+        f.wheelLabel = label("Scroll buys one", 629, -148, 130)
+        f.wheel:SetScript("OnClick", function(self)
+            FP.db.settings.disenchantWheelBuy = self:GetChecked() == true
+            FP.RefreshVendorDealsUI()
+        end)
+        f.wheel:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over a deal to buy one at the displayed price. An expired or changed quote starts a fresh check and updates the list. WoW may require its purchase confirmation click.")
+        end)
+        f.wheel:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     f.affordable = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
-    f.affordable:SetSize(26, 26); f.affordable:SetPoint("TOPLEFT", 374, y(-114))
-    f.affordableLabel = label("Can afford a purchase", 404, -121, 132)
+    f.affordable:SetSize(26, 26); f.affordable:SetPoint("TOPLEFT", de and 467 or 374, y(-114))
+    f.affordableLabel = label(de and "Can afford" or "Can afford a purchase", de and 497 or 404, -121, de and 83 or 132)
     f.affordableLabel:SetWordWrap(false)
     f.appliedAffordable = FP.db.settings[f.affordableSetting] == true
     f.affordable:SetChecked(f.appliedAffordable)
@@ -99,7 +143,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         FP.db.settings[f.affordableSetting] = self:GetChecked() == true
         f.page, f.selected = 1, nil; FP.RefreshVendorDealsUI()
     end)
-    f.sort = button("", 548, -114, width(240), function()
+    f.sort = button("", de and 592 or 548, -114, width(de and 196 or 240), function()
         FP.db.settings[f.sortSetting] = dealSorts[sortIndex(f.sortSetting) % #dealSorts + 1].key
         f.page, f.selected = 1, nil; FP.RefreshVendorDealsUI()
     end)
@@ -108,7 +152,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             "Click to cycle: highest " .. (de and "average " or "") .. "profit per item, lowest unit buyout, or item name.")
     end)
     f.sort:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    f.summary = label("", 12, -148, width(775), nil, gold)
+    f.summary = label("", 12, -148, de and 575 or width(775), nil, gold)
     local columns = de and {{"ITEM", 18, 250}, {"BUYOUT / ITEM", 290, 108}, {"DE NET / ITEM", 410, 108},
         {"AVG PROFIT / DE", 530, 118}, {"EST. / 100", 660, width(123)}} or
         {{"ITEM", 18, 300}, {"BUYOUT / ITEM", 330, 135}, {"VENDOR / ITEM", 480, 135}, {"PROFIT / ITEM", 630, width(155)}}
@@ -129,6 +173,14 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         row.profit = FP.Label(row, "", de and 518 or 618, -8, de and 118 or width(153)); row.profit:SetWordWrap(false)
         if de then row.profit100 = FP.Label(row, "", 648, -8, width(123)); row.profit100:SetWordWrap(false) end
         row:SetScript("OnClick", function() f.selected = row.identity; FP.RefreshVendorDealsUI() end)
+        if de then
+            row:SetScript("OnMouseWheel", function(self, delta)
+                if delta < 0 and self:IsVisible() and self.data then
+                    FP.BuyDisenchantFromWheel(self.data)
+                    FP.RefreshVendorDealsUI()
+                end
+            end)
+        end
         row:SetScript("OnEnter", function(self)
             if not self.data or not GameTooltip then return end
             local lines = {}; FP.TooltipSection(lines, FP.ItemLabel(self.data.itemID, self.data.name, self.data.link))
@@ -210,7 +262,14 @@ local function refresh(f)
         f.appliedAffordable = affordable; f.affordable:SetChecked(affordable)
         f.page, f.selected = 1, nil
     end
-    local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), FP.db.settings[f.minimumSetting], f.affordable:GetChecked())
+    local cap = de and FP.db.settings.disenchantDealMaxUnitPrice or nil
+    if f.cap and f.appliedCap ~= cap then
+        f.appliedCap = cap; f.cap:SetText(FP.GoldCapText(cap))
+        f.page, f.selected = 1, nil
+    end
+    local wheel = de and FP.db.settings.disenchantWheelBuy == true
+    if f.wheel and f.wheel:GetChecked() ~= wheel then f.wheel:SetChecked(wheel) end
+    local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), minimum, f.affordable:GetChecked(), cap)
     local count, missing = #rows, 0
     for _, number in pairs(live and live.missing or db and db.missing or {}) do missing = missing + number end
     local queued = 0
@@ -226,6 +285,7 @@ local function refresh(f)
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
     local busy = FP.CancelBatchBusy() or FP.DealBuyBusy()
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
+    if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
     f.recheck:SetEnabled(FP.ahOpen and not running and not busy and (de and FP.HasDisenchantRecheck() or not de and FP.HasVendorRecheck()))
     f.stop:SetEnabled(running or FP.FullScanPending())
     local status = FP.scanner.message
@@ -259,6 +319,7 @@ local function refresh(f)
     for i, button in ipairs(f.rows) do
         local row = rows[(f.page - 1) * pageSize + i]
         button:SetShown(row ~= nil); button.identity = row and row.identity; button.data = row
+        if de then button:EnableMouseWheel(wheel and FP.ahOpen and row ~= nil) end
         if row then
             button.icon:SetTexture(FP.ItemIcon(row.itemID, row.link))
             FP.PaintRow(button, f.selected == row.identity, i)

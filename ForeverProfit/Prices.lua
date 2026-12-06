@@ -1,5 +1,26 @@
 local _, FP = ...
 
+function FP.PriceCap(value)
+    return FP.Positive(value) and value <= 1000000000000 and value == math.floor(value) and value or nil
+end
+
+function FP.ParseGoldCap(value)
+    if type(value) ~= "string" then return false, "Enter the cap as a gold amount." end
+    local text = value:match("^%s*(.-)%s*$")
+    if text == "" then return true end
+    local gold, fraction = text:match("^(%d*)%.(%d+)$")
+    if not gold then gold, fraction = text:match("^(%d+)$"), "" end
+    if gold and #fraction <= 4 then
+        local cap = FP.PriceCap((tonumber(gold) or 0) * 10000 + (tonumber(fraction) or 0) * 10 ^ (4 - #fraction))
+        if cap then return true, cap end
+    end
+    return false, "Enter a positive cap in gold (up to four decimals), or clear it."
+end
+
+function FP.GoldCapText(cap)
+    return cap and (string.format("%.4f", cap / 10000):gsub("0+$", ""):gsub("%.$", "")) or ""
+end
+
 -- Actual auction observations only, without manual or merchant purchase prices.
 local function auctionPrice(itemID, itemLink, exactKey, facts)
     local now = time()

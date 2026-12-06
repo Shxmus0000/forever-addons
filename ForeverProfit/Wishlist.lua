@@ -1,27 +1,7 @@
 local _, FP = ...
 local limit = 200
-local maxCap, dealQuoteAge = 1000000000000, 120
-
-local function priceCap(value)
-    return FP.Positive(value) and value <= maxCap and value == math.floor(value) and value or nil
-end
-
-local function capInput(value)
-    if type(value) ~= "string" then return false, "Enter the cap as a gold amount." end
-    local text = value:match("^%s*(.-)%s*$")
-    if text == "" then return true end
-    local gold, fraction = text:match("^(%d*)%.(%d+)$")
-    if not gold then gold, fraction = text:match("^(%d+)$"), "" end
-    if gold and #fraction <= 4 then
-        local cap = priceCap((tonumber(gold) or 0) * 10000 + (tonumber(fraction) or 0) * 10 ^ (4 - #fraction))
-        if cap then return true, cap end
-    end
-    return false, "Enter a positive cap in gold (up to four decimals), or clear it."
-end
-
-local function capText(cap)
-    return cap and (string.format("%.4f", cap / 10000):gsub("0+$", ""):gsub("%.$", "")) or ""
-end
+local dealQuoteAge = 120
+local priceCap, capInput, capText = FP.PriceCap, FP.ParseGoldCap, FP.GoldCapText
 
 local function records()
     if type(FP.db.wishlist) ~= "table" then FP.db.wishlist = {} end

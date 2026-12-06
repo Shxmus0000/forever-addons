@@ -164,6 +164,20 @@ test('DE committed filters follow the active host without erasing an unfinished 
     assert(f.minimum:GetText()=='0.004' and not f.current)
 end)
 
+test('the DE maximum gold cost persists across hosts and can be cleared', function()
+    auction(); DisenchantDealsFixture().finish(); FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    f.cap:SetText('0.02'); f.cap:GetScript('OnEnterPressed')(f.cap)
+    near(FP.db.settings.disenchantDealMaxUnitPrice,200); assert(not f.current and f.recheck:GetText()=='Recheck matches')
+    f.cap:SetText('2s'); f.cap:GetScript('OnEnterPressed')(f.cap)
+    near(FP.db.settings.disenchantDealMaxUnitPrice,200); assert(f.inputError)
+    FP.Navigate('deals','disenchant',true); local standalone=FP.frame.disenchantDeals
+    assert(standalone.cap:GetText()=='0.02' and not standalone.current)
+    standalone.cap:SetText(''); standalone.cap:GetScript('OnEnterPressed')(standalone.cap)
+    assert(not FP.db.settings.disenchantDealMaxUnitPrice and standalone.current)
+    FP.frame:Hide()
+end)
+
 test('recipe buying rows show the pattern icon', function()
     icons(); RecipeMarketFixture(); FP.ShowRecipeMarket(165)
     local panel=AuctionHouseFrame.ForeverProfitRecipeMarket.panel

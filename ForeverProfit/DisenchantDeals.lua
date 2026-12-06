@@ -402,13 +402,13 @@ function FP.DisenchantDealsTick()
     if changed and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
 end
 
-function FP.DisenchantDealRows(search, minimum, affordable)
+function FP.DisenchantDealRows(search, minimum, affordable, cap)
     local source, rows = FP.DealDisplayRows("disenchantDeals"), {}
     search = (search or ""):lower(); minimum = FP.Finite(minimum) and math.max(0, minimum) or 0
     local money = FP.Call(GetMoney) or 0
     for _, row in pairs(source) do
         if not row.ownershipUnverified and row.cut == FP.db.settings.cut and time() <= row.validUntil and
-            FP.Positive(row.averageProfit) and row.averageProfit >= minimum and
+            FP.Positive(row.averageProfit) and row.averageProfit >= minimum and (not cap or row.unit <= cap) and
             (search == "" or row.name:lower():find(search, 1, true)) and (not affordable or row.minimumCost <= money) and
             FP.DisenchantEligibility(row.key, row.link, nil, "cached") == true and FP.LiveDisenchantRowCurrent(row) then rows[#rows + 1] = row end
     end
@@ -439,16 +439,21 @@ function FP.HasDisenchantRecheck()
     return db and (next(db.watch) or next(db.groups) or next(db.materials)) ~= nil
 end
 
-function FP.RecheckDisenchantDeals(identity)
+function FP.RecheckDisenchantDeals(identity, cap)
     local db, materials, targets = database(), {}, {}; if not db then return false end
     local candidates = identity and {[identity] = db.groups[identity] or db.watch[identity]} or db.watch
     for id, candidate in pairs(candidates) do
         local group = db.groups[id] or candidate
-        if FP.DisenchantEligibility(group.key, group.link, nil, "cached") ~= false then
+        local unit = group.unit or db.rows[id] and db.rows[id].unit
+        if (not cap or not FP.Positive(unit) or unit <= cap) and FP.DisenchantEligibility(group.key, group.link, nil, "cached") ~= false then
             targets[#targets + 1] = {itemID = group.key.itemID, key = group.key, link = group.link, identity = id,
                 dealEquipment = true, profit = db.rows[id] and db.rows[id].averageProfit or candidate.profit or 0}
             for _, material in ipairs(group.materialIDs or FP.DisenchantMaterials(group.key, group.link)) do materials[material] = true end
         end
+    end
+    if cap and #targets == 0 and next(candidates) then
+        FP.ScannerStatus("No saved deals match this cap. Scan equipment for new deals or clear the cap to recheck all known items.")
+        return false
     end
     -- With no priced deals yet, refresh the small material set and revalue the
     -- saved equipment. Never silently launch thousands of item searches.
@@ -462,7 +467,13 @@ function FP.RecheckDisenchantDeals(identity)
         return a.identity < b.identity
     end)
     local sorted = {}; for id in pairs(materials) do sorted[#sorted + 1] = id end; table.sort(sorted)
-    for _, id in ipairs(sorted) do local key = FP.ItemKey(id); targets[#targets + 1] = {itemID = id, key = key, identity = FP.KeyString(key)} end
+    local reuseMaterials = cap and #targets > 0
+    for _, id in ipairs(sorted) do
+        local price = reuseMaterials and FP.DisenchantMarketPrice(id)
+        if not price or price.stale or not FP.SellingFresh(price.at) then
+            local key = FP.ItemKey(id); targets[#targets + 1] = {itemID = id, key = key, identity = FP.KeyString(key)}
+        end
+    end
     if #targets == 0 then FP.ScannerStatus("Scan the full AH to find disenchantable items first."); return false end
     return FP.StartTargetScan("disenchant deals", nil, {targets = targets, purpose = "disenchantDeals"})
 end

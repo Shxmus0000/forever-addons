@@ -54,6 +54,16 @@ test('DE rechecks do not query thousands of non-deal equipment candidates',funct
     FP.CancelScan()
 end)
 
+test('capped DE rechecks skip expensive known items and reuse recent material quotes',function()
+    local s=DisenchantDealsFixture({{id=90001,buyout=200},{id=90002,buyout=300}})
+    FACTS[90002]={name='Costlier armor',quality=2,class=4,level=20,gear=true}
+    s.finish(); near(#FP.DisenchantDealRows(),2)
+    assert(FP.RecheckDisenchantDeals(nil,200)); near(#S.job.targets,1); near(S.job.targets[1].itemID,90001)
+    FP.CancelScan(); NOW=NOW+601
+    assert(FP.RecheckDisenchantDeals(nil,200)); near(#S.job.targets,4); near(S.job.targets[1].itemID,90001)
+    FP.CancelScan()
+end)
+
 test('unpriced DE snapshots refresh material dependencies without an equipment query storm',function()
     DisenchantDealsFixture({{id=90001,buyout=400}}).finish();near(#FP.DisenchantDealRows(),0)
     assert(FP.RecheckDisenchantDeals());near(#S.job.targets,3)
@@ -187,6 +197,15 @@ test('focused scans do not wait for unrelated cold metadata or include bags and 
     C_Item.GetItemInfoInstant=function(id) return id,'','','',1,id==80002 and 1 or 7,1 end
     s.finish();assert(not S.job);near(#FP.DisenchantDealRows(),1);near(s.loads,0)
     C_Item.GetItemInfoInstant=originalInstant
+end)
+
+test('DE equipment scanning skips link reads for unrelated rows and reads each material link once',function()
+    local rows={{id=90001,buyout=200}}
+    for index=2,301 do rows[index]={id=80001,buyout=25} end
+    local s=DisenchantDealsFixture(rows); FACTS[80001]={name='Unrelated item',class=7}
+    local getLink=C_AuctionHouse.GetReplicateItemLink
+    local reads=0; C_AuctionHouse.GetReplicateItemLink=function(i) reads=reads+1; return getLink(i) end
+    s.finish(); near(reads,4); near(#FP.DisenchantDealRows(),1)
 end)
 
 test('normal vendor full scans still cover every category after focused DE scans',function()

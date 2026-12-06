@@ -1,4 +1,4 @@
-# Forever Profit 0.48.0
+# Forever Profit 0.49.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -8,23 +8,13 @@ At the auction house, **Buy entire plan** prepares each missing material in turn
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
 
-## Changes in 0.48.0
+## Changes in 0.49.0
 
-**Flips** shows preliminary candidates as soon as it has enough price bands from the auctions it has read. Results update while other listings are still being read or waiting for item data. Review a candidate to check its current price and resale comparison. The scroll-buy queue takes the results shown when you arm it and rechecks each item live.
+On the Auction House **Disenchanting** tab, enter a **Max cost (g)** per item. `0.25` means 25 silver. The table and addon buy helper use that limit alongside the minimum estimated profit. **Recheck matches** checks known deals within the cap and can reuse recent material prices. **Scan equipment** discovers new matches and skips unnecessary item-link reads for unrelated listings.
 
-If WoW returns a partial snapshot, resolved candidates can still be reviewed within that auction-house visit. The shared price cache keeps its existing completeness checks. The server still sends the full market snapshot as one response. Reload the UI to update.
+Opt in to **Scroll buys one**, then scroll down over a deal. With a fresh matching buyout and material value, the wheel attempts to submit one item through WoW's purchase action. An expired or changed quote refreshes the row and its ranking. Scroll again after reviewing the changed result. Whole stacks use the regular quantity helper. WoW can still require its native confirmation click for a restricted action.
 
-## Changes in 0.47.0
-
-Click **Flips** beside **Saved filters** on the auction house's **Buy** page to open the market scanner. Use **Scan market** to discover opportunities. Reload the UI after updating.
-
-## Changes in 0.46.0
-
-Open **Flips** with `/fprofit flips` and click **Scan market**. The full auction house snapshot looks for cheap buyouts without an item name or wishlist. Candidates have two higher price bands and are ranked by estimated profit on the cheapest band. Recent price history can lower the resale estimate. The default screen requires at least 5 silver estimated profit and a 20% return after the AH cut. Prices are asking prices and relisting costs are separate.
-
-Enter a total **Budget (g)** and click **Arm scroll buying**. Hover over the purchase strip and scroll down once per ready buyout. The queue checks the next item live, stays within the budget, and waits for the purchase receipt before advancing. A failed or blocked purchase uses WoW's native dialog when available. **Review** lets you check individual rows manually.
-
-Fully exit and restart WoW after installing so it loads the new modules. Market scans use the game's full-scan cooldown.
+Removed the Flips panel and shortcut. Fully exit and restart WoW after updating so it reads the revised manifest.
 
 ## Changes in 0.45.0
 
