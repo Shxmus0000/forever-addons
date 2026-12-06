@@ -100,6 +100,8 @@ function FP.CommodityDealBuyEvent(job, event, a, b)
     if job.phase == "stopped" then
         if (event == "COMMODITY_PURCHASED" and a == job.key.itemID) or event == "COMMODITY_PURCHASE_SUCCEEDED" then
             finish(job, pending, FP.commodityPurchaseIntent)
+        elseif event == "COMMODITY_PURCHASE_FAILED" then
+            FP.RejectDealBuy(job, "The purchase failed. Reopen the buyer to retry.")
         end
         return
     end
@@ -110,7 +112,9 @@ function FP.CommodityDealBuyEvent(job, event, a, b)
         else pending.quotedCost = b end
     elseif (event == "COMMODITY_PURCHASED" and a == job.key.itemID) or event == "COMMODITY_PURCHASE_SUCCEEDED" then
         finish(job, pending, FP.commodityPurchaseIntent)
-    elseif event == "COMMODITY_PRICE_UNAVAILABLE" or event == "COMMODITY_PURCHASE_FAILED" then
+    elseif event == "COMMODITY_PURCHASE_FAILED" then
+        FP.RejectDealBuy(job, "The purchase failed. Refresh prices to retry.")
+    elseif event == "COMMODITY_PRICE_UNAVAILABLE" then
         if not pending.submitted then FP.RejectDealBuy(job, "This quantity is no longer available. Refresh prices to try again.")
         else
             job.phase, job.closePopup = "paused", pending

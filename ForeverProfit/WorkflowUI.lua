@@ -28,8 +28,12 @@ local function createGuide()
     f.primary = FP.Button(f, "Next step", 12, -201, 350, function() FP.WorkflowAction(f.state) end)
     FP.Emphasize(f.primary)
     f.keep = FP.Button(f, "Keep instead", 248, -201, 114, function() FP.WorkflowAction(f.state, true) end)
-    f.shopping = FP.Button(f, "Shopping", 12, -233, 111, function() FP.ShowWindow("shopping") end)
-    f.queue = FP.Button(f, "Craft queue", 131, -233, 111, function() FP.ShowTools("queue") end)
+    f.shopping = FP.Button(f, "Shopping", 12, -233, 111, function()
+        if f.state.checkout then FP.WorkflowAction(f.state, false, "pause") else FP.ShowWindow("shopping") end
+    end)
+    f.queue = FP.Button(f, "Craft queue", 131, -233, 111, function()
+        if f.state.checkout then FP.WorkflowAction(f.state, false, "skip") else FP.ShowTools("queue") end
+    end)
     f.history = FP.Button(f, "Profit history", 250, -233, 112, function() FP.ShowTools("profit") end)
     FP.RegisterLayoutPanel(f, "workflow", "Next step")
     return f
@@ -58,6 +62,12 @@ function FP.RefreshWorkflowUI()
     local icon = state.itemID and FP.ItemIcon(state.itemID) or (recipe and FP.RecipeIcon(recipe))
     f.detail:SetText(icon and not state.vendor and FP.IconText(icon, state.message) or state.message)
     f.progress:SetText(FP.workflowNotice or state.progress)
+    f.shopping:SetText(state.checkout and (state.itemID and "Pause checkout" or "Back to guide") or "Shopping")
+    f.shopping:SetEnabled(not state.checkout or state.canPause)
+    f.queue:SetText(state.checkout and "Skip material" or "Craft queue")
+    f.queue:SetShown(not state.checkout or state.itemID ~= nil)
+    f.queue:SetEnabled(not state.checkout or state.canSkip)
+    f.history:SetShown(not state.checkout)
     -- Allow long localized item/character names to wrap without hiding the action.
     local y = 68
     for _, text in ipairs({f.title, f.detail, f.progress}) do

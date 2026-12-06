@@ -48,11 +48,11 @@ local function currentSkill(name)
     return math.min(300, math.max(1, P.Skill(name) or 1))
 end
 
-local function build(name, range, stock)
+local function build(name, range, stock, bagsOnly)
     local skill, cap = P.Skill(name)
     local first = range.manual and range.first or math.min(300, math.max(1, skill or 1))
     return P.Build(name, math.min(first, range.target), range.target, {
-        cap = cap, useBags = stock, countItem = stock and api and api.CountStock or nil
+        cap = cap, useBags = stock, countItem = stock and not bagsOnly and api and api.CountStock or nil
     }), first
 end
 
@@ -267,7 +267,8 @@ local function create()
         if not apply() then return end
         if not api then status:SetText("Enable Forever Profit 0.40 or later to buy this plan."); return end
         local name, range = profession, db.ranges[profession]
-        api.Buy(planKey(name, range), function() return build(name, range, true).shopping end)
+        api.Buy(planKey(name, range), function(bagsOnly) return build(name, range, true, bagsOnly).shopping end,
+            {profession = name, first = range.first, manual = range.manual, target = range.target})
         render(false)
     end)
     buyButton:SetShown(api ~= nil)
@@ -298,7 +299,12 @@ end
 local function openView(context)
     if not window then create() end
     window:Show()
-    if type(context) == "number" then
+    if type(context) == "table" and P.routes[context.profession] then
+        db.ranges[context.profession] = {first = context.first, manual = context.manual, target = context.target}
+        tab = "Craft order"
+        for key, b in pairs(tabs) do selected(b, key == tab) end
+        choose(context.profession)
+    elseif type(context) == "number" then
         local info = C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID and C_TradeSkillUI.GetProfessionInfoBySkillLineID(context)
         for _, name in ipairs(P.order) do
             if P.routes[name].id == context or (info and P.routes[name].id == info.parentProfessionID) then choose(name); break end

@@ -43,6 +43,8 @@ local basket
 local function report(message)
     basket.message = message
     FP.professionPlans.changed()
+    FP.workflowNotice = nil
+    FP.RefreshWorkflowUI()
 end
 
 function API.Status(key)
@@ -115,17 +117,105 @@ local function advance(playerClick)
     end
     basket.current, basket.finished = nil, true
     local skipped = 0
-    for id in pairs(basket.skipped) do if outstanding(id, needs) > 0 then skipped = skipped + 1 end end
-    if skipped > 0 then report(skipped .. (skipped == 1 and " material skipped." or " materials skipped.") .. " Click Buy entire plan to retry.")
-    elseif next(needs) then report("Shopping list finished. Click Buy entire plan to recheck outstanding materials.")
-    else report("All materials covered. Collect auction purchases from your mailbox.") end
+    for id in pairs(basket.skipped) do
+        if outstanding(id, needs) > 0 then skipped = skipped + 1 else basket.skipped[id] = nil end
+    end
+    if skipped > 0 then
+        report(skipped .. (skipped == 1 and " material skipped." or " materials skipped.") .. " Click Buy entire plan to retry.")
+        return
+    end
+    for _, qty in pairs(needs) do
+        if qty > 0 then
+            report("Shopping list finished. Click Buy entire plan to recheck outstanding materials.")
+            return
+        end
+    end
+    basket.covered = true
+    report("All materials covered. Collect any auction purchases from your mailbox.")
+end
+
+-- The guide and the purchase helper share one basket, one quote and one receipt handler.
+function FP.PlanCheckoutStep()
+    if not basket or not basket.guiding then return end
+    local id, job = basket.current, basket.job
+    local step = {checkout = basket, checkoutJob = job, stage = "Buy", itemID = id, enabled = true,
+        title = id and ("Buy " .. FP.ItemName(id)) or "Profession plan checkout",
+        progress = basket.context and (basket.context.profession .. " / target " .. basket.context.target) or "Profession plan",
+        message = basket.message or "", action = "planReturn", label = "Return to skill plan"}
+    step.canPause = not basket.vendorPending and not (job and job.pending)
+    step.canSkip = step.canPause and id ~= nil and not (job and job.phase == "complete")
+    if basket.finished then
+        step.stage = "Done"
+        step.label = "View craft order"
+        if not basket.covered then
+            step.title, step.action, step.label = "Review remaining materials", "planContinue", "Retry remaining materials"
+        elseif basket.context then
+            local collect = next(basket.needs(true)) ~= nil
+            step.stage = collect and "Collect" or "Craft"
+            step.title = collect and "Collect your profession materials" or "Materials ready for crafting"
+            step.message = collect and "Collect the remaining materials from your mailbox, then follow the craft order." or
+                "Your materials are in your bags. Follow the craft order in your skill plan."
+        end
+    elseif basket.vendorPending then
+        step.enabled, step.label = false, "Waiting for merchant purchase"
+    elseif job and job == FP.dealBuy then
+        step.message = job.message or step.message
+        step.progress = step.progress .. " / bought " .. job.done .. " of " .. job.requested
+        if job.pending or job.phase == "scanning" or job.phase == "refreshing" or job.phase == "complete" then
+            step.enabled = false
+            step.label = job.pending and (job.pending.submitted and "Waiting for receipt" or "Confirm in WoW") or
+                (job.phase == "complete" and "Preparing next material" or "Checking prices")
+        elseif job.phase == "ready" and job.plan and job.plan.items[1] then
+            local offer = job.plan.items[1]
+            local ready, wait = FP.DealBuyReadiness(job)
+            step.enabled, step.action = ready, "planOffer"
+            step.quantity, step.cost, step.auctionID = offer.quantity, offer.buyoutAmount, offer.auctionID
+            step.label = wait or ("Review " .. offer.quantity .. " for " .. FP.Money(offer.buyoutAmount))
+        elseif job.phase == "paused" then
+            step.action, step.label, step.enabled = "planRefresh", "Refresh material prices", FP.ahOpen
+        end
+    elseif id then
+        local book = FP.professionPlans.vendorBooks[id]
+        if book and merchantBook(id, book) then
+            step.action, step.label = "planContinue", "Buy pattern from merchant"
+        elseif not book and FP.ahOpen then
+            step.action, step.label = "planContinue", "Continue checkout"
+        end
+    end
+    return step
+end
+
+function FP.PlanCheckoutAction(step, control)
+    if control == "skip" then
+        if not step.canSkip then return false end
+        API.Skip(basket.key)
+        return true
+    elseif control == "pause" then
+        if not step.canPause then return false end
+        basket.guiding = false
+        if basket.job and FP.dealBuy == basket.job then
+            credit(basket.job)
+            FP.StopDealBuy()
+            hideHelper()
+            basket.job = nil
+        end
+        if basket.finished then FP.RefreshWorkflowUI()
+        else report("Checkout paused. Click Buy entire plan to continue.") end
+        return true
+    end
+    if step.action == "planOffer" then return FP.BuyNextDealAuction() end
+    if step.action == "planRefresh" then return FP.RefreshDealBuy(true) end
+    if step.action == "planContinue" then API.Buy(basket.key, basket.needs, basket.context); return true end
+    basket.guiding = false
+    return FP.OpenProfessionPlans(basket.context)
 end
 
 function FP.PlanOfferStillNeeded(job)
     if job.checkout ~= basket then return false end
     credit(job)
     if outstanding(job.key.itemID, basket.needs()) >= job.requested - job.done then return true end
-    FP.StopDealBuy("Skill or inventory changed. Reopen Buy entire plan to review the remaining quantity.")
+    job.recheckPlan = true
+    FP.StopDealBuy("Skill or inventory changed. Rechecking the remaining materials.")
     report(job.message)
     return false
 end
@@ -147,12 +237,17 @@ function FP.PlanCheckoutTick()
     local job = basket.job
     if not job then return end
     credit(job)
-    if job.phase == "complete" then
+    if job.phase == "complete" or job.recheckPlan and job.phase == "stopped" and not job.pending then
         basket.job = nil
-        if job == FP.dealBuy then hideHelper() end
+        if job == FP.dealBuy then
+            -- Let the previous dialog finish its native search refresh before handing the channel to the next material.
+            if job.closePopup then FP.DealBuyTick() end
+            hideHelper()
+        end
         advance(false)
     elseif job.phase == "stopped" and not job.pending then
         basket.job = nil
+        basket.guiding = false
         report("Checkout paused. Click Buy entire plan to continue.")
     end
 end
@@ -178,7 +273,7 @@ function FP.SkipCurrentPlanMaterial()
     if basket then API.Skip(basket.key) end
 end
 
-function API.Buy(key, needs)
+function API.Buy(key, needs, context)
     if basket and basket.vendorPending then report("Waiting for the merchant purchase."); return end
     local active = FP.dealBuy
     -- A newly generated range supersedes its old unsubmitted basket. Keep any
@@ -193,9 +288,16 @@ function API.Buy(key, needs)
         active = FP.dealBuy
     end
     if active and (active.pending or FP.DealBuyBusy()) then
-        FP.ShowDealBuyUI()
-        if not active.checkout or active.checkout.key ~= key then FP.Say("Close the current buyer before starting another plan.") end
+        if not active.pending then FP.ShowDealBuyUI() end
+        if not active.checkout or active.checkout.key ~= key then
+            FP.Say(active.pending and "Finish the current purchase confirmation and wait for its receipt before switching plans." or
+                "Close the current buyer before starting another plan.")
+        end
         return
+    end
+    if basket and basket.key == key and basket.finished and next(basket.skipped) then
+        -- Retry skipped lines with the original receipt limits, even if the mailbox is still updating.
+        basket.skipped, basket.finished = {}, false
     end
     if not basket or basket.key ~= key or basket.finished then
         local initial, order = needs(), {}
@@ -205,7 +307,8 @@ function API.Buy(key, needs)
             if (books[a] ~= nil) ~= (books[b] ~= nil) then return books[a] == nil end
             return a < b
         end)
-        basket = {key = key, needs = needs, initial = initial, order = order, received = {}, skipped = {}}
+        basket = {key = key, needs = needs, context = context, initial = initial, order = order, received = {}, skipped = {}}
     end
+    basket.guiding = true
     advance(true)
 end

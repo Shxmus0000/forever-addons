@@ -164,6 +164,8 @@ local function sellingStep(state, row)
 end
 
 function FP.WorkflowState()
+    local checkout = FP.PlanCheckoutStep()
+    if checkout then return checkout end
     local list, outputs, totals = FP.BuildShoppingList(), FP.WorkflowOutputs()
     FP.CleanupVendorWaypoint(list)
     local planned, unavailable = rawPlans()
@@ -263,25 +265,29 @@ end
 
 local function signature(state)
     local parts = {state.stage, state.action, state.itemID or "", state.owner or "", state.recipeID or "", state.quantity or "",
-        state.identity or "", state.output and state.output.id or "", state.vendor and state.vendor.key or ""}
+        state.identity or "", state.output and state.output.id or "", state.vendor and state.vendor.key or "",
+        state.cost or "", state.auctionID or ""}
     for _, target in ipairs(state.targets or {}) do parts[#parts + 1] = target.identity end
     return table.concat(parts, ":")
 end
 
-function FP.WorkflowAction(expected, keep)
+function FP.WorkflowAction(expected, keep, checkoutControl)
     local state = FP.WorkflowState()
-    if not expected or signature(state) ~= signature(expected) then
+    if not expected or state.checkout ~= expected.checkout or state.checkoutJob ~= expected.checkoutJob or
+        signature(state) ~= signature(expected) then
         FP.workflowNotice = "The next step changed. Review it and click again."
         FP.RefreshWorkflowUI(); return false
     end
     if FP.Call(InCombatLockdown) then FP.workflowNotice = "Continue after combat."; FP.RefreshWorkflowUI(); return false end
     FP.workflowNotice = nil
+    if state.checkout and checkoutControl then return FP.PlanCheckoutAction(state, checkoutControl) end
     if keep and state.canKeep then
         local row = state.output
         row.kept, row.pending = row.kept + row.pending, 0
         FP.Refresh(); return true
     end
     if not state.enabled then return false end
+    if state.checkout then return FP.PlanCheckoutAction(state) end
     if state.action == "scan" then
         FP.ShowWindow("shopping")
         return FP.StartTargetScan("workflow", nil, {targets = state.targets, purpose = "workflow"})

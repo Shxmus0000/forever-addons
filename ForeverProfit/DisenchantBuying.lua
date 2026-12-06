@@ -45,6 +45,7 @@ local function update(job, message)
         FP.ReleasePurchaseScanHold()
     end
     if FP.RefreshDealBuyUI then FP.RefreshDealBuyUI() end
+    if job.checkout then FP.RefreshWorkflowUI() end
     if FP.RefreshAuctionBuyControls then FP.RefreshAuctionBuyControls() end
     if (job.phase == "complete" or job.phase == "stopped") and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
 end
@@ -244,7 +245,8 @@ end
 function FP.RejectDealBuy(job, message)
     local pending = job.pending
     if pending and pending.intent then pending.intent.dismissed = true end
-    job.pending, job.phase, job.plan = nil, "paused", nil
+    job.pending, job.plan = nil, nil
+    if job.phase ~= "stopped" then job.phase = "paused" end
     closeConfirmation(pending)
     update(job, message)
 end
