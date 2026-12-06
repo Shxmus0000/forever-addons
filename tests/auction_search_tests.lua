@@ -421,9 +421,21 @@ test('price filter controls and two-row search strip leave space for native list
     local function right(control) return select(2,control:GetPoint(1)) + control:GetWidth() end
     assert(right(f.minimum) < select(2,f.maximum:GetPoint(1)))
     assert(right(f.maximum) < f:GetWidth()-f.scan:GetWidth())
-    assert(f.status:GetWidth() < f:GetWidth()-f.presets:GetWidth())
+    assert(f.status:GetWidth() < f:GetWidth()-f.presets:GetWidth()-f.flips:GetWidth())
+    local point, relative, anchor, x = f.flips:GetPoint(1)
+    assert(point=='RIGHT' and relative==f.presets and anchor=='LEFT' and x<0)
     FP.SetAuctionSearchPrices(1,200); FP.SetAuctionDisenchantSort('desc')
     local count=#FRAMES; FP.AttachAuctionSearchFilter(); near(#FRAMES,count)
+end)
+
+test('the auction house Flips button opens the market scanner without running a scan or changing filters', function()
+    local s=AuctionSearchFixture(); FP.SetAuctionSearchPrices(10,2500)
+    local job=FP.scanner.job; local queryCount=s.queries
+    assert(s.filter.flips:IsVisible()); Click(s.filter.flips)
+    assert(FP.frame.section=='flips' and FP.flipFrame:IsVisible())
+    assert(FP.scanner.job==job and s.queries==queryCount and not FP.flipBatch)
+    near(FP.db.settings.auctionSearchMinPrice,10); near(FP.db.settings.auctionSearchMaxPrice,2500)
+    FP.frame:Hide()
 end)
 
 FP.db.settings.auctionDisenchantProfit=false; FP.db.settings.auctionDisenchantSort=nil

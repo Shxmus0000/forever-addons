@@ -328,6 +328,8 @@ function FP.AttachAuctionSearchFilter()
     s.status:SetWordWrap(false)
     s.presets = FP.Button(s, "Saved filters", 454, -27, 114, function() FP.CommitAuctionSearchPrices(); FP.ShowAuctionSearchPresets() end)
     s.presets:ClearAllPoints(); s.presets:SetPoint("TOPRIGHT", 0, -27)
+    s.flips = FP.Button(s, "Flips", 370, -27, 76, function() FP.Navigate("flips", nil, true) end)
+    s.flips:ClearAllPoints(); s.flips:SetPoint("RIGHT", s.presets, "LEFT", -8, 0)
     FP.Label(s, "Min g", 154, -6, 38, nil, FP.Palette.cost)
     FP.Label(s, "Max g", 286, -6, 38, nil, FP.Palette.cost)
     s.minimum = FP.Entry(s, 198, -1, 78, goldInput(FP.db.settings.auctionSearchMinPrice))
@@ -345,7 +347,9 @@ function FP.AttachAuctionSearchFilter()
     end
     s.scan = FP.Button(s, "Scan materials", 454, -1, 114, FP.ScanAuctionDisenchantMaterials)
     s.scan:ClearAllPoints(); s.scan:SetPoint("TOPRIGHT", 0, -1)
-    local function resize() s.status:SetWidth(math.max(30, browse:GetWidth() - 132)) end
+    local function resize()
+        s.status:SetWidth(math.max(30, browse:GetWidth() - s.presets:GetWidth() - s.flips:GetWidth() - 18))
+    end
     browse:HookScript("OnSizeChanged", resize); resize()
     s.check:SetScript("OnClick", function(self) FP.SetAuctionDisenchantProfit(self:GetChecked()) end)
     for _, control in ipairs({s.check, s.scan}) do
