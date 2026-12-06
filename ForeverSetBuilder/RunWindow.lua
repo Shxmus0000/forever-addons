@@ -1,5 +1,38 @@
 local _, B = ...
 
+function B.itemString(id,bonusID)
+    return "item:"..id..(bonusID and "::::::::::::1:"..bonusID or "")
+end
+
+function B.modifiedItemClick(link,name)
+    if not link or not IsModifiedClick then return end
+    local shift=IsModifiedClick("CHATLINK")
+    if not shift and not IsModifiedClick("DRESSUP") then return end
+    local get=C_Item and C_Item.GetItemInfo or GetItemInfo
+    name=name or link:match("%[(.-)%]") or (get and get(link))
+    if shift and AuctionHouseFrame and AuctionHouseFrame:IsShown() and AuctionHouseFrame.SetSearchText and name then
+        if not AuctionHouseFrame:SetSearchText(name) and AuctionHouseFrameDisplayMode then
+            AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+            AuctionHouseFrame:SetSearchText(name)
+        end
+    elseif HandleModifiedItemClick then
+        if not link:find("|H",1,true) and name then
+            local fullLink=not link:find("::::::::::::1:",1,true) and get and select(2,get(link))
+            link=fullLink and fullLink:find("|H",1,true) and fullLink or ("|cffffffff|H"..link.."|h["..name.."]|h|r")
+        end
+        HandleModifiedItemClick(link)
+    end
+    return true
+end
+
+function B.gearItemName(row)
+    return row.item.name..(row.roll and row.roll.name and " "..row.roll.name or "")
+end
+
+function B.modifiedGearClick(row)
+    return row and B.modifiedItemClick(B.itemString(row.item.id,row.roll and row.roll.bonusID),B.gearItemName(row))
+end
+
 function B.itemIcon(id,texture)
     if texture and texture~=0 then return texture end
     local get=C_Item and C_Item.GetItemIconByID or GetItemIcon
@@ -105,7 +138,16 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             f.route={quest=s.quest,key=r.entry.key,text=B.navigateQuest(s,f.info.ctx.faction)}
             f.summary:SetText(f.route.text)
         end
-        r:SetScript("OnClick",navigate)
+        r:SetScript("OnClick",function()
+            local entry=r.entry
+            if entry and entry.id then
+                local planned=entry.slot and f.info.set[entry.slot]
+                if planned then
+                    if B.modifiedGearClick(planned) then return end
+                elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.title) then return end
+            end
+            navigate()
+        end)
         r.waypoint=button(r,"Questgiver",640,40,122,"quest",navigate)
         r.waypoint:SetScript("OnEnter",function(self)
             if not GameTooltip or not r.pickup then return end
@@ -183,10 +225,11 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local activeRoute
         f.crafting:SetText(info.state.buyFinished and "Buy finished crafts" or "Use craft materials")
         f.crafting.menuIcon:SetTexture(info.state.buyFinished and B.menuIcons.shopping or B.menuIcons.materials)
-        f.owned:SetText(info.state.useOwned and "Subtract bags + bank" or "Budget all materials")
+        f.owned:SetEnabled(not info.ctx.foreign)
+        f.owned:SetText(not info.ctx.foreign and info.state.useOwned and "Subtract bags + bank" or "Budget all materials")
         f.profession:SetEnabled(true)
         local prof=B.professions[(info.professionIndex or 1)]
-        f.profession:SetText(prof[2])
+        f.profession:SetText(info.ctx.foreign and prof[1]==0 and "No planned profession" or prof[2])
         f.profession.menuIcon:SetTexture(B.professionIcon(prof[1]))
         f.pageText:SetText(("%d / %d"):format(f.page,pages))
         f.previous:SetEnabled(f.page>1)

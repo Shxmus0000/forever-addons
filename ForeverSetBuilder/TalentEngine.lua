@@ -76,14 +76,20 @@ local function talentBuilds()
     return Q.db.talentBuilds
 end
 
+-- A level-up event can arrive before UnitLevel reflects the new level.
+function Q.playerLevel()
+    return math.max(UnitLevel("player"),Q.lastLevelUp or 0)
+end
+
 function Q.FollowTalentBuild(class, id, spec, autoLegacy)
     if class~=Q.TalentClass() then return false end
-    if not Q.TalentPlan(class,id) then return false end
+    local plan=Q.TalentPlan(class,id)
+    if not plan then return false end
     spec=spec or Q.ActiveTalentSpec()
     if spec~=1 and spec~=2 then return false end
     local builds=talentBuilds()
     if not builds then return false end
-    builds[spec]={class=class,id=id,autoLegacy=autoLegacy}
+    builds[spec]={class=class,id=id,autoLegacy=autoLegacy,followLevel=plan.level==Q.playerLevel()}
     return true
 end
 
@@ -94,6 +100,40 @@ function Q.StopFollowingTalentBuild(spec)
     if not builds then return false end
     builds[spec]=nil
     return true
+end
+
+-- Level-specific optimizations can redistribute earlier points. Keep the followed
+-- order and extend it with legal picks from the new target as the character grows.
+local continued={}
+local function continuePlan(plan,route)
+    local hit=continued[plan.class]
+    if hit and hit.base==plan and hit.route==route then return hit.plan,hit.route end
+    local sequence,ranks,totals={}, {}, {0,0,0}
+    local function add(t)
+        local code,tree=t[1],t[3]+1
+        sequence[#sequence+1]=t
+        ranks[code]=(ranks[code] or 0)+1
+        totals[tree]=totals[tree]+1
+    end
+    for code in route:gmatch(".") do
+        local t=plan.byCode[code]
+        if not t or #sequence>=#plan.sequence then break end
+        add(t)
+    end
+    while #sequence<#plan.sequence do
+        local nextTalent
+        for _,t in ipairs(plan.sequence) do
+            if (ranks[t[1]] or 0)<plan.target[t[1]] and totals[t[3]+1]>=t[5]
+                and (not t[6] or (ranks[t[6]] or 0)>=t[7]) then nextTalent=t; break end
+        end
+        if not nextTalent then return plan end
+        add(nextTalent)
+        route=route..nextTalent[1]
+    end
+    local result={class=plan.class,data=plan.data,build=plan.build,level=plan.level,legacy=plan.legacy,
+        byCode=plan.byCode,target=ranks,sequence=sequence}
+    continued[plan.class]={base=plan,plan=result,route=route}
+    return result,route
 end
 
 function Q.FollowedTalentPlan(spec)
@@ -110,10 +150,23 @@ function Q.FollowedTalentPlan(spec)
             saved.autoLegacy=plan.legacy==0 and not (pref and pref.legacy~=nil)
         end
         local rank=saved.autoLegacy and Q.characterTalentedRank()
-        if rank and rank~=plan.legacy then
-            local updated=Q.TalentPlan(saved.class,(saved.id:gsub("/%d+$","/"..rank)))
-            if updated then saved.id=updated.build.id; return updated end
+        local current=math.min(60,Q.playerLevel())
+        if saved.followLevel==nil and current>0 then saved.followLevel=plan.level<=current end
+        local level=saved.followLevel and current>0 and current or plan.level
+        if level~=plan.level or (rank and rank~=plan.legacy) then
+            local updated=Q.TalentPlan(saved.class,(saved.id:gsub("/%d+/%d+$","/"..level.."/"..(rank or plan.legacy))))
+            if updated then
+                if level>plan.level and #updated.sequence>=#plan.sequence then
+                    if not saved.route then
+                        local codes={}
+                        for _,t in ipairs(plan.sequence) do codes[#codes+1]=t[1] end
+                        saved.route=table.concat(codes)
+                    end
+                else saved.route=nil end
+                saved.id,plan=updated.build.id,updated
+            end
         end
+        if saved.route then plan,saved.route=continuePlan(plan,saved.route) end
     end
     return plan
 end

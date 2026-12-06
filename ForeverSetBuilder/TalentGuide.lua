@@ -63,8 +63,9 @@ end
 
 function Q.SelectTalentGuideSpec(f,spec)
     f.talentSpec,f.offset=spec,0
-    local plan=Q.FollowedTalentPlan(spec)
-    f.talentClass=Q.TalentClass() or "MAGE"
+    local info=f.read()
+    local plan=not (info and info.ctx.foreign) and Q.FollowedTalentPlan(spec)
+    f.talentClass=info and info.ctx.class or Q.TalentClass() or "MAGE"
     f.talentBuild=plan and (plan.level and "followed" or plan.build.id) or "recommendation"
 end
 
@@ -79,7 +80,10 @@ function Q.CreateTalentControls(f)
     controls.follow=button(controls,"Follow spec 1",120,113,"apply",function()
         local p=selection(f)
         if p and f.talentBuild~="followed" and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec,
-            p.level and f.read().pref.legacy==nil) then Q.RefreshGuide(); Q.RefreshTalentOverlay() end
+            p.level and f.read().pref.legacy==nil) then
+            if p.level==Q.playerLevel() then f.talentBuild="followed" end
+            Q.RefreshGuide(); Q.RefreshTalentOverlay()
+        end
     end)
     controls.stop=button(controls,"Unfollow spec 1",237,120,"remove",function()
         Q.StopFollowingTalentBuild(f.talentSpec)
@@ -95,12 +99,16 @@ function Q.CreateTalentControls(f)
     controls.level:SetText(tostring(math.min(60,UnitLevel("player"))))
     label(controls,506,-7,42):SetText("Level:")
     local function levelChanged(self)
-        f.talentLevel=math.max(1,math.min(60,math.floor(tonumber(self:GetText()) or UnitLevel("player"))))
+        f.talentLevel=math.max(1,math.min(60,math.floor(tonumber(self:GetText()) or Q.playerLevel())))
         self:SetText(tostring(f.talentLevel)); self:ClearFocus(); f.offset=0
         local p=selection(f)
         if p and p.level then
-            f.talentBuild="recommendation"; f.change("target",f.talentLevel)
+            f.talentBuild="recommendation"
+            local level=f.talentLevel
+            if level==Q.playerLevel() and not f.read().ctx.foreign then level=nil end
+            f.change("target",level)
         end
+        if f.talentLevel==Q.playerLevel() then f.talentLevel=nil end
         Q.RefreshGuide()
     end
     controls.level:SetScript("OnEnterPressed",levelChanged)
@@ -108,13 +116,13 @@ function Q.CreateTalentControls(f)
     button(controls,"Set",602,52,"apply",function() levelChanged(controls.level) end)
     controls.spec=button(controls,"Spec: 1",663,99,"primary",function()
         local spec=f.talentSpec==1 and 2 or 1
-        if spec<=Q.groupCount() then f.change("group",spec) end
+        if f.read().ctx.foreign or spec<=Q.groupCount() then f.change("group",spec) end
         Q.SelectTalentGuideSpec(f,spec); Q.RefreshGuide()
     end)
     local planning=CreateFrame("Frame",nil,f)
     planning:SetPoint("TOPLEFT",12,-89); planning:SetSize(762,26)
     local function recommend()
-        f.talentClass,f.talentBuild,f.offset=Q.TalentClass(),"recommendation",0
+        f.talentClass,f.talentBuild,f.offset=f.read().ctx.class,"recommendation",0
         Q.RefreshGuide()
     end
     f.recommended=button(planning,"Level plan",0,108,"talents",recommend)
@@ -130,7 +138,7 @@ function Q.CreateTalentControls(f)
         if mouseButton~="RightButton" then
             local p=selection(f)
             rank=((p and p.legacy or info.recommendation.legacy)+1)%6
-            if rank==(Q.characterTalentedRank() or 0) then rank=nil end
+            if rank==((not info.ctx.foreign and Q.characterTalentedRank()) or 0) then rank=nil end
         end
         if f.talentBuild=="followed" then f.talentBuild="recommendation" end
         f.offset=0
@@ -177,12 +185,13 @@ function Q.TalentRows(f)
     local advice=Q.TalentAdvice()
     if p and p.class==Q.TalentClass() and advice.plan~=p then pcall(Q.ReadTalentAllocation,p) end
     f.status:SetText("Active spec: "..(active or "loading").." | Editing spec "..f.talentSpec.." | "..(followed and followed.build.name or "No build followed"))
-    f.next:SetText(f.talentSpec==active and advice.message or "Editing the other spec's guide. Switch specs in game to use its live guidance.")
+    if info.ctx.foreign then f.status:SetText("Planning "..Q.TalentData.classes[info.ctx.class].name.." • Spec "..f.talentSpec) end
+    f.next:SetText(info.ctx.foreign and "Previewing another character’s plan." or f.talentSpec==active and advice.message or "Editing the other spec's guide. Switch specs in game to use its live guidance.")
     -- The full advice is also available on hover (long mismatch lists can exceed the header).
-    f.talentControls.follow:SetEnabled(p~=nil and p.class==Q.TalentClass())
+    f.talentControls.follow:SetEnabled(not info.ctx.foreign and p~=nil and p.class==Q.TalentClass())
     f.talentControls.view:SetText(f.talentOrder and "View: point order" or "View: allocation")
-    f.talentControls.follow:SetText((p and followed and p.class==followed.class and p.build.id==followed.build.id and "Following " or "Follow spec ")..f.talentSpec)
-    f.talentControls.stop:SetText("Unfollow spec "..f.talentSpec); f.talentControls.stop:SetEnabled(followed~=nil)
+    f.talentControls.follow:SetText((p and p==followed and "Following " or "Follow spec ")..f.talentSpec)
+    f.talentControls.stop:SetText("Unfollow spec "..f.talentSpec); f.talentControls.stop:SetEnabled(not info.ctx.foreign and followed~=nil)
     f.talentControls.spec:SetText("Spec: "..f.talentSpec)
     f.talentControls.spec.menuIcon:SetTexture(f.talentSpec==1 and Q.menuIcons.primary or Q.menuIcons.secondary)
     if not f.talentClass then
@@ -201,14 +210,14 @@ function Q.TalentRows(f)
                 tip=build.name.."\nSource: "..build.source,action=function() f.talentBuild=id; f.offset=0 end}
         end
     else
-        local level=p.level or f.talentLevel or math.min(60,UnitLevel("player"))
+        local level=p.level or f.talentLevel or math.min(60,Q.playerLevel())
         local ranks,totals=Q.TalentAllocation(p,level,legacy)
         local points=totals[1]+totals[2]+totals[3]
         if not f.talentControls.level:HasFocus() then f.talentControls.level:SetText(tostring(level)) end
         rows[#rows+1]={title=p.build.name,icon=Q.BuildIcon(p),status="Level "..level,
             detail=("%d %s • %s"):format(points,points==1 and "point" or "points",table.concat(totals," / ")),
             tip=p.build.name.."\n"..p.build.source.."\nCompendium: "..Q.TalentData.url}
-        if followed and followed.class==p.class and followed.build.id==p.build.id and f.talentSpec==active then
+        if not info.ctx.foreign and followed==p and f.talentSpec==active then
             rows[#rows+1]={title=advice.state=="respec" and "|cffff8877Respec needed|r" or advice.state=="undo" and "|cffffd46dUndo pending changes|r" or "Live guidance",
                 icon=advice.next and Q.TalentIcon(p,advice.next) or Q.BuildIcon(p),status=advice.state,detail=advice.message,tip=advice.message}
         end
@@ -231,7 +240,7 @@ function Q.TalentRows(f)
         end
     end
     f.talentControls.hint:SetText(p and p.class~=Q.TalentClass() and "Browsing another class. Choose your character's class to follow a build." or
-        "Spec selector edits either guide. Follow saves to that spec; live advice always follows your active spec.")
+        "Follow at your character level to advance on level-up. Set another level to follow a fixed target.")
     return rows
 end
 
@@ -428,7 +437,8 @@ end
 local events = CreateFrame("Frame", "ForeverSetBuilderTalentEvents")
 for _, event in ipairs({"ADDON_LOADED", "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED",
     "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED"}) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, value)
+    if event=="PLAYER_LEVEL_UP" then Q.lastLevelUp=tonumber(value) end
     if not Q.db then return end
     if event == "ADDON_LOADED" then Q.HookTalentWindow() end
     Q.RefreshTalentOverlay()

@@ -40,7 +40,7 @@ local function sourceList(item,ctx,completed)
         if included and s.level<=ctx.level and (not s.faction or s.faction==ctx.faction)
             and B.maskAllows(s.classes,ctx.bit) and B.maskAllows(s.races,ctx.race) then
             local done = false
-            if s.quest and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+            if s.quest and not ctx.foreign and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
                 if completed[s.quest]==nil then completed[s.quest]=C_QuestLog.IsQuestFlaggedCompleted(s.quest) or false end
                 done=completed[s.quest]
             end

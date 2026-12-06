@@ -6,13 +6,81 @@ local function savedSets()
     return ForeverSetBuilderDB.savedSets
 end
 
+-- The account file makes snapshots available after their owner logs out.
+-- Character-owned plans and shopping lists remain in the per-character file.
+local function ownerKey()
+    local name,realm
+    if UnitFullName then name,realm=UnitFullName("player") end
+    name=name or (UnitName and UnitName("player"))
+    realm=realm or (GetRealmName and GetRealmName())
+    if not name then return end
+    local label=realm and realm~="" and name.."-"..realm or name
+    return (UnitGUID and UnitGUID("player")) or label,label
+end
+
+local function snapshotCharacter(ctx)
+    local skills={}
+    for _,entry in ipairs(B.professions) do
+        if entry[1]>0 then skills[entry[1]]=B.skillRank(ctx,entry[1]) end
+    end
+    skills[356]=B.skillRank(ctx,356)
+    return {race=ctx.race,faction=ctx.faction,level=ctx.level,dual=ctx.dual,profession=ctx.plannedProfession,
+        skills=skills,legacy=ctx.legacy or B.characterTalentedRank()}
+end
+
+function B.shareSavedSets()
+    local key,label=ownerKey()
+    if not key then return end
+    local sets=savedSets()
+    local character=B.character()
+    if not character then return end
+    for _,set in ipairs(sets) do
+        set.class=set.class or character.class
+        if set.class==character.class and not set.character then
+            set.character=snapshotCharacter(character)
+            for _,piece in ipairs(set.pieces) do
+                local base=piece.slot.."/"..piece.id
+                for key,done in pairs(set.done or {}) do
+                    if done and (key==base or (key:sub(1,#base+1)==base.." " and not key:find("/",#base+1,true))) then
+                        piece.acquired=true
+                    end
+                end
+            end
+        end
+    end
+    ForeverSetBuilderAccountDB=ForeverSetBuilderAccountDB or {}
+    ForeverSetBuilderAccountDB[key]={label=label,class=character.class,sets=sets}
+end
+
+local function visibleSets(class)
+    local entries={}
+    local function append(sets,owner,defaultClass)
+        for i,set in ipairs(sets) do
+            if (set.class or defaultClass)==class then
+                entries[#entries+1]={set=set,owner=owner,localIndex=not owner and i or nil}
+            end
+        end
+    end
+    append(savedSets(),nil,B.TalentClass())
+    local ownKey=ownerKey()
+    local accounts=ForeverSetBuilderAccountDB or {}
+    local keys={}
+    for key in pairs(accounts) do if key~=ownKey then keys[#keys+1]=key end end
+    table.sort(keys)
+    for _,key in ipairs(keys) do
+        local owner=accounts[key]
+        append(owner.sets,owner.label,owner.class)
+    end
+    return entries
+end
+
 local function tradable(id)
     local binding=B.binding[id]
     return binding==0 or binding==2 or binding==3
 end
 
 function B.snapshotSet(info,name)
-    local snap={name=name,level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
+    local snap={name=name,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
     snap.enchants,snap.done={},{}
@@ -21,7 +89,7 @@ function B.snapshotSet(info,name)
     for _,r in ipairs(plan.shopping) do
         if r.kind=="vendor" or r.kind=="purchase" or r.kind=="material" then
             if r.need>0 then
-                snap.purchases[r.key]={id=r.id,title=r.title,variant=r.variant,detail=r.detail,quantity=r.need,
+                snap.purchases[r.key]={id=r.id,title=r.title,variant=r.variant,bonusID=r.bonusID,detail=r.detail,quantity=r.need,
                     vendor=r.kind=="vendor"}
             end
         end
@@ -36,6 +104,7 @@ function B.snapshotSet(info,name)
         if info.state.done[entry.gearKey] then acquired[id]=(acquired[id] or 0)+1 end
         if entry.enchant then snap.enchants[entry.gearKey]=entry.enchant.spell end
         snap.pieces[#snap.pieces+1]={slot=entry.slot,id=id,title=entry.title,icon=row.item.icon,
+            itemName=B.gearItemName(row),bonusID=row.roll and row.roll.bonusID,acquired=info.state.done[entry.gearKey],
             detail=(entry.enchant and entry.enchant.name.." • " or "")..row.source.label}
         local route=row.source.label:match("^(%w+):")
         local vendor=route=="PvP"
@@ -53,13 +122,13 @@ function B.snapshotSet(info,name)
                 else detail=detail.." • confirm currencies at the vendor" end
             else detail="Auction House or player trade • "..detail end
             local r=snap.purchases[key] or {id=id,title=row.item.name..suffix,icon=row.item.icon,quantity=0,
-                variant=suffix~="" and suffix or nil,vendor=vendor,detail=detail}
+                variant=suffix~="" and suffix or nil,bonusID=row.roll and row.roll.bonusID,vendor=vendor,detail=detail}
             snap.purchases[key]=r
             r.quantity=r.quantity+1
             extraCounts[key]=(extraCounts[key] or 0)+1
         end
     end
-    if info.state.useOwned and C_Item and C_Item.GetItemCount then
+    if info.state.useOwned and not info.ctx.foreign and C_Item and C_Item.GetItemCount then
         for key,count in pairs(extraCounts) do
             local r=snap.purchases[key]
             if not r.variant then
@@ -74,13 +143,13 @@ end
 
 local function combined(selected)
     local byKey,rows={},{}
-    for _,set in ipairs(savedSets()) do
-        if (selected and set==selected) or (not selected and set.listed) then
+    for _,set in ipairs(selected and {selected} or savedSets()) do
+        if selected or set.listed then
             for key,purchase in pairs(set.purchases) do
                 local r=byKey[key]
                 if not r then
                     r={key=key,id=purchase.id,title=purchase.title,icon=purchase.icon,detail=purchase.detail,
-                        variant=purchase.variant,vendor=purchase.vendor,quantity=0,remaining=0,sets={}}
+                        variant=purchase.variant,bonusID=purchase.bonusID,vendor=purchase.vendor,quantity=0,remaining=0,sets={}}
                     byKey[key]=r
                     rows[#rows+1]=r
                 end
@@ -120,7 +189,11 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f:SetSize(786,474); f:SetPoint("TOPLEFT",parent,"TOPLEFT",12,-96)
     f:SetFrameLevel(parent:GetFrameLevel()+18); f:EnableMouse(true); surface(f,"panel"); f:Hide()
     local page,index,shopping,confirmDelete=1,1,false,false
-    local function selected() return savedSets()[index] end
+    local entries={}
+    local function selected()
+        local record=entries[index]
+        return record and record.set
+    end
     label(f,"GameFontNormal",12,14,85):SetText("Set name")
     f.name=CreateFrame("EditBox",nil,f,"InputBoxTemplate")
     f.name:SetPoint("TOPLEFT",92,-9); f.name:SetSize(235,24); f.name:SetMaxLetters(48); f.name:SetAutoFocus(false)
@@ -135,7 +208,9 @@ function B.createSavedSets(parent,label,button,surface,restore)
             if set.name==name then f.message:SetText("That name is already saved. Enter a new set name."); return end
         end
         sets[#sets+1]=B.snapshotSet(info,name)
-        index,page,shopping,confirmDelete=#sets,1,false,false
+        entries=visibleSets(info.ctx.class)
+        for i,record in ipairs(entries) do if record.set==sets[#sets] then index=i; break end end
+        page,shopping,confirmDelete=1,false,false
         f.name:ClearFocus(); f.name:SetText(""); changed()
         f.message:SetText("Saved "..name..". Choose Add to shopping list to queue its purchases.")
     end
@@ -155,22 +230,29 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.title:SetWordWrap(false)
     f.list=button(f,"Add to shopping list",560,50,214,"shopping",function()
         local s=selected()
-        if s then s.listed=not s.listed; shopping,page=true,1; changed() end
+        if s and entries[index].localIndex then s.listed=not s.listed; shopping,page=true,1; changed() end
     end)
     f.gear=button(f,"Saved gear",12,85,125,"gear",function() shopping,page=false,1; f.render() end)
     f.shop=button(f,"Purchases",143,85,125,"shopping",function() shopping,page=true,1; f.render() end)
     f.subtitle=label(f,"GameFontHighlightSmall",282,92,478)
     f.rows={}
     for i=1,6 do
-        local r=CreateFrame("Frame",nil,f,"BackdropTemplate")
+        local r=CreateFrame("Button",nil,f,"BackdropTemplate")
         r:SetSize(762,44); r:SetPoint("TOPLEFT",12,-(119+(i-1)*46)); surface(r,"row")
         r.icon=B.SuiteUI.icon(r,nil,32,5,-5)
         r.title=label(r,"GameFontHighlight",46,5,575)
         r.detail=label(r,"GameFontHighlightSmall",46,24,695,B.SuiteUI.colors.muted)
         r.title:SetWordWrap(false); r.detail:SetWordWrap(false)
+        r:SetScript("OnClick",function()
+            local e=r.entry
+            if e and e.id then
+                local name=e.itemName or (e.slot and e.title:match(" • (.+)")) or e.title
+                B.modifiedItemClick(B.itemString(e.id,e.bonusID),name)
+            end
+        end)
         r.mark=button(r,"Bought",643,3,110,"apply",function()
             local entry=r.entry
-            if entry then mark(entry.key,entry.remaining>0,selected()) end
+            if entry and entries[index].localIndex then mark(entry.key,entry.remaining>0,selected()) end
         end)
         f.rows[i]=r
     end
@@ -179,45 +261,50 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.page=label(f,"GameFontHighlightSmall",209,411,120)
     f.load=button(f,"Load saved gear",450,405,157,"saved",function()
         local s=selected()
-        if s then f:Hide(); parent.runWindow:Hide(); restore(s) end
+        if s then f:Hide(); parent.runWindow:Hide(); restore(s,entries[index].owner) end
     end)
     f.delete=button(f,"Delete set",615,405,159,"remove",function()
+        if not entries[index] or not entries[index].localIndex then return end
         if not confirmDelete then confirmDelete=true; f.render(); return end
-        table.remove(savedSets(),index)
+        table.remove(savedSets(),entries[index].localIndex)
         index=math.max(1,math.min(index,#savedSets())); page,confirmDelete=1,false
         f.message:SetText(""); changed()
     end)
     function f.render()
-        local sets=savedSets()
-        index=math.max(1,math.min(index,#sets))
+        local info=parent.runWindow.info
+        if not info then return end
+        entries=visibleSets(info.ctx.class)
+        index=math.max(1,math.min(index,#entries))
         local s=selected()
-        f.title:SetText(s and s.name or "No saved sets")
+        local record=entries[index]
+        local own=record and record.localIndex~=nil
+        f.title:SetText(s and (s.name..(record.owner and " • "..record.owner or "")) or "No saved sets for this class")
         f.subtitle:SetText(s and ("Level %d • %s • %s"):format(s.level,s.role,s.mode) or "Save the currently planned gear and enchants above.")
-        f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#sets)
-        f.list:SetEnabled(s and next(s.purchases)~=nil or false)
+        f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#entries)
+        f.list:SetEnabled(own and next(s.purchases)~=nil or false)
         f.list:SetText(s and s.listed and "Remove from shopping list" or "Add to shopping list")
         f.list.menuIcon:SetTexture(s and s.listed and B.menuIcons.remove or B.menuIcons.shopping)
         f.profit:SetShown(ForeverProfitSetShopping~=nil)
         f.load:SetEnabled(s~=nil)
-        f.delete:SetEnabled(s~=nil); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
+        f.delete:SetEnabled(own or false); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
         B.SuiteUI.selectButton(f.gear,not shopping); B.SuiteUI.selectButton(f.shop,shopping)
-        local entries=s and (shopping and combined(s) or s.pieces) or {}
-        local pages=math.max(1,math.ceil(#entries/6))
+        local rows=s and (shopping and combined(s) or s.pieces) or {}
+        local pages=math.max(1,math.ceil(#rows/6))
         page=math.max(1,math.min(page,pages)); f.page:SetText(page.." / "..pages)
         f.prev:SetEnabled(page>1); f.next:SetEnabled(page<pages)
-        if shopping and s and #entries==0 then f.subtitle:SetText("This set has no outstanding purchasable items.") end
+        if shopping and s and #rows==0 then f.subtitle:SetText("This set has no outstanding purchasable items.") end
         for i,r in ipairs(f.rows) do
-            local e=entries[(page-1)*6+i]
+            local e=rows[(page-1)*6+i]
             r.entry=e; r:SetShown(e~=nil)
             if e then
                 r.icon:SetTexture(B.itemIcon(e.id,e.icon))
-                r.title:SetText((shopping and e.quantity.." × " or "")..e.title)
+                r.title:SetText((e.acquired and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or "")..(shopping and e.quantity.." × " or "")..e.title)
                 r.detail:SetText(e.detail)
-                r.mark:SetShown(shopping); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
+                r.mark:SetShown(shopping and own); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
                 r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)
             end
         end
     end
-    f:SetScript("OnShow",function() confirmDelete=false; f.message:SetText(""); f.render() end)
+    f:SetScript("OnShow",function() index,page,confirmDelete=1,1,false; f.message:SetText(""); f.render() end)
     return f
 end

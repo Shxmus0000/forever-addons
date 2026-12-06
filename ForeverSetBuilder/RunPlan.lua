@@ -76,10 +76,10 @@ function B.runPlan(set,ctx,profile,mode,state)
     state.enchants=state.enchants or {}
     local plan={runs={},enchants={},shopping={},subtotal=0,unknown=0,honor=0}
     local demands={}
-    local function add(key,id,name,quantity,detail,kind,fixed,variant)
+    local function add(key,id,name,quantity,detail,kind,fixed,variant,bonusID)
         local r=demands[key]
         if not r then
-            r={key=key,id=id,title=name,quantity=0,detail=detail or "",kind=kind,fixed=fixed,variant=variant}
+            r={key=key,id=id,title=name,quantity=0,detail=detail or "",kind=kind,fixed=fixed,variant=variant,bonusID=bonusID}
             demands[key]=r
         end
         r.quantity=r.quantity+quantity
@@ -93,7 +93,7 @@ function B.runPlan(set,ctx,profile,mode,state)
         end
     end
     local products,acquired={},{}
-    local function product(id,quantity,variant,name)
+    local function product(id,quantity,variant,name,bonusID)
         if B.recipes[id] and (not state.buyFinished or B.binding[id]==1 or B.binding[id]==4) then
             products[id]=(products[id] or 0)+quantity
             if variant then
@@ -102,7 +102,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             end
         else
             add(B.priceKey(id)..(variant or ""),id,(name or itemName(id))..(variant or ""),quantity,
-                "Buy the finished item from a crafter or the Auction House","purchase",nil,variant)
+                "Buy the finished item from a crafter or the Auction House","purchase",nil,variant,bonusID)
         end
     end
     local function honorCost(id)
@@ -142,7 +142,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             plan.runs[#plan.runs+1]={key=gearKey,id=item.id,title=B.slotName[slot].." • "..item.name..suffix,
                 detail=detail,group=group,done=done,slot=slot,source=row.source,questSource=questSource,icon=item.icon}
             if not done then
-                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name)
+                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
                 elseif row.source.label:sub(1,4)=="PvP:" then
                     if not honorCost(item.id) then
                         add("vendor:"..item.id,item.id,item.name,1,"Check this PvP vendor for gold, honor and token costs","unverified")
@@ -150,7 +150,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                 elseif row.source.label:sub(1,7)=="Vendor:" then
                     add(B.priceKey(item.id),item.id,item.name,1,row.source.label.." • confirm discounts and tokens at the vendor","vendor")
                 elseif row.source.label:sub(1,4)=="Buy:" then
-                    product(item.id,1,suffix~="" and suffix or nil,item.name)
+                    product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
                 end
             end
             local options=B.enchantOptions(item,slot,ctx,profile,mode)
@@ -193,7 +193,7 @@ function B.runPlan(set,ctx,profile,mode,state)
     end)
     for _,r in pairs(demands) do
         local owned=0
-        if state.useOwned and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
+        if state.useOwned and not ctx.foreign and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
             owned=C_Item and C_Item.GetItemCount and C_Item.GetItemCount(r.id,true) or 0
             if r.kind~="material" then owned=math.max(0,owned-(acquired[r.id] or 0)) end
         end

@@ -372,4 +372,35 @@ test("learned Talented controls recommendations, published previews and followed
     assert(Q.characterTalentedRank()==0) -- a committed refund replaces the cached rank
     ForeverSetBuilderDB=previousDB
 end)
+test("a followed current-level guide keeps six spent points and recommends the seventh on level-up",function()
+    TalentFixture()
+    local prior=ForeverSetBuilderDB
+    ForeverSetBuilderDB=Q.db
+    Q.db.talentedRank=5
+    UnitLevel=function() return 10 end
+    Q.OpenTalents()
+    local f=Q.guideFrame
+    Click(f.recommended)
+    f.talentControls.level:SetText("10"); Click(FindButton(f.talentControls,"Set"))
+    Click(f.talentControls.follow)
+    local six=Q.FollowedTalentPlan()
+    assert(six.level==10 and #six.sequence==6)
+    for code,rank in pairs(six.target) do spend(six,code,rank) end
+    assert(Q.TalentAdvice().state=="complete")
+    local handler=ForeverSetBuilderTalentEvents:GetScript("OnEvent")
+    handler(ForeverSetBuilderTalentEvents,"PLAYER_LEVEL_UP",11) -- UnitLevel still returns 10
+    local a=Q.TalentAdvice()
+    assert(a.plan.level==11 and #a.plan.sequence==7 and a.spent==6 and a.state=="next")
+    assert(a.next==a.plan.sequence[7] and f.rows[1].detail:GetText():find("7 points",1,true))
+    assert(f.talentControls.level:GetText()=="11")
+    for i,t in ipairs(six.sequence) do assert(a.plan.sequence[i]==t) end
+    local saved=Q.db.talentBuilds[1]
+    Q.db.talentBuilds[1]={class=saved.class,id=saved.id,route=saved.route,followLevel=true,autoLegacy=true}
+    Q.lastLevelUp=nil; UnitLevel=function() return 11 end
+    assert(Q.TalentAdvice().next==a.next)
+    handler(ForeverSetBuilderTalentEvents,"PLAYER_LEVEL_UP",60)
+    assert(#Q.FollowedTalentPlan().sequence==51)
+    Q.lastLevelUp=nil
+    ForeverSetBuilderDB=prior
+end)
 print(tests.." talent guide tests passed.")

@@ -13,7 +13,7 @@ function B.previewItems(set,equipped,ranged)
         if equipped then
             if link then items[#items+1]={slot=slot,link=link} end
         elseif row and row.item.slot~=28 then
-            items[#items+1]={slot=slot,link="item:"..row.item.id,id=row.item.id,name=row.item.name,icon=row.item.icon}
+            items[#items+1]={slot=slot,link=B.itemString(row.item.id,row.roll and row.roll.bonusID),id=row.item.id,name=B.gearItemName(row),icon=row.item.icon}
         end
     end
     for _,slot in ipairs(armorSlots) do add(slot) end
@@ -44,8 +44,15 @@ function B.createPreview(parent,label,button,surface)
     f.rows={}
     for i=1,13 do
         local y=94+(i-1)*22
-        local row={icon=B.SuiteUI.icon(f,nil,18,477,3-y),slot=label(f,"GameFontHighlightSmall",499,y,63,B.SuiteUI.colors.muted),
-            name=label(f,"GameFontHighlightSmall",566,y,201)}
+        local row=CreateFrame("Button",nil,f)
+        row:SetPoint("TOPLEFT",477,4-y); row:SetSize(291,22)
+        row.icon=B.SuiteUI.icon(row,nil,18,0,-1)
+        row.slot=label(row,"GameFontHighlightSmall",22,4,63,B.SuiteUI.colors.muted)
+        row.name=label(row,"GameFontHighlightSmall",89,4,201)
+        row:SetScript("OnClick",function()
+            local item=f.items[i]
+            if item then B.modifiedItemClick(item.link,item.name or item.link:match("%[(.-)%]")) end
+        end)
         row.slot:SetWordWrap(false);row.name:SetWordWrap(false)
         f.rows[i]=row
     end
@@ -125,6 +132,8 @@ function B.createPreview(parent,label,button,surface)
     function f.render(resetModel)
         if not f:IsVisible() or not f.info then return end
         local info=f.info
+        if info.ctx.foreign then f.equipped=false end
+        f.current:SetEnabled(not info.ctx.foreign)
         if f.class~=info.ctx.class then
             f.class=info.ctx.class
             f.ranged=f.class=="HUNTER"

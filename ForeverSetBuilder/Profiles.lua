@@ -35,6 +35,7 @@ end
 
 function B.skillRank(ctx,skill)
     ctx.skills=ctx.skills or {}
+    if ctx.foreign then return ctx.skills[skill] or (ctx.knownSkills and ctx.knownSkills[skill]) or 0 end
     if ctx.skills[skill]==nil then
         local info=C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID and C_SkillInfo.GetSkillLineInfoByID(skill)
         ctx.skills[skill]=info and info.rank or 0
@@ -83,7 +84,7 @@ function B.canWear(item, ctx)
     if item.skill then
         if B.skillRank(ctx,item.skill)<math.max(1,item.rank or 1) then return false end
     end
-    if item.ability and not (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(item.ability)) then return false end
+    if item.ability and (ctx.foreign or not (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(item.ability))) then return false end
     local sub = item.sub or 0
     if item.cls == 2 then
         if ctx.class=="HUNTER" and (item.slot==15 or item.slot==25 or item.slot==26) then
@@ -141,7 +142,7 @@ function B.character()
     local _, _, id = UnitRace("player")
     local race = ({[95]=2^32,[96]=2^33})[id] or (id and id<=32 and 2^(id-1))
     return {class=cls,bit=B.classBits[cls],race=race,faction=faction=="Horde" and "H" or "A",
-        level=UnitLevel("player"),dual=CanDualWield and CanDualWield()}
+        level=B.playerLevel(),dual=CanDualWield and CanDualWield()}
 end
 
 function B.activeGroup()

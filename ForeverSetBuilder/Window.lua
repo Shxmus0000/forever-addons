@@ -1,5 +1,6 @@
 local addon, B = ...
 local panel, launcher, picker, levelPicker, group, active, ctx, profileID, lists, pins, set, locked, planState
+local viewedClass, classPicker
 local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
@@ -12,6 +13,11 @@ local unpack = unpack or table.unpack
 local function saved()
     ForeverSetBuilderDB=ForeverSetBuilderDB or {}
     local db=ForeverSetBuilderDB
+    if viewedClass then
+        db.classPlans=db.classPlans or {}
+        db.classPlans[viewedClass]=db.classPlans[viewedClass] or {}
+        db=db.classPlans[viewedClass]
+    end
     db.groups=db.groups or {}
     db.groups[group]=db.groups[group] or {mode="PvE",sets={}}
     return db.groups[group]
@@ -39,7 +45,7 @@ end
 
 local function qualityText(row)
     local item=row.item
-    local name=item.name..(row.roll and row.roll.name and " "..row.roll.name or "")
+    local name=B.gearItemName(row)
     local color=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[item.quality]
     return color and "|c"..color.hex:gsub("^|c","")..name.."|r" or name
 end
@@ -57,8 +63,7 @@ end
 local function showTip(owner,row,loaded)
     if not row or not GameTooltip then return end
     GameTooltip:SetOwner(owner,"ANCHOR_RIGHT")
-    local link="item:"..row.item.id
-    if row.roll and row.roll.bonusID then link=link.."::::::::::::1:"..row.roll.bonusID end
+    local link=B.itemString(row.item.id,row.roll and row.roll.bonusID)
     GameTooltip:SetHyperlink(link)
     local displayed=GameTooltip:GetItem()
     if not displayed or (row.roll and row.roll.name and displayed==row.item.name) then
@@ -98,13 +103,22 @@ end
 
 local function draw()
     set,locked=B.buildSet(lists,pins)
-    lootPlan={set=set,state=planState,group=group}
-    B.syncLootInventory(lootPlan)
+    if not viewedClass then
+        lootPlan={set=set,state=planState,group=group}
+        B.syncLootInventory(lootPlan)
+        ForeverSetBuilderDB.lootGroup=group
+        ForeverSetBuilderDB.lootActiveGroup=B.activeGroup()
+    end
+    local className=B.TalentData.classes[ctx.class].name
+    panel.classButton:SetText(className.."  v")
+    panel.classButton.menuIcon:SetTexture(B.profileIcon(ctx.class))
     local pref=saved()
     local profile=B.profiles[ctx.class][profileID]
     local detection=pref.override and "Selected role" or "Recommended build"
-    panel.context:SetText(("Level %d  •  %s  •  %s"):format(ctx.level,UnitClass("player"),detection))
-    if ctx.planning then
+    panel.context:SetText(("Level %d  •  %s  •  %s"):format(ctx.level,className,detection))
+    if viewedClass then
+        panel.context:SetText(("Planning %s • Level %d • %s"):format(className,ctx.level,detection))
+    elseif ctx.planning then
         panel.context:SetText(("Target level %d • Character level %d • %s • %s"):format(
             ctx.level,ctx.currentLevel,UnitClass("player"),detection))
     end
@@ -113,7 +127,7 @@ local function draw()
     panel.spec.menuIcon:SetTexture(B.profileIcon(ctx.class,profileID))
     B.SuiteUI.selectButton(panel.primary, group == 1)
     B.SuiteUI.selectButton(panel.secondary, group == 2)
-    panel.secondary:SetEnabled(B.groupCount()>1)
+    panel.secondary:SetEnabled(ctx.foreign or B.groupCount()>1)
     B.SuiteUI.selectButton(panel.pve, pref.mode == "PvE")
     B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
@@ -169,14 +183,13 @@ local function draw()
             card:Show()
         else card:Hide() end
     end
-    local equipped=GetInventoryItemLink and GetInventoryItemLink("player",slot)
+    local equipped=not viewedClass and GetInventoryItemLink and GetInventoryItemLink("player",slot)
+    panel.equippedButton.link=equipped
     panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped) or B.slotIcon(slot))
-    panel.equipped:SetText("Equipped   "..(equipped or "Empty"))
+    panel.equipped:SetText(viewedClass and ("Planning gear for "..className) or ("Equipped   "..(equipped or "Empty")))
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
-    ForeverSetBuilderDB.lootGroup=group
-    ForeverSetBuilderDB.lootActiveGroup=B.activeGroup()
     B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,group=group,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
@@ -185,14 +198,25 @@ local function draw()
     if panel.preview:IsShown() then panel.preview.render() end
 end
 
-local function planContext(pref)
+local function planContext(pref,class)
     local character=B.character()
     if not character or character.level<1 or character.level>60 then return end
     local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
-    local ctx=B.targetContext(character,pref.target,profession[1])
+    local source=class and pref.character or {}
+    if class then
+        character={class=class,bit=B.classBits[class],level=character.level,faction=source.faction or character.faction,
+            race=source.race,knownSkills=source.skills,foreign=true}
+    end
+    local ctx=B.targetContext(character,pref.target or (class and character.level),profession[1])
+    if source.level==ctx.level then
+        if source.dual~=nil then ctx.dual=source.dual end
+        if source.profession==ctx.plannedProfession then
+            for skill,rank in pairs(source.skills or {}) do ctx.skills[skill]=rank end
+        end
+    end
     local mode=pref.mode=="PvP" and "PvP" or "PvE"
     ctx.filter=pref.filters and pref.filters[mode] or "All"
-    ctx.legacy=pref.legacy or B.characterTalentedRank() or 0
+    ctx.legacy=pref.legacy or source.legacy or (not class and B.characterTalentedRank()) or 0
     local id=pref.override
     if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,ctx.legacy) end
     ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy))
@@ -240,9 +264,9 @@ end
 local function rebuild()
     if not panel or not panel:IsShown() then return end
     closedPlan=nil
-    group=math.min(group or B.activeGroup(),B.groupCount())
+    group=math.min(group or B.activeGroup(),viewedClass and 2 or B.groupCount())
     local pref=saved()
-    local plan,id=planContext(pref)
+    local plan,id=planContext(pref,viewedClass)
     if not plan then
         lists=nil
         panel.context:SetText("Waiting for character data…")
@@ -336,7 +360,10 @@ local function createPanel()
         b.icon=B.SuiteUI.icon(b,nil,20,77,-2)
         b.item=label(b,"GameFontHighlightSmall",102,6,209)
         singleLine(b.item)
-        b:SetScript("OnClick",function() slot=index; page=1; picker:Hide(); if lists then draw() end end)
+        b:SetScript("OnClick",function()
+            if B.modifiedGearClick(b.row) then return end
+            slot=index; page=1; picker:Hide(); if lists then draw() end
+        end)
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
         b:SetScript("OnLeave",hideTip)
         buttons[index]=b
@@ -349,8 +376,11 @@ local function createPanel()
     panel.reset=button(panel,"Reset picks",218,98,110,"reset",function()
         if pins then for index in pairs(pins) do pins[index]=nil end; draw() end
     end)
-    panel.equippedIcon=B.SuiteUI.icon(panel,nil,21,351,-128)
-    panel.equipped=label(panel,"GameFontHighlightSmall",377,133,410,muted)
+    panel.equippedButton=CreateFrame("Button",nil,panel)
+    panel.equippedButton:SetPoint("TOPLEFT",351,-128); panel.equippedButton:SetSize(437,24)
+    panel.equippedButton:SetScript("OnClick",function(self) B.modifiedItemClick(self.link) end)
+    panel.equippedIcon=B.SuiteUI.icon(panel.equippedButton,nil,21,0,0)
+    panel.equipped=label(panel.equippedButton,"GameFontHighlightSmall",26,5,410,muted)
     singleLine(panel.equipped)
     panel.empty=label(panel,"GameFontHighlight",352,188,423,muted)
     for i=1,3 do
@@ -375,6 +405,7 @@ local function createPanel()
         card.enchant=label(card,"GameFontHighlightSmall",33,81,398,gold)
         singleLine(card.enchant)
         card:SetScript("OnClick",function(self)
+            if B.modifiedGearClick(self.row) then return end
             pins[slot]=self.row.item.id
             picker:Hide()
             draw()
@@ -431,19 +462,22 @@ local function createPanel()
         pref.professionIndex=(pref.professionIndex or 1)%#B.professions+1
         rebuild()
     end)
-    panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s)
-        group=math.min(s.group,B.groupCount())
+    panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s,otherCharacter)
+        local class=s.class or B.TalentClass()
+        viewedClass=(otherCharacter or class~=B.TalentClass()) and class or nil
+        group=math.min(s.group,viewedClass and 2 or B.groupCount())
         local pref=saved()
+        if viewedClass then pref.character=s.character end
         pref.target,pref.override,pref.mode,pref.legacy=s.level,s.profileID,s.mode,s.legacy
         pref.professionIndex=s.professionIndex
         pref.filters=pref.filters or {}; pref.filters[s.mode]=s.filter
-        local key=table.concat({ctx.class,s.profileID,s.mode,s.level},"/")
+        local key=table.concat({class,s.profileID,s.mode,s.level},"/")
         pref.sets[key]={}
         for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
         local state={buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
         for k,v in pairs(s.enchants) do state.enchants[k]=v end
         for k,v in pairs(s.done) do state.done[k]=v end
-        local previous=pref.plans and pref.plans[key]
+        local previous=not otherCharacter and pref.plans and pref.plans[key]
         if previous then state.gearGUIDs=previous.gearGUIDs end
         for k,v in pairs(previous and previous.done or {}) do
             if k:match("^%d+/%d+[^/]*$") then state.done[k]=v end
@@ -454,6 +488,31 @@ local function createPanel()
     panel.savedButton=button(panel,"Saved sets",112,98,102,"saved",function()
         picker:Hide(); levelPicker:Hide(); panel.savedSets:Show()
     end)
+    panel.classButton=button(panel,"Class",232,12,124,"talents",function()
+        picker:Hide(); levelPicker:Hide()
+        classPicker:SetShown(not classPicker:IsShown())
+    end)
+    classPicker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
+    surface(classPicker,"inset")
+    classPicker:SetSize(154,235)
+    classPicker:SetPoint("TOPLEFT",panel.classButton,"BOTTOMLEFT",0,-1)
+    classPicker:SetFrameLevel(panel:GetFrameLevel()+50)
+    classPicker:EnableMouse(true)
+    local classes={}
+    for class in pairs(B.profiles) do classes[#classes+1]=class end
+    table.sort(classes)
+    for i,class in ipairs(classes) do
+        local choice=button(classPicker,B.TalentData.classes[class].name,4,4+(i-1)*25,146,"talents",function()
+            viewedClass=class~=B.TalentClass() and class or nil
+            group=viewedClass and 1 or ForeverSetBuilderDB.lootGroup or B.activeGroup()
+            classPicker:Hide()
+            panel.wizard.setStep(4)
+            slot,page,browsing=1,1,false
+            rebuild()
+        end)
+        choice.menuIcon:SetTexture(B.profileIcon(class))
+    end
+    classPicker:Hide()
     panel.preview=B.createPreview(panel,label,button,surface)
     panel.previewButton=button(panel,"Preview set",362,12,112,"preview",function()
         picker:Hide();levelPicker:Hide()
@@ -471,7 +530,7 @@ local function createPanel()
     end)
     panel.wizard=B.createWizard(panel,label,button,surface,function() return panel.planInfo end,function(key,value)
         if key=="group" then
-            group=math.min(value,B.groupCount())
+            group=math.min(value,viewedClass and 2 or B.groupCount())
         else saved()[key]=value end
         rebuild()
     end)
@@ -488,11 +547,12 @@ local function createPanel()
         panel.runWindow:Hide()
         panel.wizard.setStep(1)
     end)
-    panel:SetScript("OnHide",function() hideTip(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
+    panel:SetScript("OnHide",function() hideTip(); classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
 end
 
 function B.openTalentStep()
     if not panel then createPanel() end
+    viewedClass=nil
     active=B.activeGroup(); group=active
     if panel:IsShown() then rebuild() else panel:Show() end
     panel.wizard.setStep(3)
@@ -531,12 +591,14 @@ end
 local events=CreateFrame("Frame")
 local pending=false
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_LOGOUT")
 for _,ev in ipairs({"PLAYER_LEVEL_UP","PLAYER_EQUIPMENT_CHANGED","PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED",
     "TRAIT_CONFIG_LIST_UPDATED","TRAIT_CONFIG_UPDATED","QUEST_TURNED_IN","SKILL_LINES_CHANGED","PLAYER_ENTERING_WORLD",
     "BAG_UPDATE_DELAYED","BANKFRAME_CLOSED"}) do
     events:RegisterEvent(ev)
 end
 events:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_LOGOUT" then B.shareSavedSets(); return end
     if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="QUEST_TURNED_IN" then closedPlan=nil end
     if (event=="ACTIVE_TALENT_GROUP_CHANGED" or event=="PLAYER_ENTERING_WORLD") and ForeverSetBuilderDB then
         local now=B.activeGroup()
@@ -547,14 +609,15 @@ events:SetScript("OnEvent",function(_,event)
         and event~="PLAYER_ENTERING_WORLD" then lootPlan=nil end
     if event=="PLAYER_LOGIN" then
         ForeverSetBuilderDB=ForeverSetBuilderDB or {}
+        B.shareSavedSets()
         B.InitTalentGuide(ForeverSetBuilderDB, ForeverPartyQuestDB)
         makeLauncher()
     end
-    if not panel or not panel:IsShown() then
+    if not panel or not panel:IsShown() or viewedClass then
         if event=="BAG_UPDATE_DELAYED" or event=="PLAYER_EQUIPMENT_CHANGED" then B.syncLootInventory(B.currentLootPlan()) end
         if event=="PLAYER_ENTERING_WORLD" and not lootPlan then C_Timer.After(.5,B.currentLootPlan) end
         B.refreshLootRolls()
-        return
+        if not panel or not panel:IsShown() then return end
     end
     if pending then return end
     pending=true
