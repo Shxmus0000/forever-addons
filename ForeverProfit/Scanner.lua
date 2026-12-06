@@ -615,6 +615,9 @@ function FP.ReadSearchResults(itemKey, commodity)
             matchedRows = matchedRows + 1
             if row.buyoutAmount ~= nil and (not FP.Finite(row.buyoutAmount) or row.buyoutAmount < 0 or row.buyoutAmount ~= math.floor(row.buyoutAmount)) then return nil, "incomplete" end
             if FP.Positive(row.buyoutAmount) then
+                if disenchantDeals and (not row.itemKey or not FP.ItemLinkMatchesAuctionKey(row.itemLink, itemKey)) then
+                    return nil, "incomplete"
+                end
                 if (vendorDeals or disenchantDeals) and (type(row.containsAccountItem) ~= "boolean" or type(row.containsOwnerItem) ~= "boolean") then
                     ownershipMissing = true
                 end

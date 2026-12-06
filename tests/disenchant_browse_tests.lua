@@ -56,6 +56,43 @@ test('Quick scan works on full cooldown and only displays buyouts verified by ex
     s.cleanup()
 end)
 
+test('Quick scan keeps stale material values out of the shortlist after a refresh times out',function()
+    local s=quickFixture()
+    FACTS[90002]={name='Rare armor',class=4,quality=3,level=21,equip='INVTYPE_CHEST',gear=true}
+    local dust=FP.SharedObservation(FP.KeyString(key(10940)))
+    dust.at,dust.unit=NOW-601,5000
+    assert(FP.StartDisenchantBrowse());s.tick()
+    s.browseRows={browseItem(90001,80),{itemKey=key(90002,21),minPrice=110,totalQuantity=1}}
+    s.browseFull=true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick();s.tick()
+    local materials=FP.scanner.job
+    near(#materials.targets,1);near(materials.targets[1].itemID,10940)
+    s.tick(21);s.tick(2);s.tick(21);s.tick();s.tick()
+    assert(materials.completed and materials.failures==1)
+    local targets=FP.scanner.job.targets
+    near(#targets,1);near(targets[1].itemID,90002)
+    s.cleanup()
+end)
+
+test('Quick scan retries cold item metadata before deciding which materials to price',function()
+    local s=quickFixture()
+    local facts=FACTS[90001]
+    facts.loading=true
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    assert(FP.StartDisenchantBrowse());s.tick()
+    s.browseRows,s.browseFull={browseItem(90001,80)},true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick()
+    assert(FP.scanner.job.rankAgainAt and #s.counts==0)
+    s.tick(1.1);assert(FP.scanner.job.rankAgainAt and #s.counts==0)
+    facts.loading=nil
+    s.tick(1.1)
+    local materialJob=FP.scanner.job
+    near(#materialJob.targets,1);near(materialJob.targets[1].itemID,10940)
+    s.responses()
+    assert(materialJob.completed);near(#s.counts,2);near(s.counts[2],90001)
+    s.cleanup()
+end)
+
 test('Automatic disenchant checks save visible native offers and confirm buyouts when returning to Disenchanting',function()
     local s=quickFixture()
     FACTS[90002]={name='Second armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}

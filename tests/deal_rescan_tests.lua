@@ -128,9 +128,12 @@ test('cached replies determine a missing listing type without accepting stale em
     assert(not S.job);near(refreshes,1);near(FP.VendorDealRows()[1].unit,55)
 end)
 
-test('a DE quote ignores cheaper variants and an unrelated cache cannot erase it',function()
+test('a DE quote ignores cheaper variants and keeps the prior price if identity is unavailable',function()
     local s=DisenchantDealsFixture();s.finish();assert(FP.RecheckDisenchantDeals());tick()
     s.items(key(90001,20),{item(1,90002)});FP.DisenchantDealsTick()
+    near(FP.DisenchantDealRows()[1].unit,300);assert(S.job.readRetry)
+    local missing=item(1);missing.itemKey,missing.itemLink=nil,nil
+    s.items(key(90001,20),{missing});FP.DisenchantDealsTick()
     near(FP.DisenchantDealRows()[1].unit,300);assert(S.job.readRetry)
     s.items(key(90001,20),{item(200),item(1,90002)});FP.DisenchantDealsTick()
     near(FP.DisenchantDealRows()[1].unit,200);FP.CancelScan()
@@ -375,7 +378,7 @@ test('vendor metadata waits preserve prior prices and use only exact native samp
     FACTS[80001]={name='Equipment',class=4,level=20,quality=2,sell=100,gear=true}
     local s=VendorDealsFixture({{id=80001,buyout=50}});s.full();local row=FP.VendorDealRows()[1]
     C_AuctionHouse.GetItemKeySampleLink=function() return 'item:80001:0:0:0:0:0:12' end
-    s.items(row.key,{{quantity=1,buyoutAmount=60,containsOwnerItem=false,containsAccountItem=false}})
+    s.items(row.key,{{itemKey=row.key,quantity=1,buyoutAmount=60,containsOwnerItem=false,containsAccountItem=false}})
     assert(FP.VendorDealRows()[1]==row and row.scanFailed);near(row.unit,50)
     FP.VendorDealsTick();assert(FP.VendorDealRows()[1]==row)
     C_AuctionHouse.GetItemKeySampleLink=function() return 'item:80001' end

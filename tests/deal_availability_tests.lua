@@ -26,7 +26,7 @@ test('DE counts combine same-price whole auctions without including dearer price
         {id=90001,quantity=20,buyout=6000},{id=90001,buyout=200,owner='Tester'}})
     s.finish();local row=FP.DisenchantDealRows()[1]
     near(row.unitAvailable,5);near(row.quantity,25);near(row.averageProfit,139.625);near(row.profit100,13962.5)
-    s.items(row.key,{{itemLink='item:90001',buyoutAmount=250,quantity=1,containsOwnerItem=false,containsAccountItem=false}})
+    s.items(row.key,{{itemKey=row.key,itemLink='item:90001',buyoutAmount=250,quantity=1,containsOwnerItem=false,containsAccountItem=false}})
     FP.DisenchantDealsTick();row=FP.DisenchantDealRows()[1]
     near(row.unitAvailable,1);near(row.unit,250);near(row.averageProfit,89.625)
 end)

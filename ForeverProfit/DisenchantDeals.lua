@@ -397,13 +397,6 @@ local function liveMaterialPrice(job, itemID)
     if FP.ObservationTime(shared) > job.at or (shared and job.concurrentPrices and job.concurrentPrices[id] == shared) then
         return FP.DisenchantMarketPrice(itemID)
     end
-    if job.equipmentOnly and job.phase == "materials" then
-        local cached = FP.DisenchantMarketPrice(itemID)
-        if cached and not cached.stale and cached.age <= FP.DisenchantMaterialMaxAge() then
-            cached.cached = true
-            return cached
-        end
-    end
     if observation and FP.Positive(observation.unit) then
         local age = time() - observation.at
         return {unit = observation.unit, at = observation.at, age = age, source = "Live scan (partial)",
@@ -411,6 +404,7 @@ local function liveMaterialPrice(job, itemID)
     end
     if job.equipmentOnly and job.materials[itemID] and job.phase ~= "materials" then return end
     local cached = FP.DisenchantMarketPrice(itemID)
+    if job.equipmentOnly and cached and (cached.stale or cached.age > FP.DisenchantMaterialMaxAge()) then return end
     if cached then cached.cached = true end
     return cached
 end

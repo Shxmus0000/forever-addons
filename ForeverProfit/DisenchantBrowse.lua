@@ -84,12 +84,13 @@ end
 
 local function resetRank(job)
     job.candidates, job.materials, job.pendingItems, job.rejected, job.cursor = {}, {}, {}, {}, 1
+    job.rankCap = nil
 end
 
 function FP.ResetDisenchantBrowse(job, now)
     job.phase, job.started, job.deadline, job.pages = "request", now, nil, 0
     job.rows, job.seen = {}, {}
-    job.refreshedMaterials = nil
+    job.materialsRequested, job.metadataDeadline, job.rankAgainAt = {}, nil, nil
     resetRank(job)
 end
 
@@ -176,21 +177,27 @@ function FP.DisenchantBrowseEvent(event, added)
     S.message = "Quick scan: " .. #job.rows .. " equipment variants found."
 end
 
+local function freshMaterialPrice(id)
+    local price = FP.DisenchantMarketPrice(id)
+    if price and not FP.DisenchantMaterialNeedsCheck(id, price) then return price end
+end
+
 local function rankGear(job)
     local started = type(debugprofilestop) == "function" and debugprofilestop() or nil
     local stop = math.min(#job.rows, job.cursor + 31)
-    local cap = priceCap(FP.db.settings)
+    job.rankCap = job.rankCap or priceCap(FP.db.settings)
     while job.cursor <= stop do
         local row = job.rows[job.cursor]
-        if not FP.IsDisenchantExcluded(row.itemKey.itemID) then
-            local materials = not job.refreshedMaterials and row.minPrice <= cap and job.materials or nil
-            local profit, missing = FP.AuctionDisenchantResult(row, materials, job.pendingItems)
-            if FP.Positive(profit) or missing == "data" or missing == "prices" then
-                job.candidates[#job.candidates + 1] = {itemID = row.itemKey.itemID, key = row.itemKey, dealEquipment = true,
-                    identity = FP.KeyString(row.itemKey), price = row.minPrice, profit = profit, browseLead = job.browseCapture and row or nil}
-            elseif job.browseCapture then job.rejected[row] = false end
-        elseif job.browseCapture then
-            job.rejected[row] = true
+        if row.minPrice <= job.rankCap then
+            if not FP.IsDisenchantExcluded(row.itemKey.itemID) then
+                local profit = FP.AuctionDisenchantResult(row, job.materials, job.pendingItems, freshMaterialPrice)
+                if FP.Positive(profit) then
+                    job.candidates[#job.candidates + 1] = {itemID = row.itemKey.itemID, key = row.itemKey, dealEquipment = true,
+                        identity = FP.KeyString(row.itemKey), price = row.minPrice, profit = profit, browseLead = job.browseCapture and row or nil}
+                elseif job.browseCapture then job.rejected[row] = false end
+            elseif job.browseCapture then
+                job.rejected[row] = true
+            end
         end
         job.cursor = job.cursor + 1
         if started and debugprofilestop() - started >= 2 then break end
@@ -198,25 +205,37 @@ local function rankGear(job)
 end
 
 local function startChecks(job)
-    if not job.refreshedMaterials then
-        job.refreshedMaterials = true
-        local ids, targets = {}, {}
-        for id in pairs(job.materials) do if FP.DisenchantMaterialNeedsCheck(id) then ids[#ids + 1] = id end end
-        table.sort(ids)
-        for _, id in ipairs(ids) do targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)} end
-        if #targets > 0 then
-            resetRank(job)
-            S.job = nil
-            FP.StartTargetScan("disenchant materials", nil, {targets = targets, purpose = "disenchantDeals", quickGear = true,
-                autoGear = job.autoGear, market = job.market, resumeDisenchantBrowse = job})
+    local settings = FP.db.settings
+    local cap = priceCap(settings)
+    if cap ~= job.rankCap then resetRank(job); return end
+    local ids, targets = {}, {}
+    for id in pairs(job.materials) do
+        if not job.materialsRequested[id] and FP.DisenchantMaterialNeedsCheck(id) then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        job.materialsRequested[id] = true
+        targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)}
+    end
+    if #targets > 0 then
+        resetRank(job)
+        S.job = nil
+        FP.StartTargetScan("disenchant materials", nil, {targets = targets, purpose = "disenchantDeals", quickGear = true,
+            autoGear = job.autoGear, market = job.market, resumeDisenchantBrowse = job})
+        return
+    end
+    if next(job.pendingItems) then
+        local now = GetTime()
+        -- On a cold cache, give item data a few seconds. Keep ready deals moving.
+        job.metadataDeadline = job.metadataDeadline or now + (#job.candidates > 0 and .75 or 4)
+        if now < job.metadataDeadline then
+            job.rankAgainAt = math.min(now + 1, job.metadataDeadline)
             return
         end
     end
-    local settings = FP.db.settings
-    local cap = priceCap(settings)
     local minimum = settings.disenchantDealMinUnitProfit or 0
     table.sort(job.candidates, function(a, b)
-        if a.profit ~= b.profit then return (a.profit or -math.huge) > (b.profit or -math.huge) end
+        if a.profit ~= b.profit then return a.profit > b.profit end
         if a.price ~= b.price then return a.price < b.price end
         return a.identity < b.identity
     end)
@@ -224,9 +243,9 @@ local function startChecks(job)
     local equipment, selected = {}, {}
     for _, candidate in ipairs(job.candidates) do
         local itemID = candidate.itemID
-        if candidate.browseLead and candidate.profit and candidate.profit < minimum then
+        if candidate.browseLead and candidate.profit < minimum then
             FP.MarkDisenchantBrowseChecked(candidate.identity, candidate.browseLead, false)
-        elseif candidate.price <= cap and (not candidate.profit or candidate.profit >= minimum) and (selected[itemID] or 0) < 2 then
+        elseif candidate.profit >= minimum and (selected[itemID] or 0) < 2 then
             equipment[#equipment + 1] = candidate
             selected[itemID] = (selected[itemID] or 0) + 1
             if #equipment == CHECK_LIMIT then break end
@@ -235,8 +254,10 @@ local function startChecks(job)
     job.completed = true
     S.job = nil
     if #equipment == 0 then
-        FP.ScannerStatus(job.browseCapture and "No matching equipment in the saved browse results checked." or
-            "Quick scan found no matching candidates in the equipment pages checked.")
+        local message = job.browseCapture and "No matching equipment in the saved browse results checked." or
+            "Quick scan found no matching candidates in the equipment pages checked."
+        if next(job.pendingItems) then message = message .. " Some item data is still loading." end
+        FP.ScannerStatus(message)
         return
     end
     FP.StartTargetScan(job.browseCapture and "equipment seen on the AH" or "quick disenchant scan", nil,
@@ -246,6 +267,11 @@ end
 function FP.DisenchantBrowseTick(job)
     local api, now = C_AuctionHouse, GetTime()
     if job.phase == "rank" then
+        if job.rankAgainAt then
+            if now < job.rankAgainAt then return end
+            job.rankAgainAt = nil
+            resetRank(job)
+        end
         rankGear(job)
         if job.cursor > #job.rows then startChecks(job) end
         return

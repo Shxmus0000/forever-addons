@@ -435,6 +435,8 @@ liveRows = function(job)
     for index = 1, count do
         local row = FP.Call(job.commodity and api.GetCommoditySearchResultInfo or api.GetItemSearchResultInfo, identity, index)
         if not row then return nil end
+        if job.mode == "disenchant" and (not FP.KeyString(row.itemKey) or
+            not FP.ItemLinkMatchesAuctionKey(row.itemLink, row.itemKey)) then return nil end
         rows[#rows + 1] = row
     end
     return rows

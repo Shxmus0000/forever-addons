@@ -75,6 +75,19 @@ test('cold equipment scans price materials at the end of the snapshot before pub
     near(FP.DisenchantDealRows()[1].averageProfit,139.625);s.complete()
 end)
 
+test('early capped equipment rows wait for a fresh material quote during the snapshot',function()
+    local s=LiveDealsFixture(nil,true)
+    s.rows[1]={id=10940,buyout=0};s.rows[601]={id=10940,buyout=100}
+    save(10940,1000).at=NOW-601
+    FP.db.settings.disenchantDealMaxUnitPrice=250
+    s.begin();s.step();s.step()
+    assert(s.job.phase=='materials' and next(s.job.disenchantDeals.groups))
+    near(#FP.DisenchantDealRows(),0)
+    s.step();s.step()
+    assert(s.job.phase=='materials');near(FP.DisenchantDealRows()[1].averageProfit,139.625)
+    s.complete();FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
 test('editing the cap reprioritizes buffered gear and refilters the same running snapshot',function()
     NewAH();FP.ahAttached=nil
     local s=LiveDealsFixture({{id=90001,buyout=110},{id=90002,buyout=230}},true)

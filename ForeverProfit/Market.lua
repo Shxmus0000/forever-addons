@@ -94,12 +94,23 @@ function FP.ObserveAuctionBrowse()
     end
 end
 
+local function itemLinkSuffix(link)
+    return type(link) == "string" and tonumber(link:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d+)")) or nil
+end
+
+function FP.ItemLinkMatchesAuctionKey(link, key)
+    if link == nil then return true end
+    local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+    local suffix = itemLinkSuffix(link)
+    return id == key.itemID and (suffix == nil or suffix == (key.itemSuffix or 0))
+end
+
 function FP.ItemKey(itemID, link, facts)
     facts = facts or FP.ItemFacts(itemID)
     local key = { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
     local remembered = FP.AccountPlanning().auctionKeys
     local exact = remembered and remembered[itemID]
-    local suffix = tonumber((link or facts.link or ""):match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d+)")) or 0
+    local suffix = itemLinkSuffix(link or facts.link) or 0
     if suffix == 0 and confirmedCommodity(key, exact) then return key end
     if facts.classID and facts.classID ~= 2 and facts.classID ~= 4 and exact and not exact.inferred and suffix == 0 and
         (exact.key.itemSuffix or 0) == 0 and (exact.key.battlePetSpeciesID or 0) == 0 then return FP.Copy(exact.key) end

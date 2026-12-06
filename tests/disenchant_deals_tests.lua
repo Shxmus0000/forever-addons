@@ -22,7 +22,8 @@ function DisenchantDealsFixture(rows)
 end
 local function only() local rows=FP.DisenchantDealRows();near(#rows,1);return rows[1] end
 local function listing(cost,quantity,link)
-    return {buyoutAmount=cost,quantity=quantity or 1,itemLink=link or 'item:90001',containsOwnerItem=false,containsAccountItem=false}
+    return {itemKey=key(90001,20),buyoutAmount=cost,quantity=quantity or 1,itemLink=link or 'item:90001',
+        containsOwnerItem=false,containsAccountItem=false}
 end
 
 test('DE full scan finds unrelated equipment using weighted yields and the auction cut',function()

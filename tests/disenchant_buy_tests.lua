@@ -519,6 +519,28 @@ test('scrolling a changed DE buyout refreshes and reranks the table without subm
     FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
 end)
 
+test('scroll buying waits for the exact item key and consistent link on the live buyout',function()
+    local s,f=wheelFixture()
+    f.wheel:SetChecked(true);Click(f.wheel)
+    s.listings[1].itemKey=nil
+    local wheel=f.buyTop:GetScript('OnMouseWheel')
+    wheel(f.buyTop,-1)
+    near(#s.buys,0);assert(not s.popup and FP.DisenchantWheelWaiting())
+    s.listings[1].itemKey=s.key
+    s.responses();s.tick()
+    local link=s.listings[1].itemLink
+    for _, badLink in ipairs({'item:90002','item:90001:0:0:0:0:0:7'}) do
+        s.listings[1].itemLink=badLink
+        wheel(f.buyTop,-1)
+        near(#s.buys,0);assert(not s.popup and FP.DisenchantWheelWaiting())
+        s.listings[1].itemLink=link
+        s.responses();s.tick()
+    end
+    wheel(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101);s.ack(101)
+    FP.db.settings.disenchantWheelBuy=false;FP.frame:Hide()
+end)
+
 test('scrolling a whole-stack DE deal cannot buy extra items',function()
     local s,f=wheelFixture({offer(101,600,3),offer(102,250)})
     near(f.rows[1].data.unitPurchaseQuantity,3)
