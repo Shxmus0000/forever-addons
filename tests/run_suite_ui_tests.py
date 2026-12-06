@@ -3,8 +3,10 @@ from pathlib import Path
 import sys
 
 addons = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(addons / "tools"))
 sys.path.insert(0, str(addons.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
+from release import BUILDERS
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 tests = addons / "tests"
@@ -18,7 +20,8 @@ lua.execute("""
     Minimap:SetSize(140,140); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
 """)
 canonical = (addons / "ForeverProfit/SuiteUI.lua").read_text("utf-8")
-names = ["ForeverProfit", "ForeverProfessionPlans", "ForeverMeter", "ForeverPartyQuest", "ForeverSetBuilder", "ForeverCraftOrders"]
+# Load the pricing and workspace provider before its optional integrations.
+names = ["ForeverProfit", *(addon for addon in BUILDERS if addon != "ForeverProfit")]
 for name in names:
     folder = addons / name
     assert (folder / "SuiteUI.lua").read_text("utf-8") == canonical, name
@@ -118,4 +121,4 @@ lua.execute("""
     assert(talents:IsVisible(), 'Party Quest shortcut opens the Set Builder talent step')
 """)
 lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_tooltip_tests.lua")
-print("Verified six distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
+print(f"Verified {len(names)} distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

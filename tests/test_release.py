@@ -12,6 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import release
 
 
+class AddonRegistration(unittest.TestCase):
+    def test_each_curseforge_addon_has_a_registered_builder(self):
+        for toc in release.ADDONS.glob("*/*.toc"):
+            addon = toc.parent.name
+            if toc.stem == addon and release.project_id(toc.read_text(encoding="utf-8-sig")):
+                with self.subTest(addon=addon):
+                    self.assertIn(addon, release.BUILDERS,
+                                  f"Register {addon} in tools/release.py for shared tests, publishing and installation")
+
+
 class ReleasePlanning(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))

@@ -11,6 +11,16 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | Forever Profit | Auction data, shopping, selling and crafting profitability | `python tests/run_tests.py` |
 | Forever Set Builder | Gear, enchants, talent plans, item scores and the live talent guide | `python tests/run_set_builder_tests.py` |
 
+## Add a new addon to the suite
+
+This is the standing workflow for every future addon. When setting up its dedicated chat, include its scope, its integrations and the shared-change and release instructions below in the opening brief. A concept chat can use these instructions for future development while the design is being discussed.
+
+During the first implementation, add the addon and its regression command to the table above. Register its package builder in `tools/release.py`. The shared UI integration test, release planner and local installer use that registry. Add coverage for its own controls and integrations, and name its regression runner `tests/run_<addon>_tests.py` so `python tests/run_all.py` picks it up. Add the folder to the manual release choices in `.github/workflows/release.yml`. Set up its own link-only CurseForge project and record its project ID in the TOC for the first release.
+
+Once the addon is built, the chat handling onboarding is authorized to notify its dedicated chat, **Forever Addons – Suite-wide Changes**, and every other existing suite addon chat in the WoW project. Include the addon name and folder, what it shares with other addons, its regression command and the standing release workflow. Confirm delivery to the current chats. The user has requested this for each new addon.
+
+For each shared change, consult the current addon table and package manifests. The originating chat updates and tests every affected addon, including newly added ones and consumers of changed integrations. For each changed package, it publishes the tested version to GitHub and link-only CurseForge, installs the exact tagged ZIP into WoW Forever and reports the verified local version.
+
 ## Ship each completed addon change
 
 1. Fetch `origin/main` and inspect the working tree, index and outgoing commits. The chats share a checkout. For disjoint files, an explicit path list with `git commit --only` keeps another chat's staged files intact. Use an isolated checkout for overlapping edits or unrelated outgoing commits. Push normally and integrate any intervening commits before retrying.
