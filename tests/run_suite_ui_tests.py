@@ -7,6 +7,7 @@ sys.path.insert(0, str(addons / "tools"))
 sys.path.insert(0, str(addons.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
 from release import BUILDERS
+from run_minimap_menu_tests import MENU, load_menu
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 tests = addons / "tests"
@@ -21,7 +22,7 @@ lua.execute("""
 """)
 canonical = (addons / "ForeverProfit/SuiteUI.lua").read_text("utf-8")
 # Load the pricing and workspace provider before its optional integrations.
-names = ["ForeverProfit", *(addon for addon in BUILDERS if addon != "ForeverProfit")]
+names = ["ForeverProfit", *(addon for addon in BUILDERS if addon not in ("ForeverProfit", MENU))]
 for name in names:
     folder = addons / name
     assert (folder / "SuiteUI.lua").read_text("utf-8") == canonical, name
@@ -139,4 +140,36 @@ lua.execute("""
     assert(talents:IsVisible(), 'Party Quest shortcut opens the Set Builder talent step')
 """)
 lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_tooltip_tests.lua")
+# First exercise the standalone buttons, then enable the menu over the same live addon instances.
+assert (addons / MENU / "SuiteUI.lua").read_text("utf-8") == canonical
+dispatch_menu = load_menu(lua)
+dispatch_menu(None, "ADDON_LOADED", MENU)
+lua.execute("""
+    local hub, menu = ForeverMinimapMenuMinimapButton, ForeverMinimapMenuDropdown
+    Click(hub)
+    local bySource = {}
+    for _, row in ipairs(menu.children) do
+        if row.source then bySource[row.source] = row end
+    end
+    for _, name in ipairs(names) do
+        local button = _G[name .. 'MinimapButton']
+        assert(not button:IsShown() and bySource[button], name)
+    end
+    assert(hub:IsVisible() and not bySource[hub])
+    local row = bySource[ForeverProfitMinimapButton]
+    row:GetScript("OnClick")(row, "RightButton")
+    assert(not menu:IsShown() and FP.frame.section == "shopping")
+    Click(hub)
+    local shifted = 0
+    local oldShift, oldQueue = IsShiftKeyDown, FP.ShowDisenchantQueue
+    IsShiftKeyDown = function() return true end
+    FP.ShowDisenchantQueue = function() shifted = shifted + 1 end
+    Click(row)
+    assert(not menu:IsShown() and shifted == 1)
+    IsShiftKeyDown, FP.ShowDisenchantQueue = oldShift, oldQueue
+    Click(hub)
+    local before = ForeverCraftOrdersFrame:IsShown()
+    Click(bySource[ForeverCraftOrdersMinimapButton])
+    assert(not menu:IsShown() and ForeverCraftOrdersFrame:IsShown() ~= before)
+""")
 print(f"Verified {len(names)} distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

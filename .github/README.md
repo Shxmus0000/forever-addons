@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
+| Forever Minimap Menu | [Forever Minimap Menu](https://www.curseforge.com/wow/addons/forever-minimap-menu) | [Suite minimap dropdown](../ForeverMinimapMenu/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
 | Forever Profession Browser | [Forever Profession Browser](https://www.curseforge.com/wow/addons/forever-profession-browser) | [Browse recipes and materials](../ForeverProfessionBrowser/README.md) |
 | Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
@@ -12,7 +13,9 @@
 
 ## Suite controls
 
-Each minimap button opens or closes its main view on left click. Drag a button to save its position for this character.
+With Forever Minimap Menu enabled, click the minimap spyglass to reach every loaded Forever addon. Its rows preserve the individual click shortcuts. Disable the menu and reload to restore the separate buttons. Other addons’ minimap buttons keep their positions.
+
+Each standalone minimap button opens or closes its main view on left click. Drag a button to save its position for this character.
 
 | Addon | Main view | Right click |
 | --- | --- | --- |

@@ -6,6 +6,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | --- | --- | --- |
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |
 | Forever Meter | Combat meters, reports and character statistics | `python tests/run_meter_tests.py` |
+| Forever Minimap Menu | Optional dropdown for the suite’s minimap buttons | `python tests/run_minimap_menu_tests.py` |
 | Forever Party Quest | Group quest routes, quest sharing and instance quests | `python tests/run_party_quest_tests.py` |
 | Forever Profession Browser | Recipe and reagent reference inside the native Professions window, optional Forever Profit material quotes | `python tests/run_profession_browser_tests.py` |
 | Forever Profession Plans | Profession leveling routes, materials and training | `python tests/run_profession_plans_tests.py` |
@@ -16,7 +17,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 
 This is the standing workflow for every future addon. When setting up its dedicated chat, include its scope, its integrations and the shared-change and release instructions below in the opening brief. A concept chat can use these instructions for future development while the design is being discussed.
 
-During the first implementation, add the addon and its regression command to the table above. Register its package builder in `tools/release.py`. The shared UI integration test, release planner and local installer use that registry. Add coverage for its own controls and integrations, and name its regression runner `tests/run_<addon>_tests.py` so `python tests/run_all.py` picks it up. Add the folder to the manual release choices in `.github/workflows/release.yml`. Set up its own link-only CurseForge project and record its project ID in the TOC for the first release.
+During the first implementation, add the addon and its regression command to the table above. Register its package builder in `tools/release.py`. The shared UI integration test, release planner and local installer use that registry. Add coverage for its own controls and integrations, and name its regression runner `tests/run_<addon>_tests.py` so `python tests/run_all.py` picks it up. Add the folder to the manual release choices in `.github/workflows/release.yml`. For each new suite minimap launcher, add its folder to `X-Forever-Launchers` in Forever Minimap Menu’s TOC. Test and release the affected menu package with the new addon. Set up its own link-only CurseForge project and record its project ID in the TOC for the first release.
 
 Once the addon is built, the chat handling onboarding is authorized to notify its dedicated chat, **Forever Addons – Suite-wide Changes**, and every other existing suite addon chat in the WoW project. Include the addon name and folder, what it shares with other addons, its regression command and the standing release workflow. Confirm delivery to the current chats. The user has requested this for each new addon.
 
