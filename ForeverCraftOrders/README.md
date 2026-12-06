@@ -1,6 +1,6 @@
 # Forever Craft Orders
 
-Open the noticeboard with `/fco` or the envelope on your minimap. Right-click the envelope for **My crafting**. Drag it to move it.
+Open the noticeboard with `/fco` or the hammer and sealed order on your minimap. Right-click the hammer and sealed order for **My crafting**. Drag it to move it.
 
 ## Order four bags for 12g
 

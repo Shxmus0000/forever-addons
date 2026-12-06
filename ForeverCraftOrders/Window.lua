@@ -1,5 +1,5 @@
 local _, O = ...
-local UI, icon = O.SuiteUI, "Interface\\Icons\\INV_Letter_15"
+local UI, icon = O.SuiteUI, O.SuiteUI.logo
 local button,art = O.OrderButton,O.OrderIcons
 local tabs = {"Browse orders", "My requests", "My crafting"}
 local state = {open="Open", accepted="Confirmed", cancelled="Cancelled", mailed="Mailed",

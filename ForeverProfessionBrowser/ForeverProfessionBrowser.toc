@@ -2,11 +2,11 @@
 ## Title: Forever Profession Browser
 ## Notes: Browse profession recipes and materials in the Professions window. Use /fpb.
 ## Author: Shamus
-## Version: 1.4.0
+## Version: 1.4.1
 ## X-Curse-Project-ID: 1856142
 ## OptionalDeps: ForeverProfit
 ## SavedVariablesPerCharacter: ForeverProfessionBrowserDB
-## IconTexture: Interface\Icons\INV_Misc_Book_09
+## IconTexture: Interface\AddOns\ForeverProfessionBrowser\Media\Logo
 
 SuiteUI.lua
 Catalog.lua

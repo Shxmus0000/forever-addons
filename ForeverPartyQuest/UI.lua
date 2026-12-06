@@ -88,7 +88,7 @@ end
 
 function Q.CreateMinimapButton()
     Q.minimapButton = Q.minimapButton or Q.SuiteUI.launcher({
-        title = "Forever Party Quest", icon = Q.icons.route, x = -1, y = -1,
+        title = "Forever Party Quest", icon = Q.SuiteUI.logo, x = -1, y = -1,
         settings = function() return Q.db end, target = "Quest panel", click = Q.Toggle,
         rightTarget = "Dungeon quests", rightClick = function() Q.OpenDungeons() end,
     })
@@ -102,7 +102,7 @@ function Q.CreateUI()
     Q.SuiteUI.surface(f)
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f.logo = Q.SuiteUI.heading(f, "Forever Party Quest", Q.icons.route)
+    f.logo = Q.SuiteUI.heading(f, "Forever Party Quest", Q.SuiteUI.logo)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -4, -4)
     f.status = label(f, "Connecting to quest data...", 18, -81, 804)
     f.next = label(f, "", 18, -105, 804, "GameFontNormal")

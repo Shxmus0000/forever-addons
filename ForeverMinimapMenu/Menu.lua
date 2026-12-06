@@ -1,6 +1,6 @@
 local addon, ns = ...
 local UI = ns.SuiteUI
-local icon = "Interface\\Icons\\INV_Misc_Spyglass_02"
+local icon = UI.logo
 local launcher, popup, empty
 local sources, rows = {}, {}
 local roster, members = {}, {}
@@ -34,7 +34,7 @@ local function createRow(name, source)
     row:SetSize(208, 26)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    UI.icon(row, source.icon:GetTexture(), 18, 5, -4)
+    UI.icon(row, source.icon:GetTexture(), 18, 5, -4, true)
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", row, "LEFT", 30, 0)
     label:SetText(metadata(name, "Title") or name)

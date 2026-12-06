@@ -13,7 +13,7 @@
 
 ## Suite controls
 
-With Forever Minimap Menu enabled, click the minimap spyglass to reach every loaded Forever addon. Its rows preserve the individual click shortcuts. Disable the menu and reload to restore the separate buttons. Other addons’ minimap buttons keep their positions.
+With Forever Minimap Menu enabled, click the minimap compass to reach every loaded Forever addon. Its rows preserve the individual click shortcuts. Disable the menu and reload to restore the separate buttons. Other addons’ minimap buttons keep their positions.
 
 Each standalone minimap button opens or closes its main view on left click. Drag a button to save its position for this character.
 

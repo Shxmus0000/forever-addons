@@ -1,6 +1,6 @@
 # Forever Party Quest 0.8.0
 
-A **WoW Forever (interface 16001)** addon for questing together. Open it using the **circular map icon beside your minimap**, styled to match Forever Profit and standard addon launchers.
+A **WoW Forever (interface 16001)** addon for questing together. Open it using the **green party banner beside your minimap**, styled to match Forever Profit and standard addon launchers.
 
 **Left click** the icon to open or close the addon. Use the panel's tabs for Group route, Party status, Needs attention, Dungeons and Raids. **Right click** the icon to open dungeon quests directly. **Drag** it around the minimap to reposition it; its position is saved per character. Commands remain optional shortcuts. The gold navigation tabs, dark frame and column-based lists match Forever Profit's design.
 

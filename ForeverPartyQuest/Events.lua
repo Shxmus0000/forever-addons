@@ -13,7 +13,7 @@ local function initialize()
     Q.RefreshRoster()
     Q.initialized = true
     Q.CreateMinimapButton()
-    Q.Say("Ready. Click the map icon beside your minimap to open Forever Party Quest.")
+    Q.Say("Ready. Click the green banner beside your minimap to open Forever Party Quest.")
 end
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then initialize(); return end

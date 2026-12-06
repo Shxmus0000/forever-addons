@@ -2,10 +2,10 @@
 ## Title: Forever Minimap Menu
 ## Notes: One minimap menu for your Forever addons. Use /fmenu.
 ## Author: Shamus
-## Version: 1.0.0
+## Version: 1.0.1
 ## X-Curse-Project-ID: 1856464
 ## SavedVariablesPerCharacter: ForeverMinimapMenuDB
-## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
+## IconTexture: Interface\AddOns\ForeverMinimapMenu\Media\Logo
 ## X-Forever-Launchers: ForeverCraftOrders, ForeverMeter, ForeverPartyQuest, ForeverProfessionBrowser, ForeverProfessionPlans, ForeverProfit, ForeverSetBuilder
 
 SuiteUI.lua

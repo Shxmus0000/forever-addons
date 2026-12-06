@@ -1,6 +1,6 @@
 local _, P = ...
 local window, db, pane, page, scroll, fromBox, toBox, total, status, bagButton, title
-local icon = "Interface\\Icons\\INV_Scroll_03"
+local icon = P.SuiteUI.logo
 local profession, tab = "Leatherworking", "Craft order"
 local choices, tabs, labels = {}, {}, {}
 local dirty, lastRevision, nextCheck, nextAge = false, nil, 0, 0

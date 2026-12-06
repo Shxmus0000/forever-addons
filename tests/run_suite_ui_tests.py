@@ -144,6 +144,11 @@ lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_
 assert (addons / MENU / "SuiteUI.lua").read_text("utf-8") == canonical
 dispatch_menu = load_menu(lua)
 dispatch_menu(None, "ADDON_LOADED", MENU)
+for name in BUILDERS:
+    logo = rf"Interface\AddOns\{name}\Media\Logo"
+    toc = (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
+    assert f"## IconTexture: {logo}" in toc and (addons / name / "Media/Logo.tga").is_file()
+    assert lua.globals()[name + "MinimapButton"].icon.texture == logo, name
 lua.execute("""
     local hub, menu = ForeverMinimapMenuMinimapButton, ForeverMinimapMenuDropdown
     Click(hub)
@@ -154,6 +159,7 @@ lua.execute("""
     for _, name in ipairs(names) do
         local button = _G[name .. 'MinimapButton']
         assert(not button:IsShown() and bySource[button], name)
+        assert(bySource[button].children[1]:GetTexture() == button.icon:GetTexture(), name)
     end
     assert(hub:IsVisible() and not bySource[hub])
     local row = bySource[ForeverProfitMinimapButton]

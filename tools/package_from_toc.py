@@ -10,7 +10,7 @@ def package(addon):
     toc = manifest(addon).name
     content = (root / toc).read_text(encoding="utf-8")
     number = version(content)
-    names = [toc, "README.md", *(line for line in content.splitlines() if line.endswith(".lua"))]
+    names = [toc, "README.md", "Media/Logo.tga", *(line for line in content.splitlines() if line.endswith(".lua"))]
     expected = {name: (root / name).read_bytes() for name in names}
     archive = ADDONS.parent / "outputs" / f"{addon}-{number}.zip"
     archive.parent.mkdir(exist_ok=True)

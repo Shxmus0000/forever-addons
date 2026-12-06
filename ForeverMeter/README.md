@@ -1,6 +1,6 @@
 # Forever Meter
 
-Left-click the pocket watch on the minimap to toggle the primary meter. Right-click for character statistics. Drag to save its position for this character. New profiles use the suite's amber heading colour. Both meters keep the accent you select in **Menu → UI colour**.
+Left-click the red bar chart on the minimap to toggle the primary meter. Right-click for character statistics. Drag to save its position for this character. New profiles use the suite's amber heading colour. Both meters keep the accent you select in **Menu → UI colour**.
 
 A standalone combat meter for **World of Warcraft: Forever** (interface 16001). It uses Blizzard's combat sessions and two independently positioned windows. The first opens on damage done. The optional second opens on healing done.
 

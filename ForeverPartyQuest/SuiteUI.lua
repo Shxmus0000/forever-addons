@@ -2,6 +2,7 @@
 local addon, ns = ...
 local UI = {}
 ns.SuiteUI = UI
+UI.logo = "Interface\\AddOns\\" .. addon .. "\\Media\\Logo"
 UI.colors = {
     window = {.035, .044, .052, 1}, panel = {.055, .066, .075, 1},
     inset = {.035, .045, .052, 1}, header = {.095, .105, .112, 1},
@@ -37,10 +38,11 @@ function UI.header(frame, height)
     return art
 end
 
-function UI.icon(frame, icon, size, x, y)
+function UI.icon(frame, icon, size, x, y, fullTexture)
     local art = frame:CreateTexture(nil, "ARTWORK")
     art:SetSize(size, size); art:SetPoint("TOPLEFT", x, y)
-    art:SetTexture(icon); art:SetTexCoord(.07, .93, .07, .93)
+    art:SetTexture(icon)
+    if not fullTexture and icon ~= UI.logo then art:SetTexCoord(.07, .93, .07, .93) end
     return art
 end
 
@@ -63,6 +65,7 @@ end
 function UI.iconText(texture, text, size)
     if not texture or texture == 0 or texture == "" then return text end
     size = size or 16
+    if texture == UI.logo then return "|T" .. texture .. ":" .. size .. ":" .. size .. "|t " .. text end
     return "|T" .. texture .. ":" .. size .. ":" .. size .. ":0:0:64:64:4:60:4:60|t " .. text
 end
 
@@ -127,7 +130,7 @@ function UI.launcher(options)
     end
     button.background = texture("BACKGROUND", "Interface\\Minimap\\UI-Minimap-Background", 20, 7, -5)
     button.icon = texture("ARTWORK", options.icon, 17, 7, -6)
-    button.icon:SetTexCoord(.05, .95, .05, .95)
+    if options.icon ~= UI.logo then button.icon:SetTexCoord(.05, .95, .05, .95) end
     button.border = texture("OVERLAY", "Interface\\Minimap\\MiniMap-TrackingBorder", 53, 0, 0)
     local function position()
         local db = options.settings()

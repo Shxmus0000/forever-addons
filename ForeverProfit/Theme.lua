@@ -1,7 +1,7 @@
 local _, FP = ...
 local root = "Interface\\Icons\\"
 FP.Icons = {
-    logo = "Interface\\AddOns\\ForeverProfit\\Media\\Logo",
+    logo = FP.SuiteUI.logo,
     recipes = root .. "INV_Misc_Book_09", shopping = root .. "INV_Misc_Bag_08",
     selling = root .. "INV_Misc_Coin_01", vendor = root .. "INV_Misc_Coin_02",
     disenchant = root .. "Spell_Holy_DispelMagic", planning = root .. "INV_Misc_Map_01",

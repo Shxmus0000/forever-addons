@@ -10,6 +10,7 @@ version = re.search(r'^## Version: (.+)$', manifest, re.M)[1].strip()
 names = ['ForeverPartyQuest.toc', 'README.md'] + [line for line in manifest.splitlines() if line.endswith('.lua')]
 assert len(names) == len(set(names))
 assert all(re.fullmatch(r'[A-Za-z]+\.(lua|toc|md)', name) for name in names)
+names.append("Media/Logo.tga")
 archive = ADDONS.parent / 'outputs' / f'ForeverPartyQuest-{version}.zip'
 archive.parent.mkdir(exist_ok=True)
 with ZipFile(archive, 'w', ZIP_DEFLATED) as z:

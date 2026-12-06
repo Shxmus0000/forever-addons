@@ -3,9 +3,9 @@
 ## Notes: Combat rankings, spell details, battleground and instance recaps, and character statistics. Type /fm.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1821146
-## Version: 0.7.0
+## Version: 0.7.1
 ## SavedVariablesPerCharacter: ForeverMeterDB
-## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
+## IconTexture: Interface\AddOns\ForeverMeter\Media\Logo
 
 SuiteUI.lua
 Data.lua

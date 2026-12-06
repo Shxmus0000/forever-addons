@@ -345,7 +345,7 @@ local function createPanel()
     local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-3,-3)
     close:SetScript("OnClick",function() panel:Hide() end)
-    B.SuiteUI.heading(panel, "Forever Set Builder", "Interface\\Icons\\INV_Chest_Plate04", 34)
+    B.SuiteUI.heading(panel, "Forever Set Builder", B.SuiteUI.logo, 34)
     panel.context=label(panel,"GameFontHighlightSmall",18,43,765,muted)
     panel.primary=button(panel,"Primary",16,66,90,"primary",function() selectGroup(1) end)
     panel.secondary=button(panel,"Secondary",106,66,95,"secondary",function() selectGroup(2) end)
@@ -612,7 +612,7 @@ local function makeLauncher()
         db.minimapX, db.minimapY = math.cos(db.angle), math.sin(db.angle)
     end
     launcher = launcher or B.SuiteUI.launcher({
-        title = "Forever Set Builder", icon = "Interface\\Icons\\INV_Chest_Plate04", x = -1, y = 0,
+        title = "Forever Set Builder", icon = B.SuiteUI.logo, x = -1, y = 0,
         settings = function() return ForeverSetBuilderDB end, target = "Set planner", click = B.toggle,
         rightTarget = "Live talent guide", rightClick = B.OpenTalents,
     })

@@ -416,7 +416,7 @@ function Meter.createWindow(index, saved)
         if not saved.locked then v.moving = true; f:StartMoving() end
     end)
     header:SetScript("OnDragStop", function() finishMove(v) end)
-    v.logo = Meter.SuiteUI.icon(header, "Interface\\Icons\\INV_Misc_PocketWatch_01", 18, 7, -5)
+    v.logo = Meter.SuiteUI.icon(header, Meter.SuiteUI.logo, 18, 7, -5)
     v.title = label(header, "GameFontNormal")
     Meter.accentText(v.title)
     v.back = button(header, "Back", function() leave(v) end)

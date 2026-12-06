@@ -14,6 +14,7 @@ names = ["ForeverMeter.toc", "README.md"] + [
 assert len(names) == len(set(names))
 assert all(re.fullmatch(r"[A-Za-z]+\.(lua|toc|md)", name) for name in names)
 assert all((source / name).is_file() for name in names)
+names.append("Media/Logo.tga")
 archive = ADDONS.parent / "outputs" / f"ForeverMeter-{version}.zip"
 archive.parent.mkdir(exist_ok=True)
 with ZipFile(archive, "w", ZIP_DEFLATED) as z:

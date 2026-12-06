@@ -1,7 +1,7 @@
 local _, B = ...
 local UI = B.SuiteUI
 local PAGE = 13
-local icon = "Interface\\Icons\\INV_Misc_Book_09"
+local icon = UI.logo
 local panel, tab, selected, book, results, first
 local filters = {}
 
