@@ -128,18 +128,22 @@ function B.planOptions(lists,slot,locked,set)
     local function add(row)
         if row and not seen[row.item.id] then seen[row.item.id]=true; pool[#pool+1]=row end
     end
-    for _,row in ipairs(B.options(lists,slot,locked)) do add(row) end
+    for _,row in ipairs(B.options(lists,slot,locked,set)) do add(row) end
     add(set[slot])
     for _,row in ipairs(lists[slot]) do if row.item.setID and lists.bundles[row.item.setID] then add(row) end end
     local baseline=B.setScore(set,lists.context)
     local pins={}
-    for index,row in pairs(locked) do if index~=slot then pins[index]=row.item.id end end
+    for index,row in pairs(B.optionConstraints(lists,slot,locked,set)) do pins[index]=row.item.id end
+    -- A ranged alternative retains a pinned bag whenever the new weapon can use it.
+    if slot==18 and locked[B.ammoBagSlot] then pins[B.ammoBagSlot]=locked[B.ammoBagSlot].item.id end
     local options={}
     for _,row in ipairs(pool) do
         pins[slot]=row.item.id
         local alternative,locks=B.buildSet(lists,pins)
         local valid=locks[slot] and locks[slot].item.id==row.item.id
-        for index,id in pairs(pins) do if not locks[index] or locks[index].item.id~=id then valid=false end end
+        for index,id in pairs(pins) do
+            if not (slot==18 and index==B.ammoBagSlot) and (not locks[index] or locks[index].item.id~=id) then valid=false end
+        end
         if valid then
             local candidate=alternative[slot]
             candidate.planDelta=B.setScore(alternative,lists.context)-baseline
@@ -147,16 +151,15 @@ function B.planOptions(lists,slot,locked,set)
         end
     end
     table.sort(options,function(a,b)
-        if math.abs(a.planDelta-b.planDelta)>.00001 then return a.planDelta>b.planDelta end
-        if a.score~=b.score then return a.score>b.score end
-        return a.item.id<b.item.id
+        local left,right=B.scoreOrder(a.planDelta),B.scoreOrder(b.planDelta)
+        if left~=right then return left>right end
+        return B.rankBefore(a,b)
     end)
     return {options[1],options[2],options[3]}
 end
 
-function B.browseOptions(lists,slot,locked,page)
-    local others,all={},{}
-    for index,row in pairs(locked) do if index~=slot then others[index]=row end end
+function B.browseOptions(lists,slot,locked,page,set)
+    local others,all=B.optionConstraints(lists,slot,locked,set),{}
     for _,row in ipairs(lists[slot]) do
         local route=B.routeFor(row,slot,others)
         if route then all[#all+1]=B.selection(row,route) end

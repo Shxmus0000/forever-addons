@@ -136,7 +136,10 @@ def build(folder):
 
     recipes={i:r for i,r in craft.items() if i in items or i in used}
     material_ids={i for r in [*recipes.values(),*upgrades] for i in r.get("mats",[])[::2]}
+    material_ids.update(source.turnIn for source in namespace.sources.values() if source.turnIn)
     names={i:sparse[i]["Display_lang"] for i in material_ids|used|set(items) if i in sparse}
+    # The tradable exchange item is visible in the Forever tooltip export but absent from ItemSparse.
+    names[279537]="Rotheap Innards"
     material_routes={}
     for i in material_ids:
         data=entities.get(("Item",i),{})
@@ -151,7 +154,8 @@ def build(folder):
             quest=entities.get(("Quest",qid),{}).get("S",{})
             if name_of(quest):
                 material_routes.setdefault(i,"Quest • "+name_of(quest)+" • "+zones.get(quest.get(17),"quest #"+str(qid)))
-        special={11952:"Cleanse Corrupted Night Dragon plants in Felwood using Cenarion Plant Salve",
+        special={279537:"Buy on the Auction House or loot Nightveiled Rotheap in the Wetlands",
+                 11952:"Cleanse Corrupted Night Dragon plants in Felwood using Cenarion Plant Salve",
                  11951:"Cleanse Corrupted Whipper Root plants in Felwood using Cenarion Plant Salve",
                  8411:"A Boar's Vitality • Bloodmage Drazial, Blasted Lands",
                  8424:"Vulture's Vigor • Bloodmage Lynnore, Blasted Lands",

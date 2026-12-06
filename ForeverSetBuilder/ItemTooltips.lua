@@ -2,7 +2,6 @@ local _, B = ...
 
 local byID = {}
 for _, item in ipairs(B.items) do byID[item.id] = item end
-local gold = B.SuiteUI.colors.heading
 local function readable(...)
     return not canaccessallvalues or canaccessallvalues(...)
 end
@@ -66,14 +65,14 @@ end
 
 local function itemFromClient(id,link)
     local inv=C_Item.GetItemInventoryTypeByID(id)
-    if not readable(inv) or inv==nil then return nil,"Item data unavailable" end
-    if not B.inventorySlots[inv] then return nil,"N/A · Non-equipment or unscored slot" end
+    if not readable(inv) or inv==nil then return nil,true end
+    if inv==18 or not B.inventorySlots[inv] then return nil end
     local _,_,_,ilvl,level,_,_,_,_,_,_,cls,sub=C_Item.GetItemInfo(link)
     if not readable(ilvl,level,cls,sub) or not ilvl or not level or not cls or not sub then
-        return nil,"Item data unavailable"
+        return nil,true
     end
     local stats=clientStats(link)
-    if not stats then return nil,"Item data unavailable" end
+    if not stats then return nil,true end
     return {id=id,slot=inv,cls=cls,sub=sub,ilvl=ilvl,level=level,stats=stats}
 end
 
@@ -96,58 +95,55 @@ local function tooltipRoll(item,context,link,variant,name)
             for key,amount in pairs(base) do actual[key]=(actual[key] or 0)-amount end
             return {stats=actual}
         end
-        return nil,"Base item estimate",true
+        return nil,true
     end
     if item.roll then
-        local roll=B.bestRoll(item,context.weights,context.rolls)
-        return roll,roll.name and ("Target "..roll.name) or nil
+        return B.bestRoll(item,context.weights,context.rolls)
     end
 end
 
-local function formatScore(value,context,note)
-    return ("%.1f pts · %s · %s · Level %d%s"):format(value,context.profile[1],context.mode,
-        context.ctx.level,note and (" · "..note) or "")
+local function formatScore(value,context)
+    return ("BIS Score: %.1f - %s - %s - %d"):format(value,context.profile[1],context.mode,context.ctx.level)
 end
 
 local function scoreText(id,link,slot,row,name)
     local context=B.tooltipPlan()
-    if not context then return "Character data unavailable" end
+    if not context then return end
     if row then return formatScore(row.score,context) end
     local item=byID[id]
     local clean,variant=itemVariant(id,link)
-    local roll,note,needsData
+    local roll,needsData
     context.enchants=context.enchants or {}
     context.rolls=context.rolls or {}
     if item then
-        roll,note,needsData=tooltipRoll(item,context,clean,variant,name)
+        roll,needsData=tooltipRoll(item,context,clean,variant,name)
     else
-        item,note=itemFromClient(id,clean)
-        if not item then return note,note=="Item data unavailable" end
-        note="Stat estimate"
+        item,needsData=itemFromClient(id,clean)
+        if not item then return nil,needsData end
     end
     local best
     local slots=B.inventorySlots[item.slot]
     local ctx,profile=context.ctx,context.profile
-    local wearable=B.canWear(item,ctx)
+    if item.cls==11 then
+        if ctx.class~="HUNTER" then return end
+        slot=B.ammoBagSlot
+    end
     -- An equipped weapon has a known hand. Loose one-handers use their best legal hand.
-    local suitable=false
     for _,candidate in ipairs(slots) do
         if (not slot or slot==candidate) and B.usableInSlot(item,candidate,ctx,profile) then
-            suitable=true
             local score=B.planItemScore(item,candidate,ctx,profile,context.weights,context.mode,roll,context.enchants)
             if not best or score>best then best=score end
         end
     end
-    if not suitable then
+    if best==nil then
         best=B.planItemScore(item,slot or slots[1],ctx,profile,context.weights,context.mode,roll,context.enchants)
     end
-    if not wearable or not suitable then note=note and (note.." · Outside plan") or "Outside plan" end
-    return formatScore(best,context,note),needsData
+    return formatScore(best,context),needsData
 end
 
 function B.addItemScore(tooltip,id,link,slot,row,name)
     local text,needsData=scoreText(id,link,slot,row,name)
-    tooltip:AddLine("Set Builder score  "..text,gold[1],gold[2],gold[3],true)
+    if text then tooltip:AddLine(text,0.4,0.75,1,true) end
     return needsData
 end
 
@@ -211,7 +207,10 @@ local function onItemTooltip(tooltip,data)
     if not name and readableTable(line) and readable(line.leftText) then name=line.leftText end
     local appended=readableTable(info) and readable(info.append) and info.append
     local row=not appended and B.tooltipPlanRow(tooltip,id)
+    local prices=ForeverProfitPlansAPI and ForeverProfitPlansAPI.AppendPrimaryItemPrices
+    if prices and readable(data.type) and data.type==Enum.TooltipDataType.Item then prices(tooltip,data) end
     if B.addItemScore(tooltip,id,link,slot,row,name) then refreshWhenLoaded(tooltip,data,id) end
+    if row then B.addPlanDetails(tooltip,row,name or (tooltip.GetItem and tooltip:GetItem())) end
 end
 
 if TooltipDataProcessor and Enum.TooltipDataType then

@@ -8,7 +8,7 @@ local icons = {
     materials="INV_Ingot_Iron", profession="Trade_BlackSmithing", bags="INV_Misc_Bag_10",
     primary="INV_Misc_Book_09", secondary="INV_Misc_Book_11", browse="INV_Misc_Spyglass_03",
     reference="INV_Scroll_03", preview="INV_Helmet_51",
-    quest="INV_Misc_Note_01", entrance="INV_Misc_Key_03", route="INV_Misc_Map_01",
+    quest="INV_Misc_Note_01", entrance="INV_Misc_Key_03", route="INV_Misc_Map_01", fishing="Trade_Fishing",
     melee="INV_Sword_04", ranged="INV_Weapon_Bow_07", legacy="INV_Misc_Gem_Amethyst_02",
 }
 for key,name in pairs(icons) do icons[key]="Interface\\Icons\\"..name end
@@ -33,6 +33,7 @@ end
 local inventorySlots={"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands",
     "Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged"}
 function B.slotIcon(index)
+    if index==B.ammoBagSlot then return 134409 end
     if GetInventorySlotInfo then
         local _,texture=GetInventorySlotInfo(inventorySlots[index].."Slot")
         return texture

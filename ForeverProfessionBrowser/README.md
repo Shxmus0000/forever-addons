@@ -1,0 +1,29 @@
+# Forever Profession Browser
+
+Open **Recipe Browser** using the book tab on the right edge of WoW Forever’s Professions window. Choose a profession from the dropdown, search the illustrated recipe list on the left, and select a recipe to see its materials on the right. Switching tabs keeps your place in the catalogue.
+
+The minimap book also opens the browser. Right-click it or type `/fpb enchanting` to jump to Enchanting. Drag the minimap book to reposition it.
+
+Choose **Filters** beside the profession selector to browse without a name. In Enchanting, choose **Enchant target → Wrist** and **Stat bonus → Stamina** for compatible wrist enchants. Target filters also cover crafted oils, armor kits and scopes. In Blacksmithing, try **Crafted item type → Plate** and **Equipment slot → Head**, or choose **Two-Handed Axes** for weapons. The category menu also covers non-equipment recipes such as potions, food and bags.
+
+For crafted gear, **Required level** is the character level needed to use it. **Item level** is the output’s own level. Enter a minimum, a maximum, or both. **Item quality** filters crafted outputs. **Stat bonus** uses listed item stats and fixed enchant bonuses.
+
+**To enchant a specific item**, open `/fpb enchanting` and select **Choose an item to enchant → Equipped** or **Bags**. Pick your bracers or weapon. The browser uses your character’s current level and the selected piece’s actual item level. To plan for level 19, enter **19** in the **Wearer level** maximum. You can still narrow the list by stat and add a result’s materials to shopping. Choose **Any item** to clear the selection.
+
+**Game-checked target** means WoW accepted that exact item as a target for the displayed direct enchant. **Catalogue match** uses the recorded equipment class, subclass, slot and level restrictions. This also covers enchants applied with a crafted item, such as oils, scopes and armor kits. To browse before you own the piece, pick **Filters → Enchant target**, enter the wearer level, and enter the piece’s item level in both **Gear ilvl** fields for an exact match.
+
+Ordinary enchants can come from another enchanter. The four personal Grand weapon enchants require the owner’s Enchanting 280. With a specific piece selected, the browser checks the character’s actual profession rank for personal requirements. The level-filtered catalogue omits necklace enchants below 60 because their exact lower unlock is unverified. [Level 19 enchant observations](https://forevertwinking.com/guides/twink-enchants-19) · [Scope, oil and armor kit observations](https://forevertwinking.com/guides/twink-armor-kits-oils-scopes)
+
+Select multiple choices in one group to include any of them. Choices from different groups combine with each other and the search box. **Recipe knowledge**, **Can craft now**, and **Can give a skill point** use your character’s spellbook and the client’s crafting information. **Clear all filters** restores the full range and keeps your search text. Switching professions starts with fresh filters.
+
+Hover over a recipe or ingredient for its game tooltip. **Shift-click** a recipe, its output, or an ingredient to fill the auction house search box. Recipes that apply an enchant directly use the recipe name. When the auction house is closed, the most recent Shift-click fills the box the next time you open it during this session. Press **Search** when ready.
+
+With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** to request the required ingredients, even for an unlearned profession. When ingredients are interchangeable, click the one you want. The check mark shows the choice used for pricing and shopping. The initial choice is the first option in the schematic. Optional reagents are excluded. **Shopping list** opens Profit, where owned stock and incoming purchases count toward the request. Use **Find on AH** for the missing quantity or **Clear browser request** on a material to remove its requested quantity.
+
+Choose **Open in crafting page** to switch to Blizzard’s native recipe selection when the client can open that trade skill. Click the overview tab to see your profession ranks, or a learned profession’s tab to return to crafting.
+
+## Recipe coverage
+
+The bundled catalogue uses the English client tables for WoW Forever **1.60.1.71309**. It includes named recipes in the profession categories, plus uncategorized profession abilities with reagents or a crafted output. Gathering and class-specific skill lines appear when they have entries. Enchants that apply directly to equipment have their own entries and materials. The client’s live schematic takes precedence when available. Server-only recipes and future additions may require a data update.
+
+The generator reads the SkillLine, SkillLineAbility, TradeSkillCategory, Spell, SpellName, SpellReagents, SpellEffect, SpellEquippedItems, SpellItemEnchantment, Item, ItemSparse, ItemSubClass, ItemEffect and ItemXItemEffect CSV exports for the same build. The browser requests missing output levels and quality from the live item cache. Run `python tools/build_profession_browser.py <build-directory>` from the addon checkout to regenerate the catalogue. [Profession abilities](https://wago.tools/db2/SkillLineAbility?build=1.60.1.71309) · [Reagents](https://wago.tools/db2/SpellReagents?build=1.60.1.71309)

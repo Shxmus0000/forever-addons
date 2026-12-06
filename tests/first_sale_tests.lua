@@ -75,7 +75,7 @@ end)
 
 test('bag coin profit, percent and stack total use the first sale while Shift keeps the loss scenario',function()
     local _,tip=FirstSaleFixture();TEST_INV[0][1].stackCount=2;tip:SetBagItem(0,1)
-    has(value(tip.lines,'Profit / AH first sale'),'+3s 38c (+9.8%)')
+    has(value(tip.lines,'AH craft cost / item'),'34s')
     for _,line in ipairs(tip.lines) do assert(line.label~='Profit after 1 failed listing(s)') end
     SHIFT=true;tip:SetBagItem(0,1)
     has(value(tip.lines,'Craft profit / AH first sale'),'+3s 38c (+9.8%)')

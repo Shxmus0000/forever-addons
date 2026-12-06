@@ -190,7 +190,7 @@ test('Greater Magic Wand tooltips retain AH and vendor prices without DE outputs
     local _,tip=DisenchantTooltipFixture()
     FACTS[11288]={name='Greater Magic Wand',class=2,quality=2,level=23,sell=1,equip='INVTYPE_RANGEDRIGHT'}
     C_AuctionHouse.GetItemKeyInfo=function() return {isCommodity=false} end
-    save(11288,214,5,23);tip:SetItemKey(11288,23,0)
+    save(11288,214,5,23);SHIFT=true;tip:SetItemKey(11288,23,0)
     near(headers(tip),1);assert(line(tip,'AH sale price')=='2s 14c');assert(line(tip,'Vendor sale')=='0s 1c')
     assert(not line(tip,'Avg DE profit / item') and not line(tip,'Expected profit / 100 DE'))
     assert(not line(tip,'Strange Dust'))

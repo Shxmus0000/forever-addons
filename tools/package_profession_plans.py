@@ -11,7 +11,7 @@ output = addons.parent / "outputs"
 def manifest(name):
     lines = (addons / name / f"{name}.toc").read_text(encoding="utf-8").splitlines()
     version = next(line.split()[-1] for line in lines if line.startswith("## Version:"))
-    return version, [f"{name}.toc", *(line for line in lines if line.endswith(".lua")), "README.md"]
+    return version, [f"{name}.toc", *(line for line in lines if line.endswith(".lua")), "README.md", "Media/Logo.tga"]
 
 
 def verify(path, files):

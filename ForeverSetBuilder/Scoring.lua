@@ -65,6 +65,24 @@ function B.scoreWeights(profile,mode,level,ctx)
     for _,key in ipairs({"hit","crit","spellHit","spellCrit","expertisePct"}) do
         w[key]=(w[key] or 0)*scale
     end
+    local talents=ctx and ctx.statTalents or {}
+    if class=="HUNTER" then
+        w.rangedWeaponBonus=.01*(talents["Ranged Weapon Specialization"] or 0)
+    elseif class=="WARRIOR" or class=="ROGUE" then
+        local perRank=class=="ROGUE" and .50 or .05
+        w.offhandWeaponBonus=perRank*(talents["Dual Wield Specialization"] or 0)
+        if class=="WARRIOR" then w.twoHandWeaponBonus=.02*(talents["Two-Handed Weapon Specialization"] or 0) end
+    elseif class=="PRIEST" then
+        w.shadow=(w.shadow or 0)*(1+.02*(talents.Darkness or 0))
+    end
+    -- Unrestricted spell damage covers every school the spec values. Spell
+    -- power grants both damage and healing, just like the two explicit bonuses.
+    w.spell=math.max(w.spell or 0,w.arcane or 0,w.fire or 0,w.frost or 0,w.holy or 0,w.nature or 0,w.shadow or 0)
+    w.power=w.spell+(w.heal or 0)
+    if profile[2]=="bow" and level>=18 then w.weaponStrike="Multi-Shot"
+    elseif profile==B.profiles.ROGUE[2] then w.weaponStrike="Sinister Strike"
+    elseif (talents["Mortal Strike"] or 0)>0 then w.weaponStrike="Mortal Strike"
+    elseif (talents["Stormstrike"] or 0)>0 then w.weaponStrike="Stormstrike" end
     w.healHealth=w.hp or 0
     w.hp=w.healHealth*health
     w.mana=(class=="ROGUE" or class=="WARRIOR") and 0 or (w.mana or 0)
@@ -86,6 +104,10 @@ function B.scoreWeights(profile,mode,level,ctx)
     w.parryPct=w.parry and w.parry*10 or .5
     w.blockPct=w.block and w.block*10 or 0
     w.attackHaste=(w.dps or 0)*.65*scale
+    if profileClasses[profile]=="HUNTER" then
+        local rangedDPS=profile[2]=="bow" and w.dps or .12
+        w.rangedHaste=rangedDPS*.65*scale
+    end
     w.spellHaste=(w.spellCrit or 0)*.8
     w.polyCleanse=mode=="PvP" and 20 or 0
     for primary,components in pairs(conversions) do
@@ -97,27 +119,45 @@ function B.scoreWeights(profile,mode,level,ctx)
 end
 
 function B.weaponWeight(item,slot,profile,w,level)
+    if item.cls~=2 then return 0 end
     if slot==18 then
-        return profile[2]=="bow" and w.dps or (item.sub==19 and math.max(.2,1.2-level/60) or .12)
-    elseif profile[4]=="feral" then return 0
-    elseif profile[2]=="bow" then return .12
-    elseif not w.dps then return math.max(.05,.75-level/55)
-    elseif slot==17 then return w.dps*.5 end
-    return w.dps or 0
+        if profile[2]=="bow" then return w.dps end
+        -- Melee Survival can still pull at range and use a scope.
+        if profileClasses[profile]=="HUNTER" then return .12 end
+        if item.sub==19 then return math.max(.2,1.2-level/60) end
+        return 0
+    end
+    if (slot~=16 and slot~=17) or profile[4]=="feral" or profile[2]=="bow" then return 0 end
+    if not w.dps then return 0 end
+    return slot==17 and w.dps*.5 or w.dps
 end
 
 function B.equipmentWeights(item,slot,profile,w,level,class)
     local result={}
     for k,v in pairs(w) do result[k]=v end
-    result.dps=B.weaponWeight(item,slot,profile,w,level)
-    local active=(slot==18 and (profile[2]=="bow" or item.sub==19 or class=="HUNTER")) or
-        ((slot==16 or slot==17) and profile[4]~="feral" and profile[2]~="bow" and
-         profile[2]~="caster" and profile[2]~="healer")
-    result.weaponProc=active and result.dps/60 or 0
-    result.procStr=active and slot~=18 and (w.str or 0)*.23 or 0
-    result.fireProc=active and slot~=18 and result.dps/60 or 0
-    result.damage=active and result.dps/(B.itemSpeed[item.id] or 2.5) or 0
+    local swing=B.weaponWeight(item,slot,profile,w,level)
+    local speed=B.itemSpeed[item.id] or 2.5
+    -- Single-target comparison at one extra weapon-damage attack per ten
+    -- seconds. Speed affects the damage of that strike independently of auto DPS.
+    local strike=w.weaponStrike and ((profile[2]=="bow" and slot==18) or
+        (profile[2]~="bow" and slot==16)) and swing>0
+    result.weaponStrike=strike and w.weaponStrike or nil
+    local rate=strike and .1 or 0
+    local talentBonus=(slot==18 and w.rangedWeaponBonus) or (slot==17 and w.offhandWeaponBonus)
+        or (slot==16 and item.slot==17 and w.twoHandWeaponBonus) or 0
+    local weaponDamage=swing*(1+talentBonus)
+    result.weaponTalentBonus=talentBonus
+    result.dps=weaponDamage*(1+speed*rate)
+    result.damage=weaponDamage*(1/speed+rate)
+    result.weaponProc=swing/60
+    result.procStr=swing>0 and slot~=18 and (w.str or 0)*.23 or 0
+    result.fireProc=slot~=18 and swing/60 or 0
     return result
+end
+
+-- Round only for ordering so equal scores have the same tie-break on every client.
+function B.scoreOrder(score)
+    return math.floor(score*100000+.5)
 end
 
 function B.scoreStats(stats,w)
@@ -152,7 +192,7 @@ function B.itemScore(item,slot,profile,w,level,mode,roll,class)
 end
 
 local statNames={str="Strength",agi="Agility",sta="Stamina",int="Intellect",spi="Spirit",
-    ap="Attack power",meleeAP="Melee AP",rangedAP="Ranged AP",feralAP="Feral AP",
+    rangedHaste="Ranged attack speed (%)",ap="Attack power",meleeAP="Melee AP",rangedAP="Ranged AP",feralAP="Feral AP",
     hp="Health",mana="Mana",crit="Crit (%)",spellCrit="Spell crit (%)",armor="Armor",
     blockValue="Block value",spiritUtility="Spirit regen estimate",heal="Healing",spell="Spell damage",
     power="Spell power",mp5="Mana per 5 sec"}
@@ -224,6 +264,12 @@ function B.scoreExplanation(row,context,set)
         lines[#lines+1]=("Item %.2f + suffix %.2f + effects %.2f + enchant %.2f = %.2f points"):format(
             d.base,d.suffix,d.effects,d.enchant or 0,row.score)
         for _,line in ipairs(B.statScoreLines(row.item.stats,d.weights)) do lines[#lines+1]=line end
+        if (d.weights.weaponTalentBonus or 0)>0 and row.item.cls==2 then
+            lines[#lines+1]=("Selected talents grant +%g%% weapon damage in this hand."):format(d.weights.weaponTalentBonus*100)
+        end
+        if d.weights.weaponStrike then
+            lines[#lines+1]=d.weights.weaponStrike.." estimate assumes one extra weapon-damage attack per 10 sec on one target."
+        end
         if row.roll and row.roll.stats then
             lines[#lines+1]="Random suffix contributions"
             for _,line in ipairs(B.statScoreLines(row.roll.stats,d.weights)) do lines[#lines+1]=line end

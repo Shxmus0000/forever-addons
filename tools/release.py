@@ -12,8 +12,11 @@ import tempfile
 
 ADDONS = Path(__file__).resolve().parents[1]
 BUILDERS = {
+    "ForeverCraftOrders": "package_craft_orders.py",
     "ForeverMeter": "package_meter.py",
+    "ForeverMinimapMenu": "package_minimap_menu.py",
     "ForeverPartyQuest": "package_party_quest.py",
+    "ForeverProfessionBrowser": "package_profession_browser.py",
     "ForeverProfit": "package_addon.py",
     "ForeverProfessionPlans": "package_profession_plans.py",
     "ForeverSetBuilder": "package_set_builder.py",
@@ -93,7 +96,7 @@ def metadata(addon, toc, versions, notes):
             {"slug": "questiedb", "type": "requiredDependency"},
             {"slug": "tomtom", "type": "optionalDependency"},
         ]}
-    if addon in ("ForeverSetBuilder", "ForeverProfessionPlans"):
+    if addon in ("ForeverSetBuilder", "ForeverProfessionPlans", "ForeverCraftOrders", "ForeverProfessionBrowser"):
         result["relations"] = {"projects": [{"slug": "foreverprofit-1", "type": "optionalDependency"}]}
     return result
 

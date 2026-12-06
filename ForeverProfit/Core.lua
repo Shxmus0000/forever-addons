@@ -40,6 +40,7 @@ function FP.Init()
     FP.recipeSession = FP.recipeSession or {}
     FP.ownedProfessions = FP.ownedProfessions or {}
     db.plan = db.plan or {}
+    db.browserMaterials = db.browserMaterials or {}
     db.wishlist = type(db.wishlist) == "table" and db.wishlist or {}
     db.markets = db.markets or {}
     db.settings = db.settings or {}

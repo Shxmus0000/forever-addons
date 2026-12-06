@@ -90,7 +90,7 @@ test('selling details and bag tooltips explain the conversion with prices icons 
     local text=TextOnly(f.details:GetText());assert(text:find('3 lesser = 1 greater',1,true))
     assert(text:find('Lesser Magic Essence',1,true) and text:find('Greater Magic Essence',1,true) and text:find('2 lesser remain',1,true))
     local data=FP.BagItemDetails(10938,'item:10938',5)
-    local found=false;for _,line in ipairs(FP.BagTooltipLines(data,false))do if line.label=='Better sale form' then found=true end end
+    local found=false;for _,line in ipairs(FP.BagTooltipLines(data,true))do if line.label=='Better sale form' then found=true end end
     assert(found);assert(FP.EssenceSaleDetails(data.essence):find('|T',1,true))
 end)
 

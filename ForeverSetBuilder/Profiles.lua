@@ -84,8 +84,14 @@ function B.canWear(item, ctx)
     if item.skill then
         if B.skillRank(ctx,item.skill)<math.max(1,item.rank or 1) then return false end
     end
-    if item.ability and (ctx.foreign or not (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(item.ability))) then return false end
+    if item.ability then
+        local known
+        if ctx.foreign then known=ctx.abilities and ctx.abilities[item.ability]
+        elseif C_SpellBook and C_SpellBook.IsSpellKnown then known=C_SpellBook.IsSpellKnown(item.ability) end
+        if not known then return false end
+    end
     local sub = item.sub or 0
+    if item.cls == 11 then return ctx.class=="HUNTER" and (sub==2 or sub==3) end
     if item.cls == 2 then
         if ctx.class=="HUNTER" and (item.slot==15 or item.slot==25 or item.slot==26) then
             return sub==2 or sub==3 or sub==18

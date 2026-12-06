@@ -86,6 +86,10 @@ function FP.RenderShoppingSelection(f)
         if row.missing > 0 and row.covered == false then lines[#lines + 1] = FP.ColorText("Available price depth does not cover the full quantity.", "warning") end
         if row.stored > 0 or (row.incoming or 0) > 0 then lines[#lines + 1] = "\n" .. FP.StockDescription(row.itemID) end
     end
+    local browserQuantity = entry and not entry.header and entry.data.browserQuantity
+    f.clearBrowser:SetShown(browserQuantity ~= nil)
+    f.detailScroll:SetHeight(browserQuantity and 208 or 240)
+    if browserQuantity then lines[#lines + 1] = "Recipe Browser requests: " .. browserQuantity end
     local setRow=entry and entry.kind=="sets"
     if not setRow then lines[#lines + 1] = "\n" .. FP.ColorText(f.craftState.message, "muted") end
     f.detailText:SetText(table.concat(lines, "\n"))
@@ -141,7 +145,7 @@ local function rowFrame(f)
         local id = entry.kind == "recipes" and entry.data.recipe.outputID or entry.data.itemID or entry.data.id
         if id then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show() end
     end)
-    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     return row
 end
 
@@ -241,6 +245,13 @@ function FP.CreateShoppingPanel(parent, embedded)
     f.detailScroll:SetPoint("TOPLEFT", 466, -143); f.detailScroll:SetSize(280, 240)
     f.detailContent = CreateFrame("Frame", nil, f.detailScroll); f.detailContent:SetSize(280, 240); f.detailScroll:SetScrollChild(f.detailContent)
     f.detailText = FP.Label(f.detailContent, "", 0, 0, 277); f.detailText:SetSpacing(3)
+    f.clearBrowser = FP.Button(f, "Clear browser request", 466, -362, 200, function()
+        local row = f.selection and f.selection.data
+        if row and row.browserQuantity then
+            FP.db.browserMaterials[row.itemID] = nil
+            FP.Refresh()
+        end
+    end)
     f.find = FP.Button(f, "Find on AH", 466, -396, 145, function()
         local entry = f.selection
         if not entry then return end

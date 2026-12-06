@@ -1,6 +1,14 @@
 # Forever Set Builder
 
-Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the chestpiece beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the chestpiece to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
+Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the purple helm beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the purple helm to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
+
+## Hunter ammunition, quivers and pouches
+
+The **Ammo bag** row follows your planned ranged weapon. Bows and crossbows use arrow quivers. Guns use bullet pouches. For your level, faction and sources, Set Builder ranks matching bags by ranged attack speed, then by capacity. Pick or pin an alternative by clicking the row. **Gear runs + costs** shows where to get it, and saving the set includes the bag.
+
+The **Ammo** button shows the highest added ranged DPS available for your level and planned weapon. Click it for the source in **Gear runs + costs**, or use **Change ammo** to choose a vendor supply or another eligible round. Quest-only pickup opportunities are shown alongside trade routes when available. A bind-on-pickup dungeon drop can be tracked as a source. Choose a purchasable alternative to restock through the shopping list.
+
+**Add to list** queues one stack of 200. **Subtract bags + bank** reduces that target by the rounds your Hunter already owns. Vendor costs and purchases round up to a full pack. Review or mark the purchase in **Saved sets → Shopping list** or in Forever Profit. Adding a saved set also includes its purchasable ammo. A direct restock and a listed set can share the same stack.
 
 ## Group loot rolls
 
@@ -12,9 +20,9 @@ Winning a gear roll or picking up a matching item automatically checks off its s
 
 ## Item tooltip scores
 
-Hover an item in your bags, on a character, at a vendor or auction, in a loot or quest window, or through a chat link to see **Set Builder score**. Comparison tooltips show each piece’s own score. The number uses the same item points and recommended permanent enchant as the planner. The line names the role, activity and target level. Opening the planner uses the group you are editing. Closing it uses the saved plan for your active talent group, even if you have never opened the window.
+Hover over gear to see a blue score line, for example **BIS Score: 64.6 - Beast Mastery - PvP - 19**. Comparison tooltips show each piece’s own score. The points include the planner’s recommended permanent enchant. With the planner open, the score uses the group you are editing. With it closed, the score uses the saved plan for your active talent group.
 
-Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available. A generic item preview labels the planner’s target roll. **Outside plan** identifies gear that does not fit the chosen level, role or character. **Stat estimate** identifies equipment outside the bundled catalogue, scored from stats supplied by the client. Materials, consumables and other unscored slots show **N/A**.
+Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available, and a generic preview uses the planner’s target roll. Equipment outside the catalogue uses stats supplied by the client. Gear above your target level can still have a score. In the planner, hold **Shift** over a piece for sources, equip requirements, enchant instructions and the score breakdown.
 
 Hover a planned random-suffix piece to see its full name and stats. For example, **Wild Leather Cloak of Power** shows the cloak’s 33 Armor and the suffix’s 24 Attack Power.
 
@@ -37,6 +45,8 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 
 Click a quest item row in **Gear runs** to set a TomTom or in-game waypoint. **Questgiver** marks a direct pickup. **Entrance** marks the way into a dungeon and shows where to go once inside, including which NPC, object or drop starts the quest. **Patrol** marks a spot along a roaming enemy's route. Hover the waypoint button to read the directions again.
 
+For **Lucky Fishing Hat**, click **Find pool** to pin the closest recorded School of Tastyfish to your current position. Click again after moving to find the closest site from there. Schools appear during the Sunday fishing hours shown on the row. If your position cannot be compared with Stranglethorn, the button marks a starting site near Booty Bay. Once you catch Keefer's Angelfish, click **Turn-in** to switch the waypoint to Fishbot 5000.
+
 ### Save a set and shop for it
 
 Open **Saved sets** from the planned gear or **Gear runs + costs**. Enter a name and click **Save current set** to keep a snapshot of the pieces, suffix targets, enchants and outstanding purchases. **Load saved gear** restores those picks in the planner and checks current eligibility. Changing the active plan leaves the snapshot available.
@@ -47,13 +57,15 @@ With Forever Profit enabled, **Open Profit list** shows the purchases in its **S
 
 In the gear view, **All sources** cycles through PvE and PvP acquisition routes. PvP activity changes stat weights; its gear can still come from dungeons. The level control can select another target or **Follow current level**. Levels keep separate pins and acquisition checklists.
 
-Use the class selector at the top of **/fsb** to plan gear for another class. Select **Hunter** on your Rogue to browse Hunter roles and gear at your chosen level. **Saved sets** shows snapshots for that class, including the owner’s character and realm for sets saved on alts. Log in to each alt once with the update, then log out or switch characters to share its existing sets. **Load saved gear** opens a local plan using the saved pieces, role, enchants and checklist. Your character’s loot reminders continue tracking its own selected set.
+To see your Hunter’s recommendations on your Rogue, log in to the Hunter once with 1.15.0 or later and then switch characters. Open **/fsb** and select **Hunter**. If you have several recorded Hunters, choose the character by name and realm. The header shows whose plan you are viewing. Gear and alternatives use that character’s last shared role, PvE/PvP activity, target level, Talented rank, professions, quest eligibility and pins. Changes you try in this preview last until you select the character again. A class without a recorded character opens as a generic class preview.
+
+**Saved sets** shows named outfits for the chosen class, including their owner and realm. **Load saved gear** opens the saved pieces, role, enchants and checklist. Loot reminders follow the currently logged-in character’s selected set.
 
 With the Auction House open, Shift-click an item in the planner, run list, saved set or outfit preview to fill the search field. Random-suffix gear uses the full item name. Ctrl-click wearable gear to try it on in the Dressing Room.
 
 ## Talent guide and live build following
 
-Right-click the chestpiece on the minimap, choose **Talents** in setup, or type `/fsb talents`. **Level plan** shows the gear planner’s level, activity, role and Legacy recommendation in the same guide. You can follow that exact allocation or choose a published build under **Classes / builds**. Use **Spec: 1 / Spec: 2** to choose which guide to edit, select a build for your class, and click **Follow spec 1 / Follow spec 2**. Repeat for the other slot. Both choices are saved per character. The selector only edits the guide; switch your actual spec using the game's talent window. When your active spec changes, the addon automatically uses that slot's guide and opens its saved build in the talent browser. An empty slot shows no live guidance and never borrows the other slot's build. **Classes / builds** lets you browse all nine classes; following is restricted to your character's class. **Unfollow spec 1 / Unfollow spec 2** removes only that slot's guide, without resetting talents.
+Right-click the purple helm on the minimap, choose **Talents** in setup, or type `/fsb talents`. **Level plan** shows the gear planner’s level, activity, role and Legacy recommendation in the same guide. You can follow that exact allocation or choose a published build under **Classes / builds**. Use **Spec: 1 / Spec: 2** to choose which guide to edit, select a build for your class, and click **Follow spec 1 / Follow spec 2**. Repeat for the other slot. Both choices are saved per character. The selector only edits the guide; switch your actual spec using the game's talent window. When your active spec changes, the addon automatically uses that slot's guide and opens its saved build in the talent browser. An empty slot shows no live guidance and never borrows the other slot's build. **Classes / builds** lets you browse all nine classes; following is restricted to your character's class. **Unfollow spec 1 / Unfollow spec 2** removes only that slot's guide, without resetting talents.
 
 The addon bundles the [WoW Forever Talent Compendium](https://wow-forever-talent-compendium.loosecocoa8.chatgpt.site), with **44 builds across nine classes**, from the 16 November 2026 snapshot. No web connection is needed in game. Each build retains its original guide URL, calculator code and final rank allocation. Hover its heading for the source. Preview a level from 1–60 with **Set**, and toggle **View** between allocations and the complete point order. These are prerequisite-valid routes to the source builds, not independently optimized leveling recommendations.
 
@@ -100,7 +112,7 @@ Primary and secondary talent groups retain separate settings. A manually selecte
 
 ## Enchants and budgets
 
-The catalogue includes 167 permanent enchant options and 1,231 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
+The catalogue includes 167 permanent enchant options and 1,237 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
 
 Gear scores include the best eligible enchant. A manual enchant choice applies to that chosen piece. Items, suffixes, effects, set bonuses and enchants share stat units and level scaling. Movement speed and some procs use estimated weights. Crusader assumes continuous melee contact with approximately 23% uptime. Fiery Weapon and modeled direct weapon-damage procs assume one proc per minute. This rate is an explicit estimate, not a verified Forever proc rate. The tooltip labels such estimates.
 
@@ -117,6 +129,8 @@ The enchant snapshot has incomplete coverage for profession-exclusive upgrades a
 The specialization button in the gear view can also override the recommendation. For example, select **Feral • Bear** for a tanking set or **Feral • Cat** for melee damage.
 
 ## How the rankings work
+
+A ranged Hunter’s melee weapons contribute passive stats. From level 18, the ranged-weapon comparison also values average damage per shot for Multi-Shot. A Combat Rogue’s main hand similarly gains value for Sinister Strike. The tooltip shows the assumed attack frequency. The scorer accounts for selected weapon-damage talents in the applicable hand. Unrestricted spell damage covers the spec’s strongest school, and combined spell power grants the healing and damage contributions of the equivalent separate stats. The [BiS methods review](https://github.com/Shxmus0000/forever-addons/blob/ForeverSetBuilder-v1.15.0/ForeverSetBuilder/BiS-methods.md) compares the published Forever addons and explains the scoring assumptions.
 
 The planner scores individual stats, spell schools, weapon damage and supported effects using the policy in `Profiles.lua` and `Scoring.lua`. It compares both hands together. Unique items, shared equip limits and competing choices from the same quest reserve their places across the set. Rings and trinkets can use two copies when both equip rules and acquisition permit it. Duplicate copies count only once toward a set bonus.
 
@@ -150,9 +164,11 @@ The score estimates value for the selected activity. The tooltip breaks it into 
 
 ## Gear and sources
 
-The English launch catalogue bundles 8,467 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
+The English launch catalogue bundles 8,489 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
 
-The item snapshot is from build **1.60.1.71037**, with supplemental suffix and source records from **1.60.1.70245**. The catalogue targets the pre-raid launch period. Later raid loot and crafts requiring raid-only Malleable Essence of Nature need a catalogue update. Some community source records predate subsequent hotfixes. Sources and credits are in `DataNotices.txt`.
+At level 19, Alliance Hunters can plan one Malignant Root. Buy or loot one Rotheap Innards and exchange it with Rethiel the Greenwarden in the Wetlands. Gear runs can point you to him, and the saved shopping list includes the Innards until you acquire the ring.
+
+The item snapshot is from build **1.60.1.71037**, updated with verified item stats and passive bonuses through **1.60.1.71309**, with supplemental suffix and source records from **1.60.1.70245**. The catalogue targets the pre-raid launch period. Later raid loot and crafts requiring raid-only Malleable Essence of Nature need a catalogue update. Some community source records predate subsequent hotfixes. Sources and credits are in `DataNotices.txt`.
 
 ## Installation
 

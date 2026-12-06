@@ -54,6 +54,7 @@ CreateFrame = newFrame
 function TextOnly(text) return (tostring(text or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('|T.-|t ?', '')) end
 function M:SetScript(kind, fn) self.scripts[kind] = fn; if kind == 'OnEvent' then events.dispatch = fn end end
 function M:GetScript(kind) return self.scripts[kind] end
+function M:SetHyperlinksEnabled(enabled) self.hyperlinksEnabled=enabled end
 function M:HookScript(kind, fn)
     local previous = self.scripts[kind]
     self.scripts[kind] = function(...) if previous then previous(...) end; fn(...) end

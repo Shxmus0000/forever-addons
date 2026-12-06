@@ -88,9 +88,9 @@ end
 
 function Q.CreateMinimapButton()
     Q.minimapButton = Q.minimapButton or Q.SuiteUI.launcher({
-        title = "Forever Party Quest", icon = Q.icons.route, x = -1, y = -1,
-        settings = function() return Q.db end, target = "the quest panel", click = Q.Toggle,
-        rightTarget = "dungeon quests", rightClick = function() Q.OpenDungeons() end,
+        title = "Forever Party Quest", icon = Q.SuiteUI.logo, x = -1, y = -1,
+        settings = function() return Q.db end, target = "Quest panel", click = Q.Toggle,
+        rightTarget = "Dungeon quests", rightClick = function() Q.OpenDungeons() end,
     })
 end
 
@@ -102,7 +102,7 @@ function Q.CreateUI()
     Q.SuiteUI.surface(f)
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f.logo = Q.SuiteUI.heading(f, "Forever Party Quest", Q.icons.route)
+    f.logo = Q.SuiteUI.heading(f, "Forever Party Quest", Q.SuiteUI.logo)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -4, -4)
     f.status = label(f, "Connecting to quest data...", 18, -81, 804)
     f.next = label(f, "", 18, -105, 804, "GameFontNormal")
@@ -128,11 +128,14 @@ function Q.CreateUI()
         Q.RefreshUI()
     end)
     f.shareAll:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Share all your shareable quests with the party, one at a time. Works with auto-share off. The game checks recipients' eligibility and range.",1,1,1,1,true)
-        GameTooltip:Show()
+        local tip=Q.SuiteUI.beginTooltip(self)
+        if not tip then return end
+        Q.SuiteUI.tooltipTitle(tip, Q.shareAllQueue and "Stop sharing" or "Share quests", Q.icons.share)
+        Q.SuiteUI.tooltipBody(tip, Q.shareAllQueue and "Cancel the remaining offers." or
+            "Offer each shareable quest to eligible party members in range, even with auto-share off.")
+        tip:Show()
     end)
-    f.shareAll:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    f.shareAll:SetScript("OnLeave",Q.SuiteUI.hideTooltip)
     f.dungeonBack = button(f, "Back to dungeons", 18, -138, 135, Q.BackToInstances)
     f.dungeonFilter = button(f, "Show unavailable", 161, -138, 145, function()
         f.showUnavailable=not f.showUnavailable; f.offset=0; Q.RefreshUI()
@@ -176,11 +179,14 @@ function Q.CreateUI()
             elseif self.task then Q.selected = self.task.key; Q.RefreshUI() end
         end)
         row:SetScript("OnEnter", function(self)
-            if self.tip then
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(self.tip, 1, 1, 1, 1, true); GameTooltip:Show()
-            end
+            if not self.tipTitle then return end
+            local tip=Q.SuiteUI.beginTooltip(self)
+            if not tip then return end
+            Q.SuiteUI.tooltipTitle(tip,self.tipTitle,self.tipIcon)
+            Q.SuiteUI.tooltipBody(tip,self.tip)
+            tip:Show()
         end)
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row:SetScript("OnLeave", Q.SuiteUI.hideTooltip)
         f.rows[i] = row
     end
     f.previous=button(f, "Previous", 18, -577, 100, function()
@@ -307,8 +313,12 @@ function Q.RefreshUI()
                         variants=variants.."\n#"..variant.id..": "..info
                     end
                 end
+                local details={(e.level and ("Level "..e.level.."  ·  ") or "")..e.relation}
+                for _,line in ipairs({ready,owned,unknown,e.reason or ""}) do
+                    if line~="" then details[#details+1]=line end
+                end
                 rows[#rows+1]={title=safe(e.title),icon=Q.icons[e.state=="owned" and "objective" or "pickup"],status=status,detail=safe(note),
-                    tip=safe(e.title.." (#"..id..")\n"..note.."\n"..ready.."\n"..owned.."\n"..unknown.."\n"..(e.reason or "")..variants),
+                    tip=safe(table.concat(details,"\n")..variants),
                     action=function() Q.NavigateDungeonQuest(id) end}
             end
             if #entries==0 then
@@ -329,7 +339,7 @@ function Q.RefreshUI()
             local p = t.point
             rows[#rows + 1] = {title = prefix .. i .. ". " .. safe(t.title),status=colors[t.kind]..labels[t.kind].."|r",
                 detail = string.format("%.1f, %.1f  |  ", p.x * 100, p.y * 100) .. safe(table.concat(#t.progress > 0 and t.progress or t.members, ", ")),
-                task = t, tip = safe(t.title .. "\n" .. t.text .. "\n" .. table.concat(t.progress, "\n"))}
+                task = t, tip = safe(t.text .. (#t.progress > 0 and ("\n" .. table.concat(t.progress, "\n")) or ""))}
         end
     elseif f.tab == "group" then
         f.status:SetText("Party connection status | Forever Party Quest " .. Q.version)
@@ -353,8 +363,11 @@ function Q.RefreshUI()
     for i, row in ipairs(f.rows) do
         local data = rows[f.offset + i]
         row:SetShown(data ~= nil)
-        row.task, row.tip, row.action = data and data.task, data and (data.tip or (data.title.."\n"..(data.detail or ""))), data and data.action
-        row.icon:SetTexture(data and Q.RowIcon(data,f.tab) or nil)
+        row.task, row.action = data and data.task, data and data.action
+        row.tipTitle, row.tip = data and data.title, data and (data.tip or data.detail)
+        if row.tip==row.tipTitle then row.tip=nil end
+        row.tipIcon = data and Q.RowIcon(data,f.tab)
+        row.icon:SetTexture(row.tipIcon)
         local selectedRow = data and data.task and data.task.key == Q.selected
         row:SetBackdropColor(unpack(Q.SuiteUI.colors[selectedRow and "selected" or i % 2 == 0 and "stripe" or "row"]))
         if data then row.title:SetText(data.title); row.state:SetText(data.status or ""); row.detail:SetText(data.detail or "") end

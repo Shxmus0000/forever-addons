@@ -78,28 +78,68 @@ test('215 to 225 Leatherworking scans and buys the missing thread and leather fr
     assert(FP.scanner.job and FP.scanner.job.purpose=="professionPlans" and #FP.scanner.job.targets==2)
     s.responses()
     Click(findControl(view,"Button","Buy entire plan"))
+    FP.ShowWorkflow()
+    local guide = FP.workflowFrame
+    local previousOffer
     for i, line in ipairs({{4291,40},{4304,125}}) do
         s.responses()
         local job=FP.dealBuy
         near(job.key.itemID,line[1]); near(job.requested,line[2]); near(#s.buys,i-1)
-        Click(FP.dealBuyFrame.buy); s.acceptCommodity()
+        local offer = guide.state
+        assert(offer.stage == "Buy" and offer.action == "planOffer" and guide.primary:IsEnabled())
+        near(offer.itemID, line[1]); near(offer.quantity, line[2])
+        if previousOffer then assert(not FP.WorkflowAction(previousOffer)) end
+        Click(guide.primary)
+        assert(s.commodityPopup:IsShown() and not guide.primary:IsEnabled())
+        assert(not guide.shopping:IsEnabled() and not guide.queue:IsEnabled())
+        api.Buy("Leatherworking/current/225", function() error("Duplicate checkout") end)
+        assert(not FP.dealBuyFrame:IsShown() and not FP.WorkflowAction(offer))
+        s.acceptCommodity()
         FP.PlanCheckoutTick(); assert(job.pending)
         events.dispatch(nil,"COMMODITY_PURCHASED",line[1],line[2])
+        FP.PlanCheckoutTick() -- The receipt can arrive before the native dialog closes.
         events.dispatch(nil,"COMMODITY_PURCHASE_SUCCEEDED")
         s.commodityPopup:Hide(); s.tick(); FP.PlanCheckoutTick()
         near(job.done,line[2])
+        previousOffer = offer
     end
     near(api.CountStock(4304),140); near(api.CountStock(4291),40)
     assert(api.Status("Leatherworking/current/225"):find("All materials covered",1,true))
     assert(not FP.dealBuyFrame:IsShown())
+    assert(guide.state.stage == "Collect" and guide.primary:GetText() == "View craft order")
+    BAGS[4304], BAGS[4291] = 140, 40
+    SlashCmdList.FOREVERPROFESSIONPLANS("Cooking 1 20")
+    FP.RefreshWorkflowUI()
+    assert(guide.state.stage == "Craft")
+    Click(guide.primary)
+    assert(ForeverProfessionPlansDB.selected == "Leatherworking" and not FP.WorkflowState().checkout)
+    assert(findControl(view, "FontString", "Leatherworking   215 to 225"))
     FP.frame:Hide()
+end)
+
+test('the guide retries a rejected material without crediting it or accepting a changed quote', function()
+    local s = VendorBuyFixture(true)
+    api.Buy("retry", function() return {[90001] = 2} end)
+    s.responses()
+    local first = FP.WorkflowState()
+    assert(FP.WorkflowAction(first)); s.acceptCommodity()
+    events.dispatch(nil, "COMMODITY_PURCHASE_FAILED")
+    local retry = FP.WorkflowState()
+    assert(retry.enabled and retry.action == "planRefresh" and not FP.dealBuy.pending)
+    near(FP.dealBuy.done, 0); near(#s.buys, 1)
+    s.bands[1].unitPrice = 120
+    assert(FP.WorkflowAction(retry)); s.responses()
+    assert(not FP.WorkflowAction(first) and not s.commodityPopup:IsShown())
+    local revised = FP.WorkflowState()
+    near(revised.cost, 240)
+    assert(FP.WorkflowAction(revised)); s.acceptCommodity(); s.ackCommodity()
+    s.tick(); FP.PlanCheckoutTick(); near(FP.dealBuy.done, 2)
 end)
 
 test('plan checkout buys non-profitable commodities at reviewed prices and advances only on a receipt', function()
     local s = VendorBuyFixture(true, {{unitPrice=500,quantity=10,containsOwnerItem=false,containsAccountItem=false}})
-    local needs = function()
-        return {[90001]=math.max(0,3-api.CountStock(90001)), [90002]=2}
-    end
+    -- Simulate an inventory snapshot that still lists the purchased quantity when Skip is retried.
+    local needs = function() return {[90001]=3, [90002]=2} end
     api.Buy("materials", needs)
     s.responses()
     local first = FP.dealBuy
@@ -111,7 +151,16 @@ test('plan checkout buys non-profitable commodities at reviewed prices and advan
     s.ackCommodity(); s.tick(); FP.PlanCheckoutTick()
     near(first.done,3); near(api.CountStock(90001),3); near(FP.dealBuy.key.itemID,90002)
     near(FP.dealBuy.requested,2); near(#s.buys,1)
-    Click(FP.dealBuyFrame.skipMaterial); assert(api.Status("materials"):find("1 material skipped",1,true))
+    FP.ShowWorkflow()
+    Click(FP.workflowFrame.queue)
+    assert(api.Status("materials"):find("1 material skipped",1,true))
+    assert(FP.workflowFrame.primary:GetText() == "Retry remaining materials")
+    Click(FP.workflowFrame.primary); s.responses()
+    near(FP.dealBuy.key.itemID, 90002); near(FP.dealBuy.requested, 2)
+    Click(FP.workflowFrame.shopping)
+    assert(FP.dealBuy.phase == "stopped" and not FP.WorkflowState().checkout)
+    api.Buy("materials", needs); s.responses()
+    near(FP.dealBuy.key.itemID, 90002); near(FP.dealBuy.requested, 2); near(#s.buys, 1)
 end)
 
 test('changing the target replaces an unsubmitted basket and respects a pending receipt', function()
@@ -139,6 +188,35 @@ test('individual plan auctions retain native buyout, receipt and quantity checks
     near(#s.buys,1)
 end)
 
+test('one checkout moves from a commodity dialog to an individual buyout on its own receipt', function()
+    local s = VendorBuyFixture(false)
+    s.materialPrices[4291] = 2
+    api.Buy("mixed", function()
+        return {[4291] = math.max(0, 3 - api.CountStock(4291)), [90001] = math.max(0, 1 - api.CountStock(90001))}
+    end)
+    for _ = 1, 12 do
+        local scan = FP.scanner.job
+        if not scan then break end
+        if scan.current and scan.sent then events.dispatch(nil, "COMMODITY_SEARCH_RESULTS_UPDATED", 4291) end
+        s.tick()
+    end
+    local commodity = FP.WorkflowState()
+    assert(commodity.itemID == 4291 and FP.WorkflowAction(commodity))
+    s.acceptCommodity()
+    events.dispatch(nil, "COMMODITY_PURCHASED", 4291, 3)
+    FP.PlanCheckoutTick()
+    assert(not s.commodityPopup:IsShown())
+    events.dispatch(nil, "COMMODITY_PURCHASE_SUCCEEDED")
+    s.responses()
+    local item = FP.WorkflowState()
+    assert(item.itemID == 90001 and item.auctionID == 101 and not FP.dealBuy.commodity)
+    assert(not FP.WorkflowAction(commodity) and FP.WorkflowAction(item))
+    assert(s.popup:IsShown() and not s.commodityPopup:IsShown()); near(#s.buys, 1)
+    s.accept(); s.ack(101); FP.PlanCheckoutTick()
+    near(#s.buys, 2); near(api.CountStock(4291), 3); near(api.CountStock(90001), 1)
+    assert(api.Status("mixed"):find("All materials covered", 1, true))
+end)
+
 test('plan checkout splits large materials and preserves incomplete commodity demand', function()
     local s=VendorBuyFixture(true, {{unitPrice=1,quantity=203,containsOwnerItem=false,containsAccountItem=false}})
     api.Buy("large",function() return {[90001]=203} end); s.responses()
@@ -161,7 +239,9 @@ test('vendor-only patterns are bought at the matching merchant and await bag del
     local function needs() return BAGS[id] and {} or {[id]=1} end
     api.Buy("pattern",needs); near(bought,0); assert(not FP.dealBuy)
     GetMerchantItemLink=function() return "item:"..id end
-    api.Buy("pattern",needs); api.Buy("pattern",needs); near(bought,1)
+    local purchase = FP.WorkflowState()
+    assert(purchase.action == "planContinue" and FP.WorkflowAction(purchase))
+    assert(not FP.WorkflowAction(purchase)); api.Buy("pattern",needs); near(bought,1)
     BAGS[id]=1; FP.PlanCheckoutTick(); assert(api.Status("pattern"):find("All materials covered",1,true))
 end)
 

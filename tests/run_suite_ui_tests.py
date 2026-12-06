@@ -1,10 +1,13 @@
-"""Exercise all five installed TOCs together in the Lua 5.1 client mock."""
+"""Exercise the installed TOCs together in the Lua 5.1 client mock."""
 from pathlib import Path
 import sys
 
 addons = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(addons / "tools"))
 sys.path.insert(0, str(addons.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
+from release import BUILDERS
+from run_minimap_menu_tests import MENU, load_menu
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 tests = addons / "tests"
@@ -18,7 +21,8 @@ lua.execute("""
     Minimap:SetSize(140,140); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
 """)
 canonical = (addons / "ForeverProfit/SuiteUI.lua").read_text("utf-8")
-names = ["ForeverProfit", "ForeverProfessionPlans", "ForeverMeter", "ForeverPartyQuest", "ForeverSetBuilder"]
+# Load the pricing and workspace provider before its optional integrations.
+names = ["ForeverProfit", *(addon for addon in BUILDERS if addon not in ("ForeverProfit", MENU))]
 for name in names:
     folder = addons / name
     assert (folder / "SuiteUI.lua").read_text("utf-8") == canonical, name
@@ -38,6 +42,35 @@ for name in names:
         # Some UI load orders expose the minimap only by PLAYER_LOGIN.
         lua.execute("local map = Minimap; Minimap = nil; events.dispatch(nil, 'ADDON_LOADED', ...); "
                     "Minimap = map; events.dispatch(nil, 'PLAYER_LOGIN')", name)
+    if name == "ForeverCraftOrders":
+        lua.globals().orders = ns
+        lua.execute("""
+            FP.market.overrides[2996]={unit=7000, at=time()}
+            FP.market.overrides[2320]={unit=250, at=time()}
+            local mats={[2996]=12,[2320]=4}
+            local cost=orders.Estimate(mats)
+            assert(cost==85000 and orders.Money(cost)=='8g 50s' and orders.Money(120000-cost)=='3g 50s')
+            FP.market.overrides[2320].at=time()-FP.db.settings.maxAge-1
+            assert(not orders.Estimate(mats), 'refuse stale material quotes')
+        """)
+    if name == "ForeverProfessionBrowser":
+        lua.globals().browser = ns
+        lua.execute("""
+            local recipe = browser.Search(browser.FindBook("Enchanting"), "20034")[1]
+            local oldShard, oldOrb = FP.market.overrides[14344], FP.market.overrides[12811]
+            FP.market.overrides[14344] = {unit=2250, at=time()}
+            FP.market.overrides[12811] = {unit=5000, at=time()}
+            assert(browser.MaterialQuote(browser.Materials(recipe)) == 19000)
+            local needs=browser.ShoppingMaterials(browser.Materials(recipe), {14344,12811}, 2)
+            assert(ForeverProfitPlansAPI.AddShoppingMaterials(needs))
+            local shopping=FP.BuildShoppingList()
+            assert(shopping.byID[14344].needed==8 and shopping.byID[12811].needed==4)
+            assert(#shopping.steps==0 and #shopping.recipes==0)
+            FP.db.browserMaterials={}
+            FP.market.overrides[12811].at = time() - FP.db.settings.maxAge - 1
+            assert(not browser.MaterialQuote(browser.Materials(recipe)))
+            FP.market.overrides[14344], FP.market.overrides[12811] = oldShard, oldOrb
+        """)
 
 lua.globals().names = lua.table_from(names)
 lua.execute("""
@@ -47,8 +80,10 @@ lua.execute("""
         local _, parent, _, x, y = b:GetPoint(1)
         assert(parent == Minimap and b:GetWidth() == 31 and b:GetHeight() == 31)
         b:GetScript("OnEnter")(b)
-        assert(GameTooltip.title and GameTooltip.lines[1]:find("Left click") and GameTooltip.lines[2]:find("Right click"))
+        assert(GameTooltip.title:find("|T", 1, true) and GameTooltip.lines["Left click"] and GameTooltip.lines["Right click"])
+        assert((GameTooltip.lines["Shift-left click"] ~= nil) == (name == "ForeverProfit"))
         assert(GameTooltip.lines[#GameTooltip.lines]:find("Drag")); b:GetScript("OnLeave")(b)
+        assert(not GameTooltip.shown)
         assert(b.icon:GetWidth() == 17 and b.border:GetWidth() == 53)
         assert(b.border.texture == "Interface\\\\Minimap\\\\MiniMap-TrackingBorder")
         for _, p in ipairs(old) do assert((p.x-x)^2 + (p.y-y)^2 > 31^2, 'overlapping defaults') end
@@ -74,6 +109,9 @@ lua.execute("""
     end
     CLOCK = CLOCK + 1
     local function right(b) b:GetScript("OnClick")(b,"RightButton") end
+    Click(ForeverCraftOrdersMinimapButton); assert(ForeverCraftOrdersFrame:IsShown())
+    Click(ForeverCraftOrdersMinimapButton); assert(not ForeverCraftOrdersFrame:IsShown())
+    right(ForeverCraftOrdersMinimapButton); assert(FindButton(ForeverCraftOrdersFrame,"My crafting").selected)
     Click(ForeverProfessionPlansMinimapButton)
     assert(FP.frame:IsVisible() and FP.frame.activeView == ForeverProfessionPlansFrame)
     Click(ForeverProfessionPlansMinimapButton); assert(not FP.frame:IsVisible())
@@ -94,8 +132,50 @@ lua.execute("""
     right(ForeverMeterMinimapButton); assert(ForeverMeterStatistics:IsShown())
     Click(ForeverSetBuilderMinimapButton); assert(ForeverSetBuilderFrame:IsShown())
     Click(ForeverSetBuilderMinimapButton); assert(not ForeverSetBuilderFrame:IsShown())
-    right(ForeverSetBuilderMinimapButton); assert(ForeverSetBuilderTalentGuide:IsShown())
-    ForeverSetBuilderTalentGuide:Hide()
-    SlashCmdList.FOREVERPARTYQUEST("talents"); assert(ForeverSetBuilderTalentGuide:IsShown())
+    right(ForeverSetBuilderMinimapButton)
+    local talents = ForeverSetBuilderFrame.wizard.talents
+    assert(talents:IsVisible(), 'Set Builder right click opens the talent step')
+    Click(ForeverSetBuilderMinimapButton); assert(not talents:IsVisible())
+    SlashCmdList.FOREVERPARTYQUEST("talents")
+    assert(talents:IsVisible(), 'Party Quest shortcut opens the Set Builder talent step')
 """)
-print("Verified five distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
+lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_tooltip_tests.lua")
+# First exercise the standalone buttons, then enable the menu over the same live addon instances.
+assert (addons / MENU / "SuiteUI.lua").read_text("utf-8") == canonical
+dispatch_menu = load_menu(lua)
+dispatch_menu(None, "ADDON_LOADED", MENU)
+for name in BUILDERS:
+    logo = rf"Interface\AddOns\{name}\Media\Logo"
+    toc = (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
+    assert f"## IconTexture: {logo}" in toc and (addons / name / "Media/Logo.tga").is_file()
+    assert lua.globals()[name + "MinimapButton"].icon.texture == logo, name
+lua.execute("""
+    local hub, menu = ForeverMinimapMenuMinimapButton, ForeverMinimapMenuDropdown
+    Click(hub)
+    local bySource = {}
+    for _, row in ipairs(menu.children) do
+        if row.source then bySource[row.source] = row end
+    end
+    for _, name in ipairs(names) do
+        local button = _G[name .. 'MinimapButton']
+        assert(not button:IsShown() and bySource[button], name)
+        assert(bySource[button].children[1]:GetTexture() == button.icon:GetTexture(), name)
+    end
+    assert(hub:IsVisible() and not bySource[hub])
+    local row = bySource[ForeverProfitMinimapButton]
+    row:GetScript("OnClick")(row, "RightButton")
+    assert(not menu:IsShown() and FP.frame.section == "shopping")
+    Click(hub)
+    local shifted = 0
+    local oldShift, oldQueue = IsShiftKeyDown, FP.ShowDisenchantQueue
+    IsShiftKeyDown = function() return true end
+    FP.ShowDisenchantQueue = function() shifted = shifted + 1 end
+    Click(row)
+    assert(not menu:IsShown() and shifted == 1)
+    IsShiftKeyDown, FP.ShowDisenchantQueue = oldShift, oldQueue
+    Click(hub)
+    local before = ForeverCraftOrdersFrame:IsShown()
+    Click(bySource[ForeverCraftOrdersMinimapButton])
+    assert(not menu:IsShown() and ForeverCraftOrdersFrame:IsShown() ~= before)
+""")
+print(f"Verified {len(names)} distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

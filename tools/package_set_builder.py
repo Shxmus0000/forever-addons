@@ -8,7 +8,7 @@ folder = addons / "ForeverSetBuilder"
 toc = folder / "ForeverSetBuilder.toc"
 manifest = toc.read_text(encoding="utf-8")
 version = re.search(r"^## Version: (\S+)$", manifest, re.M)[1]
-files = [toc.name, "README.md", "DataNotices.txt", "COPYING.txt"]
+files = [toc.name, "README.md", "DataNotices.txt", "COPYING.txt", "Media/Logo.tga"]
 files += [line for line in manifest.splitlines() if line and not line.startswith("#")]
 assert len(files) == len(set(files))
 archive = addons.parent / f"outputs/ForeverSetBuilder-{version}.zip"

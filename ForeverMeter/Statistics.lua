@@ -267,13 +267,15 @@ local function createPanel()
         row:SetScript("OnEnter", function(self)
             local e = self.entry
             if not e then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(e.name)
+            if not e.path and not e.derived then return end
+            local tip = Meter.SuiteUI.beginTooltip(self)
+            if not tip then return end
+            Meter.SuiteUI.tooltipTitle(tip, e.name)
             if e.path then
-                GameTooltip:AddLine(e.path, 0.7, 0.85, 0.85, true)
-                GameTooltip:AddLine(display(e.value), 1, 1, 1, true)
-            elseif e.derived then GameTooltip:AddLine("Losses are inferred from played and won, less any recorded draws.", 1, 1, 1, true) end
-            GameTooltip:Show()
+                Meter.SuiteUI.tooltipBody(tip, e.path, "muted")
+                Meter.SuiteUI.tooltipBody(tip, display(e.value))
+            else Meter.SuiteUI.tooltipBody(tip, "Losses are calculated from games played, wins and recorded draws.") end
+            tip:Show()
         end)
         row:SetScript("OnLeave", Meter.hideTooltip)
         row:SetScript("OnHide", Meter.hideTooltip)

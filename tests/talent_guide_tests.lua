@@ -140,7 +140,7 @@ test("future talents are red, next is blue, and completed ranks retain final-ran
     local native=PlayerSpellsFrame.TalentsFrame
     getmetatable(UIParent).__index.SetBackdropBorderColor=function(self,...) self.borderColor={...} end
     GameTooltip={owner=nil,lines={},IsOwned=function(self,b) return self.owner==b end,
-        AddLine=function(self,line) self.lines[#self.lines+1]=line end,Show=function() end}
+        AddDoubleLine=function(self,label,value) self.lines[#self.lines+1]=value; self.build=label end,Show=function() end}
     for i,b in ipairs(native.buttons) do
         b.GetNodeID=function() return i end
         b.SetTooltipInternal=function(self) GameTooltip.owner=self; GameTooltip.lines={"Native description"} end
@@ -157,12 +157,12 @@ test("future talents are red, next is blue, and completed ranks retain final-ran
         end
     end
     later:SetTooltipInternal()
-    assert(GameTooltip.lines[1]=="Native description" and GameTooltip.lines[4]=="Final build: "..p.target[laterTalent[1]].."/"..laterTalent[4])
-    Q.RefreshTalentOverlay(); Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==4)
+    assert(GameTooltip.lines[1]=="Native description" and GameTooltip.build and GameTooltip.lines[2]=="Final rank  "..p.target[laterTalent[1]].."/"..laterTalent[4])
+    Q.RefreshTalentOverlay(); Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==2)
     spend(p,laterTalent[1],p.target[laterTalent[1]]); Q.RefreshTalentOverlay()
-    assert(not Q.talentBorders[later]:IsShown() and #GameTooltip.lines==4)
+    assert(not Q.talentBorders[later]:IsShown() and #GameTooltip.lines==2)
     native.inspect=true; Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==1)
-    native.inspect=nil; Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==4)
+    native.inspect=nil; Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==2)
     Q.StopFollowingTalentBuild(); Q.RefreshTalentOverlay(); assert(#GameTooltip.lines==1)
     for _,b in pairs(Q.talentBorders) do assert(not b:IsShown()) end
     GameTooltip=nil

@@ -29,7 +29,7 @@ function FP.FindShoppingItem(itemID)
 end
 
 function FP.BuildShoppingList()
-    return FP.PlanSources(FP.RequestedCrafts(), true)
+    return FP.PlanSources(FP.RequestedCrafts(), true, FP.db.browserMaterials)
 end
 
 function FP.ShoppingVendorPurchase(row)

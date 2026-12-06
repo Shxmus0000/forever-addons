@@ -78,7 +78,7 @@ C_Item.GetItemIconByID = function(id) return 100000 + id end
 C_Spell.GetSpellTexture = function(id) return 200000 + id end
 local function rowIcon(title)
     for _, row in ipairs(ForeverProfessionPlansScroll.scrollChild.children) do
-        if row:IsShown() and row:GetText():find(title, 1, true) then
+        if row.kind == "FontString" and row:IsShown() and row:GetText():find(title, 1, true) then
             return tonumber(row:GetText():match('^|T(%d+):'))
         end
     end
@@ -89,6 +89,33 @@ SlashCmdList.FOREVERPROFESSIONPLANS('Leatherworking 215 225')
 assert(ForeverProfessionPlansFrame:IsShown())
 assert(ForeverProfessionPlansDB.ranges.Leatherworking.first==215)
 assert(rowIcon('10 x Nightscape Pants') == 108193)
+GameTooltip = {
+    SetOwner=function(self,owner) self.owner=owner end,
+    GetOwner=function(self) return self.owner end,
+    SetItemByID=function(self,id) self.item=id end,
+    Hide=function(self) self.owner=nil end,
+}
+local function hoverPlanItem(id)
+    for _, row in ipairs(ForeverProfessionPlansScroll.scrollChild.children) do
+        if row.itemID==id and row:IsShown() then
+            row:GetScript('OnEnter')(row)
+            assert(GameTooltip.owner==row and GameTooltip.item==id)
+            row:GetScript('OnLeave')(row)
+            assert(not GameTooltip.owner)
+            return
+        end
+    end
+    error('Missing item hover: '..id)
+end
+hoverPlanItem(8193)
+local shopping
+for _,f in ipairs(FRAMES) do if f.kind=='Button' and f.text=='Shopping list' then shopping=f end end
+Click(shopping)
+hoverPlanItem(4304)
+assert(rowIcon('Thick Leather')==104304)
+local craft
+for _,f in ipairs(FRAMES) do if f.kind=='Button' and f.text=='Craft order' then craft=f end end
+Click(craft)
 SlashCmdList.FOREVERPROFESSIONPLANS('Enchanting 1 2')
 assert(rowIcon('Make once: Runed Copper Rod') == 106218)
 assert(rowIcon('1 x Enchant Bracer - Inferior Stamina') == 207418)

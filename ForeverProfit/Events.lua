@@ -193,7 +193,12 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         queuePrices()
     elseif event == "PLAYER_REGEN_ENABLED" then FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.QueueProfessionRefresh(); FP.RequestLayout()
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then FP.RequestLayout()
-    elseif event == "MODIFIER_STATE_CHANGED" then FP.RefreshBagTooltip()
+    elseif event == "MODIFIER_STATE_CHANGED" and (name == "LSHIFT" or name == "RSHIFT") then
+        FP.RefreshBagTooltip()
+        if GameTooltip and GameTooltip:IsShown() and not FP.Call(GameTooltip.IsForbidden, GameTooltip) then
+            local owner = FP.Call(GameTooltip.GetOwner, GameTooltip)
+            if owner and owner.fpShiftDetails then owner:GetScript("OnEnter")(owner) end
+        end
     elseif event == "OWNED_AUCTIONS_UPDATED" then
         FP.listed.awaitOwned = nil; FP.listed.ownedReady = true; FP.listed.nextCheck = 0
         FP.listed.ownedAt = time()

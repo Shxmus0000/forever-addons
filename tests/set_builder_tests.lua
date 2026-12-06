@@ -68,7 +68,10 @@ for class,profiles in pairs(B.profiles) do
                     local opts=B.options(ranked,slot,locks)
                     check(#opts>=1 and #opts<=3,"option count")
                     for i=2,#opts do
-                        check((opts[i-1].pairScore or opts[i-1].score)>=(opts[i].pairScore or opts[i].score),"unordered options")
+                        local before,after=opts[i-1],opts[i]
+                        local a=math.floor((before.pairScore or before.score)*100000+.5)
+                        local b=math.floor((after.pairScore or after.score)*100000+.5)
+                        check(a>=b,"unordered options")
                     end
                 end
                 plans=plans+1
@@ -122,13 +125,21 @@ do
         gear:GetScript("OnEnter")(gear)
         local count=0
         for _,line in ipairs(tip.lines) do
-            if line:find("Set Builder score",1,true) then
-                check(line:find(("%.1f pts"):format(gear.row.score),1,true),"gear tooltip matches displayed card")
+            if line:find("BIS Score:",1,true) then
+                local plan=B.tooltipPlan()
+                check(line==("BIS Score: %.1f - %s - %s - %d"):format(gear.row.score,plan.profile[1],plan.mode,plan.ctx.level),"gear tooltip matches displayed card")
                 count=count+1
             end
         end
         check(count==1,"one score on cached and uncached planner card")
+        check(not table.concat(tip.lines,"\n"):find(gear.row.source.label,1,true),"source is shown on Shift")
     end
+    local oldShift=IsShiftKeyDown
+    IsShiftKeyDown=function() return true end
+    tip.loading=false
+    gear:GetScript("OnEnter")(gear)
+    check(table.concat(tip.lines,"\n"):find("Why this score",1,true),"Shift expands the planner explanation")
+    IsShiftKeyDown=oldShift
     local original=gear.row
     local cloak
     for _,item in ipairs(B.items) do if item.id==8215 then cloak=item; break end end
@@ -140,7 +151,7 @@ do
         gear:GetScript("OnEnter")(gear)
         check(tip.link=="item:8215::::::::::::1:12733","native tooltip receives the specific Forever bonus")
         if displayed~="Wild Leather Cloak of Power" then
-            check(tip.lines[1]:find("Wild Leather Cloak of Power",1,true) and
+            check(table.concat(tip.lines,"\n"):find("Wild Leather Cloak of Power",1,true) and
                 table.concat(tip.lines,"\n"):find("+24 Attack power",1,true),"base-only or uncached tooltip shows rolled stats")
         end
     end

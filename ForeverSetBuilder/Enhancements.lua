@@ -9,26 +9,27 @@ function B.enchantAllowed(enchant,item,ctx)
         and (not enchant.skill or B.skillRank(ctx,enchant.skill)>=(enchant.rank or 1))
 end
 
-function B.enchantOptions(item,slot,ctx,profile,mode)
-    local w=B.equipmentWeights(item,slot,profile,B.scoreWeights(profile,mode,ctx.level,ctx),ctx.level,ctx.class)
+function B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)
+    if item.cls==11 then return {} end
+    local w=equipmentWeights or B.equipmentWeights(item,slot,profile,B.scoreWeights(profile,mode,ctx.level,ctx),ctx.level,ctx.class)
     local options={}
     for _,e in ipairs(B.enchants) do
         if B.enchantAllowed(e,item,ctx) then
-            local score=0
-            for stat,amount in pairs(e.stats) do score=score+(w[stat] or 0)*amount end
+            local score=B.scoreStats(e.stats,w)
             if score>0 then options[#options+1]={enchant=e,score=score} end
         end
     end
     table.sort(options,function(a,b)
-        if a.score~=b.score then return a.score>b.score end
+        local left,right=B.scoreOrder(a.score),B.scoreOrder(b.score)
+        if left~=right then return left>right end
         return a.enchant.spell<b.enchant.spell
     end)
     return options
 end
 
-function B.bestEnchant(item,slot,ctx,profile,mode,cache)
+function B.bestEnchant(item,slot,ctx,profile,mode,cache,equipmentWeights)
     local key=table.concat({item.cls,item.sub or 0,item.slot,item.ilvl,slot,B.itemSpeed[item.id] or 2.5},"/")
-    if cache[key]==nil then cache[key]=B.enchantOptions(item,slot,ctx,profile,mode)[1] or false end
+    if cache[key]==nil then cache[key]=B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)[1] or false end
     local pick=cache[key]
     return pick and pick.enchant, pick and pick.score or 0
 end

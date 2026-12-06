@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Forever Craft Orders
+## Notes: Request crafted goods, take jobs and deliver a verified parcel by mail. Open with /fco.
+## Author: Shamus
+## X-Curse-Project-ID: 1855928
+## Version: 1.2.1
+## OptionalDeps: ForeverProfit
+## SavedVariablesPerCharacter: ForeverCraftOrdersDB
+## IconTexture: Interface\AddOns\ForeverCraftOrders\Media\Logo
+
+SuiteUI.lua
+Orders.lua
+Recipes.lua
+Mailbox.lua
+Catalog.lua
+RequestPicker.lua
+Window.lua
+Events.lua

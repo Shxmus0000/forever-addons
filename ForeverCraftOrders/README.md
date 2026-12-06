@@ -1,0 +1,31 @@
+# Forever Craft Orders
+
+Open the noticeboard with `/fco` or the hammer and sealed order on your minimap. Right-click the hammer and sealed order for **My crafting**. Drag it to move it.
+
+## Order four bags for 12g
+
+1. Open **My requests → New request → Tailoring**. Search for **Linen Bag** and click it. Enter quantity **4** and **12** in **Total COD (gold)**, then choose **Post request**. Enter **0** for a free order. The total applies to all four bags together.
+2. Stay online until a crafter is confirmed. You can cancel while the request is open. Once a crafter is named, you can log out and collect the parcel later.
+3. On the tailor, open Tailoring once to record learned recipes. In **Browse orders**, press **Refresh orders**. **Recipes I know** narrows the board to recorded recipes from your current professions. Select the request to check the item, quantity, requester, payment and materials, then press **Take order**. Wait for it to appear under **My crafting** before starting.
+4. Supply the materials and craft normally. The job records the crafted quantity and shows **Ready for mailbox** when all four bags are made. Open a mailbox with the unbound bags in inventory. A single ready job prepares automatically in an empty draft. If several jobs are ready, select one and choose **Prepare parcel**.
+5. Choose **Send for 12g total COD** in My crafting. Craft Orders checks the parcel and postage and submits one message. **Mailed** appears after the game confirms the send. The requester can use **Sync status** when the crafter is online again or open their inbox to verify the unopened parcel directly.
+
+Posting and refreshing use player-initiated announcements in the **ForeverCraftOrders** channel. Claims and replies use addon whispers. Guild membership is optional. The requester's online addon awards the first matching claim. Retrying a pending claim asks for the same decision. Open listings age out of the browse view after three minutes. Refresh to see who is still offering work.
+
+## Choose items by profession
+
+Anyone can search the bundled catalogue by item name. Choose **Trainer** for taught recipes and starting profession training, or **Vendor** for recipes sold by merchants. **All** also includes other sources and recipes whose source is undocumented. Click the current profession to choose another. Hover over an item to inspect the game's tooltip.
+
+Select several items to post them together. Each selected item has its own quantity, total COD, crafter and parcel. Click a selected item again to edit its quantity or payment. Switching professions or noticeboard tabs keeps the draft until you post it or reload the UI. A posting error keeps the entire selection for correction.
+
+The bundled English names and mailability checks use the Forever 1.60.1 item data (build 71037). The catalogue combines the [LibProfessionDB Forever tables, version 1.10.1](https://www.curseforge.com/wow/addons/libprofessiondb/files/9653856) with the [Forever Profit recipe export, build 70888](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). A **Classic record** label identifies trainer or vendor sources known only from older records. Newly recorded mailable outputs from your own profession also appear under **All**. The client checks the selected item's binding and stack size before posting.
+
+## Mail and pricing
+
+Requests specify a base item and must fit into one parcel of up to 12 stacks. The addon accepts unbound goods from bags and leaves existing drafts alone. For multiple jobs for the same item, each crafted unit counts toward one job. Open your own profession again after learning new recipes.
+
+A failed or interrupted send goes to **Review delivery**. Check the draft, bags and delivery with the requester. Choose **I verified it was never sent** only after confirming the original parcel was never sent and clearing the draft. An ambiguous send is never retried automatically.
+
+Forever Profit 0.46.0 or later adds a material estimate using its fresh reagent quotes for the full order quantity. Remaining earnings are before postage. Missing or stale prices leave the estimate unavailable. Craft Orders also works standalone.
+
+Hover a crafted item in the catalogue, draft or order list, or hover an individual material in the order details. Forever Profit 0.47.0 adds its per-item AH sale price, AH craft cost and disenchant yields when available. Forever Set Builder 1.18.0 adds the gear score after pricing. Hold Shift for the breakdown. The COD shown on the order covers the whole delivery.

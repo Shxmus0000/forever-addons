@@ -397,26 +397,32 @@ function Meter.paintSpellRate(text, spell, duration)
     Meter.paintNumber(text, rate)
 end
 
+local function spellIcon(entry)
+    local id = public(entry.spellID)
+    if id == 0 then return "Interface\\Icons\\INV_Sword_04" end
+    if id and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+end
+
 local spellFields = {
-    {"Spell ID", "spellID"}, {"Creature", "creatureName"}, {"Overkill", "overkillAmount"},
+    {"Creature", "creatureName"}, {"Overkill", "overkillAmount"},
     {"Avoidable", "isAvoidable"}, {"Deadly", "isDeadly"},
 }
 local targetFields = {
-    {"Unit", "unitName"}, {"Unit amount", "amount"}, {"Unit class", "unitClassFilename"},
-    {"Unit classification", "classification"}, {"Pet", "isPet"}, {"Mob", "isMob"},
+    {"Unit", "unitName"}, {"Unit amount", "amount"},
 }
 local function addField(label, value)
     if secret(value) then value = "Restricted"
-    elseif value == nil or value == "" then return
+    elseif value == nil or value == "" or value == false or (label == "Overkill" and value == 0) then return
     elseif type(value) == "boolean" then value = value and "Yes" or "No"
     else value = tostring(value) end
-    GameTooltip:AddDoubleLine(label, value, 0.7, 0.84, 0.85, 1, 1, 1)
+    Meter.SuiteUI.tooltipRow(GameTooltip, label, value)
 end
 
 function Meter.inspectDetail(view, row)
     local entry = row.entry
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetText(public(Meter.entryName(view, entry)) or "Combat details")
+    local tip = Meter.SuiteUI.beginTooltip(row)
+    if not tip then return end
+    Meter.SuiteUI.tooltipTitle(tip, public(Meter.entryName(view, entry)) or "Combat details", public(spellIcon(entry)))
     if view.metric == "Deaths" then
         addField("Time", Meter.duration(entry.deathTimeSeconds))
         if entry.deathRecapID and entry.deathRecapID ~= 0 then GameTooltip:AddLine("Click for death recap.") end
@@ -434,12 +440,6 @@ function Meter.inspectDetail(view, row)
     end
     addField("Share", Meter.shareText(entry.totalAmount, view.total))
     GameTooltip:Show()
-end
-
-local function spellIcon(entry)
-    local id = public(entry.spellID)
-    if id == 0 then return "Interface\\Icons\\INV_Sword_04" end
-    if id and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
 end
 
 function Meter.setEntryIcon(texture, view, entry)

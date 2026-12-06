@@ -78,7 +78,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             "Prices disenchant materials first, then checks weapons and armour from the same auction snapshot." or
             "Checks all item types for buyouts below their vendor value.")
     end)
-    f.scan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.scan:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.recheck:SetScript("OnEnter", function(self)
         if de and FP.db.settings.disenchantDealMaxUnitPrice then
             FP.ShowHelpTooltip(self, "Recheck matches", "Refreshes old material prices first, then rechecks known items within your cap. Reuses material prices for up to 10 minutes. Scan equipment to discover new listings.")
@@ -87,7 +87,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         FP.ShowHelpTooltip(self, "Recheck deals", "Refreshes known deals, including ones removed by an earlier check. Failed checks keep their previous prices. " ..
             (de and "Reuses material prices for up to 10 minutes and refreshes older prices before equipment." or "Use a full scan to discover new items."))
     end)
-    f.recheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.recheck:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.stop = button("Stop", 322, -58, 80, function()
         if de then FP.scanner.stopAutoGear = true end
         FP.CancelScan()
@@ -204,7 +204,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         FP.ShowHelpTooltip(self, de and "Sort disenchanting deals" or "Sort vendor deals",
             "Click to cycle: highest " .. (de and "average " or "") .. "profit per item, lowest unit buyout, or item name.")
     end)
-    f.sort:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.sort:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.summary = label("", 12, -148, de and 575 or width(775), nil, gold)
     local columns = de and {{"ITEM", 18, 250}, {"BUYOUT / ITEM", 290, 108}, {"DE NET / ITEM", 410, 108},
         {"AVG PROFIT / DE", 530, 118}, {"EST. / 100", 660, width(123)}} or
@@ -237,6 +237,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         row.profit = FP.Label(row, "", de and 518 or 618, -8, de and 118 or width(153)); row.profit:SetWordWrap(false)
         if de then row.profit100 = FP.Label(row, "", 648, -8, width(123)); row.profit100:SetWordWrap(false) end
         row:SetScript("OnClick", function() f.selected = row.identity; FP.RefreshVendorDealsUI() end)
+        row.fpShiftDetails = de
         if de then
             FP.SetBuyWheelAction(row, function() buyTop(f) end)
         end
@@ -267,10 +268,10 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             end
             local note = stackNote(self.data)
             if note then FP.TooltipNote(lines, note, "warning") end
-            if de then FP.TooltipNote(lines, "Hold Shift for yield totals and assumptions.") end
+            if de and not FP.Call(IsShiftKeyDown) then FP.TooltipNote(lines, "Hold Shift for yields and costs.") end
             FP.ShowTooltip(self, lines)
         end)
-        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         f.rows[i] = row
     end
     f.previous = button("Previous", 12, -397, 105, function() f.page, f.selected = f.page - 1, nil; FP.RefreshVendorDealsUI() end)
@@ -295,7 +296,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.buy:SetScript("OnEnter", function(self)
             FP.ShowHelpTooltip(self, "Buy selected quantity", "Recent complete listings open WoW's confirmation immediately. Otherwise, the helper checks prices first. You confirm every purchase in WoW.", "ANCHOR_TOP")
         end)
-        f.buy:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.buy:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         FP.Emphasize(f.buy)
         f.buyQuantity:SetScript("OnTextChanged", function() FP.RefreshVendorDealsUI() end)
         f.buyQuantity:SetScript("OnEnterPressed", function(self) self:ClearFocus();FP.RefreshVendorDealsUI() end)

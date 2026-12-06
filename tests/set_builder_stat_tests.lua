@@ -38,9 +38,47 @@ for class,profiles in pairs(B.profiles) do
         for primary,components in pairs(weights.conversions) do
             equal(B.scoreStats({[primary]=7},weights),7*B.scoreStats(components,weights),"primary conversion conserves score")
         end
+        equal(weights.power,weights.spell+(weights.heal or 0),"universal spell power equals both channels")
+        for _,school in ipairs({"arcane","fire","frost","holy","nature","shadow"}) do
+            check(weights.spell>=(weights[school] or 0),"all-school damage covers "..school)
+        end
         equal(weights.ap,profile[2]=="bow" and weights.rangedAP or weights.meleeAP,"AP follows role")
     end end end
 end
+
+local highTier={item={id=2,ilvl=22,quality=3},score=25}
+local lowTier={item={id=1,ilvl=20,quality=3},score=25+1e-13}
+check(B.rankBefore(highTier,lowTier) and not B.rankBefore(lowTier,highTier),"floating-point ties resolve by item level")
+lowTier.score=25.00001
+check(B.rankBefore(lowTier,highTier),"meaningful score differences still beat the tie-break")
+
+-- Compare equal-DPS weapons in each attack channel and before the first ranged special.
+local fast,slow={id=-1,cls=2,sub=2},{id=-2,cls=2,sub=2}
+B.itemSpeed[-1],B.itemSpeed[-2]=2,3
+local function weapon(item,slot,profile,level)
+    return B.equipmentWeights(item,slot,profile,B.scoreWeights(profile,"PvE",level),level)
+end
+equal(weapon(fast,18,hunter,17).dps,weapon(slow,18,hunter,17).dps,"only auto shots below Multi-Shot level")
+local fastBow,slowBow=weapon(fast,18,hunter,18),weapon(slow,18,hunter,18)
+check(slowBow.dps>fastBow.dps and fastBow.damage>slowBow.damage,"weapon damage and flat scopes use the right speed")
+equal(fastBow.dps/2,fastBow.damage,"flat damage on a 2-second bow equals half a DPS")
+equal(weapon(fast,16,hunter,19).dps,0,"a ranged Hunter's melee weapon contributes passive stats")
+local pull=weapon(fast,18,B.profiles.HUNTER[3],19)
+check(pull.dps>0 and pull.dps<fastBow.dps and not pull.weaponStrike,"melee Hunter retains ranged pull and scope value")
+equal(weapon(fast,18,rogue,19).weaponProc,0,"a Rogue's unused ranged weapon cannot trigger ranged hit procs")
+equal(weapon(fast,16,B.profiles.MAGE[1],19).damage,0,"caster staff does not melee in the model")
+check(weapon({id=-1,cls=2,sub=19},18,B.profiles.MAGE[1],19).dps>0,"wand retains leveling damage")
+local function talented(profile,slot,talents)
+    local two={id=-1,cls=2,slot=17}
+    local weights=B.scoreWeights(profile,"PvE",60,{statTalents=talents})
+    return B.equipmentWeights(two,slot,profile,weights,60).dps
+end
+equal(talented(rogue,17,{["Dual Wield Specialization"]=2}),2*talented(rogue,17,{}),"both Rogue ranks double off-hand damage")
+equal(talented(rogue,16,{["Dual Wield Specialization"]=2}),talented(rogue,16,{}),"off-hand talents do not boost main hand")
+equal(talented(B.profiles.WARRIOR[2],17,{["Dual Wield Specialization"]=5}),1.25*talented(B.profiles.WARRIOR[2],17,{}),"Warrior has different off-hand ranks")
+equal(talented(B.profiles.WARRIOR[1],16,{["Two-Handed Weapon Specialization"]=3}),1.06*talented(B.profiles.WARRIOR[1],16,{}),"Warrior two-handed rank curve")
+equal(talented(hunter,18,{["Ranged Weapon Specialization"]=5}),1.05*talented(hunter,18,{}),"Hunter ranged specialization")
+B.itemSpeed[-1],B.itemSpeed[-2]=nil,nil
 
 -- Known selected talents change the conversion, not the base AP valuation.
 local hc={class="HUNTER",level=19,statTalents={["Careful Aim"]=2}}

@@ -72,5 +72,20 @@ dungeon(97288,"Ruins of Lordaeron","H","Defeat The Baron inside the ruins. Loot 
 
 B.questStarts[7704] = {{"Slag Pit cave","Searing Gorge",1427,49.6,45.7,nil,kind="Cave entrance",
     directions="Classic pickup route: cross the bridge and keep right to the sleeping quarters. During Kill 'Em With Sleep Deprivation, defeat Chambermaid Pillaclencher and loot her ornate pillow."}}
+B.questStarts[8221] = {{"Fishbot 5000","Booty Bay, Stranglethorn Vale",1434,27.3,76.9,nil,kind="Turn-in",
+    event="Stranglethorn Fishing Extravaganza • Sundays 14:00–16:00 realm time",
+    directions="Catch Keefer's Angelfish from a School of Tastyfish on the Savage Coast or the Wild Shore."}}
+-- School of Tastyfish (object 180248), map 1434. The first site is closest to Fishbot.
+B.questStarts[8221][1].pools = {
+    {26.16,82.46}, {19.29,13.81}, {21.10,16.30}, {21.77,18.55}, {23.09,18.74}, {24.81,19.69},
+    {26.55,20.23}, {28.01,21.65}, {28.79,22.15}, {29.30,26.70}, {30.10,27.38}, {30.01,27.54},
+    {30.03,28.16}, {29.60,28.54}, {34.64,32.20}, {33.57,32.97}, {35.00,35.39}, {32.39,35.56},
+    {35.14,36.26}, {31.97,36.40}, {31.67,36.54}, {28.93,37.71}, {27.26,38.81}, {27.23,39.97},
+    {27.17,42.26}, {27.00,44.32}, {27.28,45.82}, {26.00,48.76}, {25.70,49.25}, {24.49,49.89},
+    {24.92,50.17}, {22.59,52.78}, {22.18,55.89}, {24.92,56.26}, {22.88,56.41}, {25.09,58.10},
+    {26.16,58.28}, {24.75,58.29}, {24.41,59.06}, {41.03,60.63}, {23.75,62.53}, {24.88,66.17},
+    {25.56,67.08}, {36.41,69.96}, {36.12,71.46}, {35.51,72.59}, {34.48,73.33}, {33.96,74.66},
+    {33.87,77.87}, {31.68,82.03}, {30.43,83.60}, {25.90,84.15}, {27.74,84.21}, {26.92,84.89},
+}
 B.questStarts[93971] = {{"Cavalry Scout Alturin","Riverglades",2548,55.2,63.7,"H",kind="Patrol",
     directions="Search the road south from the central crossroads toward Farholde Keep. Loot the scouting report from Alturin and use it from your bags."}}

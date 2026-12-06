@@ -11,9 +11,11 @@ function FP.ShoppingRowStatus(row)
     return "Covered / collect stored materials", true
 end
 
-function FP.ShoppingComplete(list)
-    if #list.recipes == 0 then return false end
-    for _, row in ipairs(list.rows) do if row.missing > 0 then return false end end
+function FP.ShoppingComplete(list, craftsOnly)
+    if #list.recipes == 0 and (craftsOnly or not list.hasBrowserMaterials) then return false end
+    for _, row in ipairs(list.rows) do
+        if row.missing > (craftsOnly and row.browserMissing or 0) then return false end
+    end
     return true
 end
 
@@ -43,7 +45,11 @@ function FP.ShoppingCraftState(list)
     list = list or FP.BuildShoppingList()
     local step = list.steps[1]
     local state = {step = step, enabled = false, label = "Craft next", complete = FP.ShoppingComplete(list)}
-    if not step then state.message = "Add a recipe to the shopping list."; return state end
+    if not step then
+        state.message = list.hasBrowserMaterials and (state.complete and "Requested materials are covered."
+            or "Buy the missing Recipe Browser materials.") or "Add a recipe to the shopping list."
+        return state
+    end
     local recipe = step.recipe
     state.recipeID, state.crafts, state.owner = recipe.id, step.crafts, step.owner
     state.label = "Craft " .. step.crafts .. (step.prerequisite and " (ingredient)" or "")
@@ -53,7 +59,7 @@ function FP.ShoppingCraftState(list)
     end
     if FP.Call(UnitCastingInfo, "player") or FP.Call(UnitChannelInfo, "player") then state.message = "Finish the current cast first."; return state end
     if FP.Call(InCombatLockdown) then state.message = "Craft after combat."; return state end
-    if not state.complete then state.message = "Buy the remaining materials to complete this shopping list."; return state end
+    if not FP.ShoppingComplete(list, true) then state.message = "Buy the remaining materials for the planned crafts."; return state end
     if step.owner ~= FP.CharacterKey() then state.message = "Next craft: log in on " .. FP.CrafterName(step.owner) .. "."; return state end
     if not FP.CanPlan(recipe) or recipe.costUnsupported or (recipe.unsupported and not recipe.vendorEligible) or not recipe.outputID then
         state.message = "Open this recipe in your profession to craft it manually."; return state

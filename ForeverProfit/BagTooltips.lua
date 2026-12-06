@@ -5,6 +5,20 @@ local function accessible(...)
     return not canaccessallvalues or canaccessallvalues(...)
 end
 
+local function readableTable(value)
+    return accessible(value) and type(value) == "table" and (not canaccesstable or canaccesstable(value))
+end
+
+local function hasItemData(info)
+    local data = readableTable(info) and info.tooltipData
+    return readableTable(data) and accessible(data.type) and Enum and Enum.TooltipDataType and
+        data.type == Enum.TooltipDataType.Item
+end
+
+local function itemIDFromLink(link)
+    return type(link) == "string" and tonumber(link:match("item:(%d+)"))
+end
+
 local function recordedCost(itemID)
     local quantity, cost, unknown = 0, 0, 0
     for _, lot in ipairs(FP.LedgerDB().lots[itemID] or {}) do
@@ -20,11 +34,23 @@ end
 local function recipeCandidates(itemID)
     local planning = FP.AccountPlanning()
     local cache = FP.tooltipRecipeIndex
-    if not cache or cache.recipes ~= FP.db.recipes or cache.revision ~= planning.revision or
+    if not cache or cache.recipes ~= FP.db.recipes or cache.catalog ~= FP.db.catalog or cache.revision ~= planning.revision or
         cache.alts ~= FP.db.settings.useAltCrafting then
-        cache = {recipes = FP.db.recipes, revision = planning.revision, alts = FP.db.settings.useAltCrafting, byItem = {}}
+        cache = {recipes = FP.db.recipes, catalog = FP.db.catalog, revision = planning.revision,
+            alts = FP.db.settings.useAltCrafting, byItem = {}, schematics = {}}
+        local function indexSchematic(r)
+            if r.outputID and FP.Positive(r.outputCount) and not r.costUnsupported and
+                (not r.unsupported or r.vendorEligible) and r.reagents and #r.reagents > 0 then
+                local list = cache.schematics[r.outputID] or {}
+                list[r.id or r] = r
+                cache.schematics[r.outputID] = list
+            end
+        end
+        for _, r in pairs(FP.db.catalog or {}) do indexSchematic(r) end
+        for _, r in pairs(FP.db.recipes) do indexSchematic(r) end
         for _, candidate in ipairs(FP.KnownCrafters()) do
             local r = candidate.recipe
+            if not candidate.current then indexSchematic(r) end
             if r.outputID and FP.Positive(r.outputCount) and (not r.unsupported or r.vendorEligible) then
                 cache.byItem[r.outputID] = cache.byItem[r.outputID] or {}
                 table.insert(cache.byItem[r.outputID], candidate)
@@ -32,21 +58,46 @@ local function recipeCandidates(itemID)
         end
         FP.tooltipRecipeIndex = cache
     end
-    return cache.byItem[itemID] or {}
+    return cache.byItem[itemID] or {}, cache.schematics[itemID] or {}
 end
 
-function FP.BagItemDetails(itemID, link, count, location, exactKey)
+local function auctionInputCost(id, quantity)
+    local price = FP.GetAuctionPrice(id)
+    if price and not price.stale and not price.incomplete then return FP.QuoteCost(price, quantity) end
+end
+
+local function auctionCraftCost(recipe)
+    local total = 0
+    for _, input in ipairs(recipe.reagents) do
+        local cost = auctionInputCost(input.itemID, input.quantity)
+        if not cost then return end
+        total = total + cost
+    end
+    return total / recipe.outputCount
+end
+
+function FP.BagItemDetails(itemID, link, count, location, exactKey, owner, context)
     local facts = FP.ItemFacts(link or itemID)
     local nativeKey = location and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyFromItem, location)
+    if nativeKey and nativeKey.itemID ~= itemID then nativeKey = nil end
     if nativeKey then FP.RememberAuctionKey(nativeKey, nil, true) end
     local key = FP.AuctionKey(exactKey or nativeKey or FP.ItemKey(itemID, link))
     local bound = location and FP.Call(C_Item and C_Item.IsBound, location) == true
-    bound = bound or facts.bindType == 1 or facts.bindType == 4
+    bound = bound or facts.bindType == 1 or facts.bindType == 4 or
+        (context and (context.bound or (context.equipped and facts.bindType == 2)))
     local settings = FP.Copy(FP.db.settings); settings.batch = 1
     local data = {itemID = itemID, link = link, count = count or 1, key = key, bound = bound,
         price = FP.GetAuctionPrice(itemID, link, key), vendor = facts.sellPrice, settings = settings}
     data.recorded, data.unknownCosts = recordedCost(itemID)
-    for _, candidate in ipairs(recipeCandidates(itemID)) do
+    local candidates, schematics = recipeCandidates(itemID)
+    for _, recipe in pairs(schematics) do
+        local cost = auctionCraftCost(recipe)
+        if cost and (not data.auctionCraft or cost < data.auctionCraft) then data.auctionCraft = cost end
+    end
+    if not data.auctionCraft and owner and type(owner.foreverOrderAuctionCost) == "function" then
+        data.auctionCraft = owner:foreverOrderAuctionCost(itemID, auctionInputCost)
+    end
+    for _, candidate in ipairs(candidates) do
         local recipe = FP.Copy(candidate.recipe)
         recipe.outputLink, recipe.ownerKey = link or recipe.outputLink, candidate.owner
         if bound then recipe.unsupported, recipe.vendorEligible, recipe.cannotAuction = "Bound item", true, true end
@@ -110,34 +161,53 @@ function FP.BagTooltipLines(data, expanded)
     local function disenchant()
         if not data.disenchant and data.disenchantEligible ~= true then return end
         local details = FP.DisenchantTooltipLines(data.disenchant, data.disenchantReason,
-            {hasCost = true, cost = data.deCost, basis = data.deBasis, expanded = expanded, compact = not expanded,
+            {hasCost = expanded, cost = data.deCost, basis = data.deBasis, expanded = expanded, compact = not expanded,
                 bound = data.bound, eligible = data.disenchantEligible})
-        details[1].gap = true
+        if expanded and details[1] then details[1].gap = true end
         for _, line in ipairs(details) do lines[#lines + 1] = line end
     end
     local function essence()
         for _, line in ipairs(FP.EssenceTooltipLines(data.essence, expanded)) do lines[#lines + 1] = line end
     end
     local result, units, settings = data.result, data.outputCount, data.settings
-    local estimate = FP.FirstSaleEstimate(result)
     local function perItem(value) return value and value / units end
-    FP.TooltipSection(lines, "Forever Profit / per item")
+    FP.TooltipSection(lines, FP.SuiteUI.iconText(FP.ItemIcon(data.itemID, data.link), "Forever Profit / per item", 18))
     if not expanded then
-        row("AH sale price", data.bound and "Bound: cannot list" or
-            (data.price and (FP.MoneyText(data.price.unit) .. (data.price.stale and " (old)" or "")) or "Not scanned"))
-        row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
-        row(data.basis == "craft" and "Craft cost / item" or "Recorded cost / item", data.cost ~= nil and FP.CostText(data.cost) or "Unknown")
-        lines[#lines].gap = true
-        row("Profit / " .. estimate.basis, signedProfit(perItem(estimate.profit), data.cost))
-        if estimate.stale then note("Old prices; rescan")
-        elseif result.thin or result.unknownDepth then note("Material supply needs checking")
-        elseif estimate.depositPending then note("Failed-listing costs still need a deposit quote") end
-        disenchant()
-        essence()
-        note("Hold Shift for full breakdown.")
+        if data.price and not data.price.incomplete then
+            row(data.bound and "AH market value (bound)" or "AH sale price",
+                FP.MoneyText(data.price.unit) .. (data.price.stale and " (old)" or ""))
+        elseif data.bound then
+            row("Auction house", "Bound · cannot list")
+        end
+        if data.auctionCraft then row("AH craft cost / item", FP.CostText(data.auctionCraft)) end
+        local de = data.disenchant
+        if de then
+            local skill = data.bound and FP.DisenchantSkillUp()
+            if skill and not skill.known then
+                row("Disenchanting", FP.DisenchantSkillUpText(skill))
+            elseif de.net then
+                row(de.floor and "Disenchant value (floor)" or "Disenchant value after AH cut",
+                    "~" .. FP.MoneyText(de.net, "estimate"))
+            else
+                row(de.floor and "Disenchant materials (minimum yield)" or "Disenchant materials")
+            end
+            for _, outcome in ipairs(de.outcomes) do
+                local yield = FP.DisenchantYieldText(outcome)
+                if not outcome.chance then yield = string.format("%.2fx avg / %s", outcome.average, yield) end
+                local price = outcome.price
+                if price and FP.Positive(price.unit) and not price.incomplete then
+                    yield = yield .. "  ·  " .. FP.MoneyText(price.unit) .. " each" .. (price.stale and " (old)" or "")
+                end
+                row(FP.ItemLabel(outcome.itemID), yield)
+            end
+        end
+        if #lines == 1 then row("Auction house", data.price and "Incomplete scan" or "No cached price") end
+        lines[#lines + 1] = {detailsHint = true, label = "Hold Shift for full breakdown."}
         return lines
     end
+    local estimate = FP.FirstSaleEstimate(result)
     row("AH sale price", FP.MoneyText(data.price and data.price.unit) .. (data.bound and " (bound: cannot list)" or ""))
+    if data.auctionCraft then row("AH craft cost / item", FP.CostText(data.auctionCraft)) end
     note(quoteDescription(data.price))
     row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
     if data.count > 1 then
@@ -157,7 +227,7 @@ function FP.BagTooltipLines(data, expanded)
     if result.firstListingOnly then note("First-sale estimate only; a deposit quote is still needed.") end
     FP.TooltipSection(lines, "Costs & profit")
     if data.basis == "craft" then
-        row("Craft cost / item", FP.CostText(data.cost))
+        if data.cost ~= data.auctionCraft then row("Craft cost / item", FP.CostText(data.cost)) end
         if not data.candidate.current then note(data.candidate.recipe.name .. " / " .. FP.CrafterName(data.candidate.owner)) end
         if result.stale or result.thin or result.unknownDepth then note(FP.Status(result) .. ": crafting profit remains an estimate.") end
     elseif data.basis == "recorded" then
@@ -180,25 +250,30 @@ function FP.BagTooltipLines(data, expanded)
         row("Stack profit / " .. estimate.basis,
             signedProfit(estimate.profit and estimate.profit / units * data.count, data.cost and data.cost * data.count))
     end
-    note("Profit % = profit / cost.")
-    if data.disenchant or data.disenchantEligible == true then disenchant() else note(data.disenchantReason) end
+    if data.disenchant or data.disenchantEligible == true then disenchant()
+    elseif data.disenchantEligible == nil then note(data.disenchantReason) end
     essence()
-    if expanded then
-        if data.basis == "craft" then
-            FP.TooltipSection(lines, "Materials / craft (" .. units .. " output)")
-            for _, input in ipairs(result.lines) do
-                row(FP.ItemLabel(input.itemID, input.quantity .. "x " .. FP.ItemName(input.itemID)), FP.CostText(input.cost))
-            end
+    if data.basis == "craft" then
+        FP.TooltipSection(lines, "Materials / craft (" .. units .. " output)")
+        for _, input in ipairs(result.lines) do
+            row(FP.ItemLabel(input.itemID, input.quantity .. "x " .. FP.ItemName(input.itemID)), FP.CostText(input.cost))
         end
-        FP.TooltipSection(lines, "Stored inventory", "price")
-        note(FP.StockDescription(data.itemID))
-    else note("Hold Shift for material costs and stored inventory.") end
+    end
+    FP.TooltipSection(lines, "Stored inventory", "price")
+    note(FP.StockDescription(data.itemID))
     return lines
 end
 
+local function comparisonParent(tooltip)
+    local parent = FP.Call(tooltip.GetOwner, tooltip)
+    local comparisons = parent and parent.shoppingTooltips
+    if comparisons and (tooltip == comparisons[1] or tooltip == comparisons[2]) then return parent end
+end
+
+local extraTooltips = setmetatable({}, {__mode = "k"})
 local function canAdd(tooltip)
     return FP.db and FP.db.settings.bagTooltips ~= false and tooltip and
-        (tooltip == GameTooltip or tooltip == ItemRefTooltip) and not tooltip.fpBuilding and
+        tooltip.fpBagHooks and not tooltip.fpBuilding and
         not tooltip.fpBagAdded and not FP.Call(tooltip.IsForbidden, tooltip)
 end
 
@@ -208,13 +283,17 @@ local function appendItem(tooltip, itemID, link, count, location, key, context)
     local oldFacts = FP.refreshFacts
     FP.refreshFacts = oldFacts or {}
     local ok, lines = pcall(function()
-        return FP.BagTooltipLines(FP.BagItemDetails(itemID, link, count, location, key), FP.Call(IsShiftKeyDown) == true)
+        local owner = FP.Call(tooltip.GetOwner, tooltip)
+        return FP.BagTooltipLines(FP.BagItemDetails(itemID, link, count, location, key, owner, context),
+            FP.Call(IsShiftKeyDown) == true)
     end)
     FP.refreshFacts = oldFacts
     if ok then
         tooltip.fpBagAdded, tooltip.fpItemInfo = true, context
-        tooltip:AddLine(" ")
-        FP.AppendTooltipLines(tooltip, lines)
+        if #lines > 0 then
+            tooltip:AddLine(" ")
+            FP.AppendTooltipLines(tooltip, lines)
+        end
     else FP.lastError = tostring(lines) end
     tooltip.fpBuilding = nil
     return ok
@@ -222,50 +301,90 @@ end
 
 function FP.AddBagTooltip(tooltip, bag, slot, expectedID)
     if not canAdd(tooltip) then return end
-    if not accessible(bag, slot, expectedID) or type(bag) ~= "number" or type(slot) ~= "number" or
-        bag < 0 or bag > (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) or slot < 1 then return end
+    if not accessible(bag, slot, expectedID) or type(bag) ~= "number" or not FP.Positive(slot) then return end
     local info = FP.Call(C_Container and C_Container.GetContainerItemInfo, bag, slot)
-    if not info or not accessible(info.itemID, info.stackCount, info.hyperlink) or not FP.Positive(info.itemID) or
+    if not readableTable(info) or not accessible(info.itemID, info.stackCount, info.hyperlink) or not FP.Positive(info.itemID) or
         (expectedID and info.itemID ~= expectedID) then return end
     local location = FP.Call(ItemLocation and ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
     local link = info.hyperlink or FP.Call(C_Container.GetContainerItemLink, bag, slot) or
         (location and FP.Call(C_Item and C_Item.GetItemLink, location))
-    if not accessible(link) then return end
+    if not accessible(link) or (link and itemIDFromLink(link) ~= info.itemID) then return end
     if appendItem(tooltip, info.itemID, link, info.stackCount, location, nil,
-        {setter = "SetBagItem", args = {bag, slot}, itemID = info.itemID}) then
+        {setter = "SetBagItem", args = {bag, slot}, itemID = info.itemID, bound = accessible(info.isBound) and info.isBound == true}) then
         tooltip.fpBagInfo = {bag = bag, slot = slot, itemID = info.itemID, link = link}
     end
 end
 
+local function tooltipSaysBound(data)
+    if not ITEM_SOULBOUND or not readableTable(data.lines) then return end
+    for _, line in ipairs(data.lines) do
+        if readableTable(line) and accessible(line.leftText) and line.leftText == ITEM_SOULBOUND then return true end
+    end
+end
+
 function FP.AddItemTooltip(tooltip, data, info)
-    if not canAdd(tooltip) or not data or not info or info.append then return end
-    local id, link, key, location = data.id, data.hyperlink
-    if not accessible(id, link) then return end
+    if not canAdd(tooltip) or not readableTable(data) or not readableTable(info) or
+        not accessible(info.append, info.getterArgs, info.getterName) or (info.append and not comparisonParent(tooltip)) then return end
+    local id, link, guid = data.id, data.hyperlink, data.guid
+    if not accessible(id, link, guid) then return end
+    if link == "" then link = nil end
+    if id == 0 then id = nil end
     local args, getter = info.getterArgs or {}, info.getterName
+    if not readableTable(args) then return end
+    local key, location, equipped
     if getter == "GetBagItem" then return FP.AddBagTooltip(tooltip, args[1], args[2], id) end
     if getter == "GetHyperlink" then
         if not accessible(args[1]) or type(args[1]) ~= "string" then return end
         link = args[1]
-        local linkedID = tonumber(link:match("item:(%d+)"))
-        if not linkedID or (id and linkedID ~= id) then return end
-        id = linkedID
     elseif getter == "GetItemKey" then
         if not accessible(args[1], args[2], args[3]) or not FP.Positive(args[1]) then return end
         key = {itemID = args[1], itemLevel = args[2] or 0, itemSuffix = args[3] or 0, battlePetSpeciesID = 0}
         if id and key.itemID ~= id then return end
         id = key.itemID
-    elseif getter == "GetInventoryItem" and accessible(args[1], args[2]) and args[1] == "player" and FP.Positive(args[2]) then
-        location = FP.Call(ItemLocation and ItemLocation.CreateFromEquipmentSlot, ItemLocation, args[2])
+    elseif getter == "GetInventoryItem" then
+        local unit, slot = args[1], args[2]
+        if not accessible(unit, slot) or type(unit) ~= "string" or not FP.Positive(slot) then return end
+        local slotLink = FP.Call(GetInventoryItemLink, unit, slot)
+        if not accessible(slotLink) then return end
+        if slotLink then
+            local slotID = itemIDFromLink(slotLink)
+            if not slotID or (id and slotID ~= id) or (link and itemIDFromLink(link) ~= slotID) then return end
+        end
+        link = slotLink or link
+        if not id and not link then id = FP.Call(GetInventoryItemID, unit, slot) end
+        equipped = slot <= (INVSLOT_LAST_EQUIPPED or 19)
+        if unit == "player" then
+            location = FP.Call(ItemLocation and ItemLocation.CreateFromEquipmentSlot, ItemLocation, slot)
+        end
+    elseif getter == "GetItemByGUID" then
+        if not accessible(args[1]) then return end
+        guid = guid or args[1]
+    elseif getter == "GetItemByID" or getter == "GetInventoryItemByID" then
+        if not accessible(args[1]) or (id and args[1] and args[1] ~= id) then return end
+        id = id or args[1]
     end
-    if not FP.Positive(id) then return end
+    if guid and guid ~= "" then
+        if not location then location = FP.Call(C_Item and C_Item.GetItemLocation, guid) end
+        if not link then link = FP.Call(C_Item and C_Item.GetItemLinkByGUID, guid) end
+    end
+    if not accessible(id, link, location) then return end
+    if location and location.IsValid and not FP.Call(location.IsValid, location) then location = nil end
+    if location and guid and not equipped then equipped = FP.Call(location.IsEquipmentSlot, location) end
+    if location and not link then link = FP.Call(C_Item and C_Item.GetItemLink, location) end
+    if not accessible(link) then return end
     if not link then
         local _, displayed = FP.Call(tooltip.GetItem, tooltip)
         if not accessible(displayed) then return end
-        if type(displayed) == "string" and tonumber(displayed:match("item:(%d+)")) == id then link = displayed end
+        link = displayed
     end
-    if link and (type(link) ~= "string" or tonumber(link:match("item:(%d+)")) ~= id) then return end
+    if link then
+        local linkedID = itemIDFromLink(link)
+        if not linkedID or (id and id ~= linkedID) then return end
+        id = linkedID
+    end
+    if not FP.Positive(id) then return end
     -- GetItemKey is authoritative even when GetItem only returns a generic link.
-    appendItem(tooltip, id, link, 1, location, key, {itemID = id,
+    appendItem(tooltip, id, link, 1, location, key, {itemID = id, equipped = equipped, bound = tooltipSaysBound(data),
         setter = getter and getter:gsub("^Get", "Set"), args = args})
 end
 
@@ -273,40 +392,72 @@ local function tooltipFrames()
     local frames = {}
     if GameTooltip then frames[#frames + 1] = GameTooltip end
     if ItemRefTooltip and ItemRefTooltip ~= GameTooltip then frames[#frames + 1] = ItemRefTooltip end
+    for tooltip in pairs(extraTooltips) do frames[#frames + 1] = tooltip end
     return frames
+end
+
+local function hookClearing(tooltip)
+    if tooltip.fpBagHooks then return end
+    tooltip.fpBagHooks = true
+    local function clear(self) self.fpBagAdded, self.fpBagInfo, self.fpItemInfo = nil, nil, nil end
+    tooltip:HookScript("OnTooltipCleared", clear)
+    tooltip:HookScript("OnHide", clear)
+end
+
+function FP.AppendPrimaryItemPrices(tooltip, data)
+    if not tooltip or FP.Call(tooltip.IsForbidden, tooltip) then return end
+    if not tooltip.fpBagHooks then
+        if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then
+            -- Native embedded rewards and comparison panes build before Show. Other
+            -- item windows have a display anchor; private scanning frames use ANCHOR_NONE.
+            local anchor = FP.Call(tooltip.GetAnchorType, tooltip)
+            if not comparisonParent(tooltip) and not tooltip.IsEmbedded and
+                (not anchor or anchor == "ANCHOR_NONE" or not FP.Call(tooltip.GetOwner, tooltip)) then return end
+            extraTooltips[tooltip] = true
+        end
+        hookClearing(tooltip)
+    end
+    if not canAdd(tooltip) then return end
+    local info = FP.Call(tooltip.GetProcessingTooltipInfo, tooltip)
+    local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
+    if not info and readableTable(primary) and accessible(primary.tooltipData) and primary.tooltipData == data then info = primary end
+    if readableTable(info) and accessible(info.append) and
+        (not primary or primary == info or (info.append and comparisonParent(tooltip))) then
+        FP.AddItemTooltip(tooltip, data, info)
+    end
 end
 
 function FP.BagTooltipHooks()
     if not hooksecurefunc then return end
     for _, tooltip in ipairs(tooltipFrames()) do
-        if not tooltip.fpBagHooks then
-            tooltip.fpBagHooks = true
-            local function clear(self) self.fpBagAdded, self.fpBagInfo, self.fpItemInfo = nil, nil, nil end
-            tooltip:HookScript("OnTooltipCleared", clear); tooltip:HookScript("OnHide", clear)
-        end
+        hookClearing(tooltip)
         -- Setter hooks cover bag addons/clients that don't run a post-call. The
         -- added flag also prevents duplication when the modern callback runs.
         tooltip.fpItemSetters = tooltip.fpItemSetters or {}
-        for _, setter in ipairs({"SetBagItem", "SetHyperlink", "SetItemByID", "SetItemKey"}) do
+        for _, setter in ipairs({"SetBagItem", "SetHyperlink", "SetItemByID", "SetItemKey", "SetInventoryItem",
+            "SetItemByGUID", "SetInventoryItemByID", "SetMerchantItem", "SetBuybackItem", "SetLootItem",
+            "SetLootRollItem", "SetInboxItem", "SetSendMailItem", "SetTradePlayerItem", "SetTradeTargetItem",
+            "SetQuestItem", "SetQuestLogItem", "SetGuildBankItem", "SetRecipeReagentItem", "SetRecipeResultItem"}) do
             if type(tooltip[setter]) == "function" and not tooltip.fpItemSetters[setter] then
                 local name = setter
                 hooksecurefunc(tooltip, name, function(self, ...)
-                    if self.fpBagAdded or not canAdd(self) then return end
+                    if not canAdd(self) then return end
                     local args = {...}
                     local primary = FP.Call(self.GetPrimaryTooltipInfo, self)
                     if primary then
-                        if primary.getterName ~= name:gsub("^Set", "Get") or not self:IsShown() then return end
+                        if not readableTable(primary) or not accessible(primary.getterName, primary.getterArgs) or
+                            not readableTable(primary.getterArgs) or primary.getterName ~= name:gsub("^Set", "Get") or
+                            not self:IsShown() then return end
+                        if not hasItemData(primary) then return end
                         for i, arg in ipairs(args) do
-                            if not accessible(arg, primary.getterArgs and primary.getterArgs[i]) or
-                                not primary.getterArgs or arg ~= primary.getterArgs[i] then return end
+                            if not accessible(arg, primary.getterArgs[i]) or arg ~= primary.getterArgs[i] then return end
                         end
                         FP.AddItemTooltip(self, primary.tooltipData, primary)
                     elseif name == "SetBagItem" then FP.AddBagTooltip(self, args[1], args[2])
                     else
-                        local id = name ~= "SetHyperlink" and args[1] or nil
-                        FP.AddItemTooltip(self, {id = id}, {getterName = name:gsub("^Set", "Get"), getterArgs = args})
+                        FP.AddItemTooltip(self, {}, {getterName = name:gsub("^Set", "Get"), getterArgs = args})
                     end
-                    if self.fpBagAdded then self:Show() end
+                    if self.fpBagAdded and self:IsShown() then self:Show() end
                 end)
                 tooltip.fpItemSetters[setter] = true
             end
@@ -315,14 +466,7 @@ function FP.BagTooltipHooks()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item ~= nil then
         if FP.bagTooltipProcessor then return end
         FP.bagTooltipProcessor = true
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(self, data)
-            if not canAdd(self) then return end
-            local info = FP.Call(self.GetProcessingTooltipInfo, self)
-            local primary = FP.Call(self.GetPrimaryTooltipInfo, self)
-            if info and info == primary and not info.append then
-                FP.AddItemTooltip(self, data, info)
-            end
-        end)
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, FP.AppendPrimaryItemPrices)
     end
 end
 
@@ -331,8 +475,7 @@ function FP.RefreshBagTooltip()
     for _, tooltip in ipairs(tooltipFrames()) do
         if tooltip:IsVisible() and not FP.Call(tooltip.IsForbidden, tooltip) then
             local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
-            local data = primary and primary.tooltipData
-            if tooltip.fpItemInfo or (data and Enum and Enum.TooltipDataType and data.type == Enum.TooltipDataType.Item) then
+            if tooltip.fpItemInfo or hasItemData(primary) then
                 FP.tooltipRefreshDue = GetTime() + 0.2; return
             end
         end
@@ -342,15 +485,20 @@ end
 function FP.BagTooltipTick()
     if not FP.tooltipRefreshDue or GetTime() < FP.tooltipRefreshDue then return end
     FP.tooltipRefreshDue = nil
+    local comparison = TooltipComparisonManager
+    local refreshComparisons
     for _, tooltip in ipairs(tooltipFrames()) do
         if tooltip:IsVisible() and not FP.Call(tooltip.IsForbidden, tooltip) then
             local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
-            local data, context = primary and primary.tooltipData, tooltip.fpItemInfo
-            if primary and data and Enum and Enum.TooltipDataType and data.type == Enum.TooltipDataType.Item and tooltip.RebuildFromTooltipInfo then
+            local context = tooltip.fpItemInfo
+            if comparison and comparison.tooltip and comparisonParent(tooltip) == comparison.tooltip then
+                refreshComparisons = true
+            elseif hasItemData(primary) and tooltip.RebuildFromTooltipInfo then
                 FP.Call(tooltip.RebuildFromTooltipInfo, tooltip)
-            elseif context and context.setter and type(tooltip[context.setter]) == "function" then
+            elseif not primary and context and context.setter and type(tooltip[context.setter]) == "function" then
                 FP.Call(tooltip[context.setter], tooltip, unpack(context.args))
             end
         end
     end
+    if refreshComparisons then FP.Call(comparison.RefreshItems, comparison) end
 end

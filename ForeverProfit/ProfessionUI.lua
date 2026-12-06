@@ -437,7 +437,7 @@ local function professionList(panel, data)
         button("Craft queue", 174, 160, function() FP.ShowTools("queue") end)
         y = y + 38
         text(craft.message)
-        if #list.recipes == 0 then text("Select a recipe, choose crafts and click Add to shopping.") end
+        if #list.recipes == 0 and not list.hasBrowserMaterials then text("Select a recipe, choose crafts and click Add to shopping.") end
         for _, plan in ipairs(list.recipes) do
             local id, owner = plan.recipe.id, plan.owner
             text(FP.RecipeLabel(plan.recipe) .. " / " .. plan.crafts .. " crafts / " .. FP.CrafterName(owner))
@@ -574,7 +574,7 @@ function FP.AttachProfessionProfitFilter(page)
         FP.ShowHelpTooltip(self, "Show profitable recipes",
             "Positive first-sale AH, vendor or estimated craft-to-disenchant profit for one craft, after AH fees.\nDisenchant yields vary; an enchanter is needed. Lost deposits are compared separately.\nMissing, old or insufficient material prices are excluded. Combines with the other recipe filters.")
     end)
-    check:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    check:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     page.fpRecipeAnchors = rememberAnchors(scroll)
     page.fpNoResultsText = list.NoResultsText and list.NoResultsText:GetText()
     if not FP.db.settings.professionProfitableOnly then page.fpProfitSignature = "off" end

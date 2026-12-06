@@ -42,6 +42,10 @@ function B.itemIcon(id,texture)
 end
 
 function B.questPickup(source,faction)
+    if source.turnIn==279537 and faction=="A" then
+        return {"Rethiel the Greenwarden","Wetlands",1437,56.2,40.4,"A",kind="Turn-in",
+            directions="Bring one Rotheap Innards and choose the dialogue about what you found. One ring per character."}
+    end
     local best,priority
     for _,p in ipairs(B.questStarts[source.quest] or {}) do
         if p[6]~="A" and p[6]~="H" or p[6]==faction then
@@ -58,6 +62,7 @@ end
 
 local function routeText(p)
     local title=(p.kind or "Questgiver").." • "..B.pickupLabel(p)
+    if p.event then return table.concat({p.event,p.directions,title},"\n"),title end
     local lines={title}
     if p.approach then lines[#lines+1]=p.approach end
     if p.directions then
@@ -67,22 +72,61 @@ local function routeText(p)
 end
 
 local waypoint
-function B.navigateQuest(source,faction)
-    local p=B.questPickup(source,faction)
-    if not p then return source.label.."\nNo mapped questgiver location is recorded." end
-    local directions,title=routeText(p)
+local function pin(mapID,x,y,directions,title)
     if TomTom and TomTom.AddWaypoint then
         if waypoint and TomTom.RemoveWaypoint then TomTom:RemoveWaypoint(waypoint) end
-        waypoint=TomTom:AddWaypoint(p[3],p[4]/100,p[5]/100,{title=title,persistent=false,
+        waypoint=TomTom:AddWaypoint(mapID,x/100,y/100,{title=title,persistent=false,
             minimap=true,world=true,crazy=true,arrivaldistance=15})
         if waypoint then return "TomTom • "..directions end
     end
     if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
-        and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(p[3])) then
-        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p[3],p[4]/100,p[5]/100))
+        and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(mapID)) then
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID,x/100,y/100))
         if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     end
     return directions
+end
+
+function B.navigateQuest(source,faction)
+    local p=B.questPickup(source,faction)
+    if not p then return source.label.."\nNo mapped questgiver location is recorded." end
+    local directions,title=routeText(p)
+    return pin(p[3],p[4],p[5],directions,title)
+end
+
+local function nearestPool(route)
+    local map=C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local pos=map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map,"player")
+    if not pos or (pos.x==0 and pos.y==0) then return end
+    local world,origin
+    if map~=route[3] then
+        if not C_Map.GetWorldPosFromMapPos or not CreateVector2D then return end
+        world,origin=C_Map.GetWorldPosFromMapPos(map,pos)
+        if not origin then return end
+    end
+    local best,shortest
+    for _,pool in ipairs(route.pools) do
+        local dx,dy
+        if origin then
+            local poolWorld,point=C_Map.GetWorldPosFromMapPos(route[3],CreateVector2D(pool[1]/100,pool[2]/100))
+            if poolWorld~=world or not point then return end
+            dx,dy=point.x-origin.x,point.y-origin.y
+        else
+            -- Stranglethorn's zone map is 3:2 in world yards.
+            dx,dy=(pool[1]-pos.x*100)*1.5,pool[2]-pos.y*100
+        end
+        local distance=dx*dx+dy*dy
+        if not shortest or distance<shortest then best,shortest=pool,distance end
+    end
+    return best
+end
+
+local function navigateFishing(route)
+    local nearest=nearestPool(route)
+    local pool=nearest or route.pools[1]
+    local title=("School of Tastyfish • Stranglethorn Vale (%.2f, %.2f)"):format(pool[1],pool[2])
+    local hint=nearest and "Nearest recorded pool site" or "Starting site near Booty Bay (player distance unavailable)"
+    return pin(route[3],pool[1],pool[2],hint.."\n"..title.."\n"..route.event,title)
 end
 
 function B.createRunWindow(parent,label,button,surface,onProfession)
@@ -99,6 +143,10 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     local function selectTab(tab)
         f.tab,f.page,f.route=tab,1,nil
         render()
+    end
+    f.showAmmo=function()
+        f:Show()
+        selectTab("runs")
     end
     f.runs=button(f,"Gear runs",8,8,100,"route",function() selectTab("runs") end)
     f.enchants=button(f,"Enchants",110,8,100,"enchant",function() selectTab("enchants") end)
@@ -132,11 +180,13 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if f.tab=="runs" then B.refreshAcquiredGear() else render() end
             end
         end)
+        local function showRoute(text)
+            f.route={quest=r.entry.questSource.quest,key=r.entry.key,text=text}
+            f.summary:SetText(f.route.text)
+        end
         local function navigate()
             local s=r.entry and r.entry.questSource
-            if not s then return end
-            f.route={quest=s.quest,key=r.entry.key,text=B.navigateQuest(s,f.info.ctx.faction)}
-            f.summary:SetText(f.route.text)
+            if s then showRoute(B.navigateQuest(s,f.info.ctx.faction)) end
         end
         r:SetScript("OnClick",function()
             local entry=r.entry
@@ -144,19 +194,42 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 local planned=entry.slot and f.info.set[entry.slot]
                 if planned then
                     if B.modifiedGearClick(planned) then return end
-                elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.title) then return end
+                elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.itemName or entry.title) then return end
             end
             navigate()
+        end)
+        r.addAmmo=button(r,"Add to list",630,5,132,"shopping",function()
+            if r.entry and r.entry.purchase then B.toggleAmmoPurchase(r.entry.purchase); render() end
+        end)
+        r.chooseAmmo=button(r,"Change ammo",494,42,140,"ranged",function(self)
+            local entry=r.entry
+            if not entry or not entry.ammo then return end
+            local function choose(i)
+                f.info.state.ammoID=i~=1 and entry.options[i].id or nil
+                B.refreshAcquiredGear()
+            end
+            if MenuUtil and MenuUtil.CreateContextMenu then
+                MenuUtil.CreateContextMenu(self,function(_,menu)
+                    for i,item in ipairs(entry.options) do
+                        menu:CreateButton(("%s • +%g DPS%s"):format(item.name,item.dps,i==1 and " (best)" or ""),function() choose(i) end)
+                    end
+                end)
+            else choose(entry.index%#entry.options+1) end
+        end)
+        r.fishing=button(r,"Find pool",526,40,110,"fishing",function()
+            if r.pickup and r.pickup.pools then showRoute(navigateFishing(r.pickup)) end
         end)
         r.waypoint=button(r,"Questgiver",640,40,122,"quest",navigate)
         r.waypoint:SetScript("OnEnter",function(self)
             if not GameTooltip or not r.pickup then return end
-            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.entry.questSource.label)
-            GameTooltip:AddLine(routeText(r.pickup),1,1,1,true)
-            GameTooltip:Show()
+            local tip=B.SuiteUI.beginTooltip(self)
+            if not tip then return end
+            B.SuiteUI.tooltipTitle(tip,r.pickup.event and r.entry.title or r.entry.questSource.label,B.menuIcons.quest)
+            local directions=routeText(r.pickup)
+            B.SuiteUI.tooltipBody(tip,directions)
+            tip:Show()
         end)
-        r.waypoint:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        r.waypoint:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         r.nextEnchant=button(r,"Next enchant",566,42,196,"enchant",function()
             local entry=r.entry
             if not entry or not entry.enchant then return end
@@ -187,17 +260,18 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r.price:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
         r:SetScript("OnEnter",function()
             if not GameTooltip or not r.entry then return end
-            GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.entry.title)
+            local tip=B.SuiteUI.beginTooltip(r)
+            if not tip then return end
+            B.SuiteUI.tooltipTitle(tip,r.entry.title,r.tooltipIcon)
             if r.entry.id then
                 local planned=r.entry.slot and f.info.set[r.entry.slot]
                 if planned and planned.roll then B.addGearStats(GameTooltip,planned.roll.stats) end
                 B.addItemScore(GameTooltip,r.entry.id,nil,r.entry.slot,planned)
             end
-            GameTooltip:AddLine(r.fullDetail,1,1,1,true)
+            B.SuiteUI.tooltipBody(tip,r.fullDetail)
             GameTooltip:Show()
         end)
-        r:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        r:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         rows[i]=r
     end
     f.previous=button(f,"Previous",8,414,90,"previous",function() f.page=f.page-1; render() end)
@@ -241,6 +315,9 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r:Show()
                 local text=entry.detail
                 if f.tab=="runs" then text=entry.group.."\n"..text end
+                if entry.ammo then
+                    text=("One stack • %d rounds\n%s"):format(B.ammoStack,entry.detail)
+                end
                 if f.tab=="shopping" then
                     text=("%d needed (%d total, %d owned) • %s%s\n%s"):format(entry.need,entry.quantity,
                         entry.owned,entry.priceLabel,entry.total and " • "..B.money(entry.total) or "",text)
@@ -249,22 +326,39 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if entry.enchant then
                     texture=B.SpellIcon(entry.enchant.spell) or (entry.enchant.kit and B.itemIcon(entry.enchant.kit)) or texture
                 end
-                r.icon:SetTexture(B.itemIcon(entry.id,texture))
+                r.tooltipIcon=B.itemIcon(entry.id,texture)
+                r.icon:SetTexture(r.tooltipIcon)
                 r.waypoint:SetShown(f.tab=="runs" and entry.questSource~=nil)
                 if entry.questSource then
                     local p=B.questPickup(entry.questSource,info.ctx.faction)
                     r.pickup=p
                     r.waypoint:SetText(p and p.kind or "Questgiver")
-                    r.waypoint.menuIcon:SetTexture(p and p.kind and (p.kind=="Patrol" and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
-                    if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
-                    text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
+                    r.waypoint.menuIcon:SetTexture(p and p.kind and ((p.kind=="Patrol" or p.kind=="Turn-in") and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
+                    if p and p.event and entry.source==entry.questSource then
+                        text=routeText(p)
+                    else
+                        if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
+                        text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
+                    end
                     if f.route and f.route.quest==entry.questSource.quest and f.route.key==entry.key then activeRoute=f.route end
                 end
+                local fishing=f.tab=="runs" and r.pickup and r.pickup.pools~=nil
+                r.fishing:SetShown(fishing)
+                r.detail:SetWidth((fishing or entry.ammo) and 438 or 507)
                 r.title:SetWidth(f.tab=="shopping" and 714 or 596)
                 r.title:SetText((entry.done and "|cff80d990Done • |r" or "")..entry.title)
                 r.detail:SetText(text)
                 r.fullDetail=text
-                r.action:SetShown(entry.key and f.tab~="shopping")
+                r.addAmmo:SetShown(entry.purchase~=nil)
+                if entry.purchase then
+                    local queued=ForeverSetBuilderDB.ammoShopping and ForeverSetBuilderDB.ammoShopping[entry.key]
+                    local listed=queued and not queued.bought
+                    r.addAmmo:SetText(listed and "Remove ammo" or "Add to list")
+                    r.addAmmo.menuIcon:SetTexture(listed and B.menuIcons.remove or B.menuIcons.shopping)
+                    r.addAmmo:SetEnabled(listed or entry.purchase.need>0)
+                end
+                r.chooseAmmo:SetShown(entry.ammo and #entry.options>1)
+                r.action:SetShown(entry.key and not entry.ammo and f.tab~="shopping")
                 r.action:SetText(entry.done and "Undo" or (f.tab=="enchants" and "Applied" or "Acquired"))
                 r.action.menuIcon:SetTexture(entry.done and B.menuIcons.reset or B.menuIcons.apply)
                 r.nextEnchant:SetShown(f.tab=="enchants" and entry.enchant and #entry.options>1)

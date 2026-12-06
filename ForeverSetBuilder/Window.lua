@@ -1,6 +1,6 @@
 local addon, B = ...
 local panel, launcher, picker, levelPicker, group, active, ctx, profileID, lists, pins, set, locked, planState
-local viewedClass, classPicker
+local viewedClass, classPicker, preview
 local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
@@ -13,7 +13,9 @@ local unpack = unpack or table.unpack
 local function saved()
     ForeverSetBuilderDB=ForeverSetBuilderDB or {}
     local db=ForeverSetBuilderDB
-    if viewedClass then
+    if preview then
+        db=preview
+    elseif viewedClass then
         db.classPlans=db.classPlans or {}
         db.classPlans[viewedClass]=db.classPlans[viewedClass] or {}
         db=db.classPlans[viewedClass]
@@ -21,6 +23,11 @@ local function saved()
     db.groups=db.groups or {}
     db.groups[group]=db.groups[group] or {mode="PvE",sets={}}
     return db.groups[group]
+end
+
+local function groupCount()
+    if viewedClass then return preview and preview.groupCount or 2 end
+    return B.groupCount()
 end
 
 local surface = B.SuiteUI.surface
@@ -50,14 +57,31 @@ local function qualityText(row)
     return color and "|c"..color.hex:gsub("^|c","")..name.."|r" or name
 end
 
-local function hideTip()
-    if GameTooltip then GameTooltip:Hide() end
-end
-
 function B.tooltipPlanRow(tooltip,id)
     if tooltip~=GameTooltip or not tooltip.GetOwner then return end
     local owner=tooltip:GetOwner()
     if gearTipOwners[owner] and owner.row and owner.row.item.id==id then return owner.row end
+end
+
+function B.addPlanDetails(tip, row, displayed)
+    local ui = B.SuiteUI
+    if row.roll and row.roll.name and displayed == row.item.name then
+        ui.tooltipBody(tip, B.gearItemName(row), "heading")
+        B.addGearStats(tip,row.roll.stats)
+    end
+    if not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+    ui.tooltipBody(tip, row.source.label)
+    if row.item.gate then ui.tooltipBody(tip, "Requires "..row.item.gate) end
+    if row.enchant then
+        ui.tooltipBody(tip, "Enchant: "..B.enchantLabel(row.enchant))
+    end
+    if row.roll and row.roll.name then ui.tooltipBody(tip, "Target random suffix: "..row.roll.name) end
+    for _, source in ipairs(row.sources) do
+        if source ~= row.source then ui.tooltipBody(tip, source.label, "muted") end
+    end
+    if row.enchant then ui.tooltipBody(tip, row.enchant.route, "muted") end
+    ui.tooltipBody(tip, "Why this score", "heading")
+    for _, line in ipairs(B.scoreExplanation(row, lists.context, set)) do ui.tooltipBody(tip, line, "muted") end
 end
 
 local function showTip(owner,row,loaded)
@@ -66,11 +90,13 @@ local function showTip(owner,row,loaded)
     local link=B.itemString(row.item.id,row.roll and row.roll.bonusID)
     GameTooltip:SetHyperlink(link)
     local displayed=GameTooltip:GetItem()
-    if not displayed or (row.roll and row.roll.name and displayed==row.item.name) then
-        GameTooltip:SetText(qualityText(row))
+    if not displayed then
+        if not B.SuiteUI.beginTooltip(owner) then return end
+        B.SuiteUI.tooltipTitle(GameTooltip, qualityText(row), B.itemIcon(row.item.id, row.item.icon))
         B.addGearStats(GameTooltip,row.item.stats)
         if row.roll then B.addGearStats(GameTooltip,row.roll.stats) end
         B.addItemScore(GameTooltip,row.item.id,nil,nil,row)
+        B.addPlanDetails(GameTooltip,row)
         if not loaded and Item and Item.CreateFromItemID then
             local item=Item:CreateFromItemID(row.item.id)
             if not item:IsItemDataCached() then
@@ -80,25 +106,19 @@ local function showTip(owner,row,loaded)
             end
         end
     end
-    GameTooltip:AddLine(" ")
-    if row.roll and row.roll.name then
-        GameTooltip:AddLine("Target random suffix: "..row.roll.name,1,.8,.4,true)
-    end
-    GameTooltip:AddLine("Where to get it",unpack(gold))
-    GameTooltip:AddLine(row.source.label,1,1,1,true)
-    for _,s in ipairs(row.sources) do
-        if s~=row.source then GameTooltip:AddLine(s.label,.78,.82,.85,true) end
-    end
-    if row.item.gate then GameTooltip:AddLine("Requires "..row.item.gate,1,.76,.4,true) end
-    if row.enchant then
-        GameTooltip:AddLine("Recommended enchant",unpack(gold))
-        GameTooltip:AddLine(B.enchantLabel(row.enchant),1,1,1,true)
-        GameTooltip:AddLine(row.enchant.route,.78,.82,.85,true)
-    end
-    GameTooltip:AddLine("Why this score",unpack(gold))
-    for _,line in ipairs(B.scoreExplanation(row,lists.context,set)) do GameTooltip:AddLine(line,.78,.82,.85,true) end
-    GameTooltip:AddLine("Weighted planning estimate; unmodeled effects can change the best choice.",1,.76,.4,true)
     GameTooltip:Show()
+end
+
+local function equippedLink(slot)
+    if viewedClass or not GetInventoryItemLink then return end
+    if slot~=B.ammoBagSlot then return GetInventoryItemLink("player",slot) end
+    for bag=1,NUM_BAG_SLOTS or 4 do
+        local link=GetInventoryItemLink("player",19+bag)
+        if link and C_Item and C_Item.GetItemInfoInstant then
+            local _,_,_,_,_,classID=C_Item.GetItemInfoInstant(link)
+            if classID==11 then return link end
+        end
+    end
 end
 
 local function draw()
@@ -117,7 +137,7 @@ local function draw()
     local detection=pref.override and "Selected role" or "Recommended build"
     panel.context:SetText(("Level %d  •  %s  •  %s"):format(ctx.level,className,detection))
     if viewedClass then
-        panel.context:SetText(("Planning %s • Level %d • %s"):format(className,ctx.level,detection))
+        panel.context:SetText(("%s • Level %d • %s"):format(preview and preview.label or className.." preview",ctx.level,detection))
     elseif ctx.planning then
         panel.context:SetText(("Target level %d • Character level %d • %s • %s"):format(
             ctx.level,ctx.currentLevel,UnitClass("player"),detection))
@@ -127,13 +147,15 @@ local function draw()
     panel.spec.menuIcon:SetTexture(B.profileIcon(ctx.class,profileID))
     B.SuiteUI.selectButton(panel.primary, group == 1)
     B.SuiteUI.selectButton(panel.secondary, group == 2)
-    panel.secondary:SetEnabled(ctx.foreign or B.groupCount()>1)
+    panel.secondary:SetEnabled(groupCount()>1)
     B.SuiteUI.selectButton(panel.pve, pref.mode == "PvE")
     B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
     panel.filter.menuIcon:SetTexture(B.menuIcons[ctx.filter:lower()] or B.menuIcons.browse)
+    if slot==B.ammoBagSlot and ctx.class~="HUNTER" then slot=18; page=1 end
     for _,index in ipairs(B.slots) do
         local b,row=buttons[index],set[index]
+        b:SetShown(index~=B.ammoBagSlot or ctx.class=="HUNTER")
         b.row=row
         b.icon:SetTexture(row and B.itemIcon(row.item.id,row.item.icon) or B.slotIcon(index))
         b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
@@ -147,7 +169,7 @@ local function draw()
     panel.release:SetEnabled(pins[slot]~=nil)
     panel.reset:SetEnabled(next(pins)~=nil)
     local opts,pages
-    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page)
+    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page,set)
     else opts=B.planOptions(lists,slot,locked,set) end
     panel.browse:SetText(browsing and "Recommended picks" or "Browse all items")
     panel.previous:SetShown(browsing); panel.next:SetShown(browsing)
@@ -158,7 +180,8 @@ local function draw()
         ("Plan %.1f pts (%.1f from set bonuses). Alternatives compare complete plans. Hover for score details and assumptions."):format(total,bonus))
     panel.empty:SetText("")
     if #opts==0 then
-        panel.empty:SetText(slot==17 and locked[16] and locked[16].item.slot==17
+        panel.empty:SetText(slot==B.ammoBagSlot and not set[18] and "Choose a ranged weapon to see compatible quivers or ammo pouches."
+            or slot==17 and locked[16] and locked[16].item.slot==17
             and "Your pinned two-handed weapon uses both hands. Unpin it to browse off-hands."
             or (browsing and "No sourced item qualifies for this slot at your level with the current plan."
                 or "No scored recommendation for this slot. Browse all items to review eligible effects."))
@@ -178,20 +201,28 @@ local function draw()
                 status~="" and "   •   " or "",status))
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
             card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
-            card.enchantIcon:SetTexture(row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
-            card.enchant:SetText(row.enchant and B.enchantLabel(row.enchant) or "No scored permanent enchant")
+            card.enchantIcon:SetTexture(item.capacity and item.icon or row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
+            card.enchant:SetText(B.ammoBagDetails(item) or (row.enchant and B.enchantLabel(row.enchant)) or "No scored permanent enchant")
             card:Show()
         else card:Hide() end
     end
-    local equipped=not viewedClass and GetInventoryItemLink and GetInventoryItemLink("player",slot)
+    local equipped=equippedLink(slot)
     panel.equippedButton.link=equipped
     panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped) or B.slotIcon(slot))
     panel.equipped:SetText(viewedClass and ("Planning gear for "..className) or ("Equipped   "..(equipped or "Empty")))
+    local ammoOptions,ammoIndex=B.ammoOptions(ctx,set,planState.ammoID)
+    local ammo=ammoOptions[ammoIndex]
+    panel.ammo:SetShown(ammo~=nil)
+    panel.explanation:SetHeight(ammo and 28 or 48)
+    if ammo then
+        panel.ammo:SetText(("Ammo • %s (+%g ranged DPS)"):format(ammo.name,ammo.dps))
+        panel.ammo.menuIcon:SetTexture(ammo.icon)
+    end
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
-    panel.planInfo={ctx=ctx,pref=pref,group=group,
+    panel.planInfo={ctx=ctx,pref=pref,group=group,groupCount=groupCount(),
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
@@ -202,13 +233,21 @@ local function planContext(pref,class)
     local character=B.character()
     if not character or character.level<1 or character.level>60 then return end
     local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
-    local source=class and pref.character or {}
+    local snapshot=class and pref.character
+    local owner=class and preview and preview.character
+    local source=snapshot or owner or {}
+    local target=pref.target
     if class then
-        character={class=class,bit=B.classBits[class],level=character.level,faction=source.faction or character.faction,
-            race=source.race,knownSkills=source.skills,foreign=true}
+        character={class=class,bit=B.classBits[class],level=source.level or character.level,
+            faction=source.faction or character.faction,owner=preview and preview.label,race=source.race,dual=source.dual,knownSkills=source.skills,
+            completedQuests=source.completedQuests or (owner and owner.completedQuests),
+            ownedRewards=source.ownedRewards or (owner and owner.ownedRewards),
+            abilities=source.abilities or (owner and owner.abilities),foreign=true}
+        if not owner and not target then target=character.level end
     end
-    local ctx=B.targetContext(character,pref.target or (class and character.level),profession[1])
-    if source.level==ctx.level then
+    local ctx=B.targetContext(character,target,profession[1])
+    if snapshot and snapshot.level==ctx.level then
+        ctx.skills=ctx.skills or {}
         if source.dual~=nil then ctx.dual=source.dual end
         if source.profession==ctx.plannedProfession then
             for skill,rank in pairs(source.skills or {}) do ctx.skills[skill]=rank end
@@ -264,7 +303,7 @@ end
 local function rebuild()
     if not panel or not panel:IsShown() then return end
     closedPlan=nil
-    group=math.min(group or B.activeGroup(),viewedClass and 2 or B.groupCount())
+    group=math.min(group or B.activeGroup(),groupCount())
     local pref=saved()
     local plan,id=planContext(pref,viewedClass)
     if not plan then
@@ -329,7 +368,7 @@ local function createPanel()
     local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-3,-3)
     close:SetScript("OnClick",function() panel:Hide() end)
-    B.SuiteUI.heading(panel, "Forever Set Builder", "Interface\\Icons\\INV_Chest_Plate04", 34)
+    B.SuiteUI.heading(panel, "Forever Set Builder", B.SuiteUI.logo, 34)
     panel.context=label(panel,"GameFontHighlightSmall",18,43,765,muted)
     panel.primary=button(panel,"Primary",16,66,90,"primary",function() selectGroup(1) end)
     panel.secondary=button(panel,"Secondary",106,66,95,"secondary",function() selectGroup(2) end)
@@ -365,7 +404,7 @@ local function createPanel()
             slot=index; page=1; picker:Hide(); if lists then draw() end
         end)
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
-        b:SetScript("OnLeave",hideTip)
+        b:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         buttons[index]=b
         gearTipOwners[b]=true
     end
@@ -411,7 +450,7 @@ local function createPanel()
             draw()
         end)
         card:SetScript("OnEnter",function(self) showTip(self,self.row) end)
-        card:SetScript("OnLeave",hideTip)
+        card:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         cards[i]=card
         gearTipOwners[card]=true
     end
@@ -421,6 +460,9 @@ local function createPanel()
     panel.explanation=label(panel,"GameFontHighlightSmall",351,521,427,muted)
     panel.explanation:SetHeight(48)
     panel.explanation:SetJustifyV("TOP")
+    panel.ammo=button(panel,"Ammunition",350,550,436,"ranged",function()
+        panel.runWindow.showAmmo()
+    end)
     picker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
     surface(picker,"inset")
     picker:SetWidth(201)
@@ -465,7 +507,15 @@ local function createPanel()
     panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s,otherCharacter)
         local class=s.class or B.TalentClass()
         viewedClass=(otherCharacter or class~=B.TalentClass()) and class or nil
-        group=math.min(s.group,viewedClass and 2 or B.groupCount())
+        preview=nil
+        if viewedClass then
+            for _,record in ipairs(B.recordedCharacters(class)) do
+                if record.label==(s.owner or otherCharacter) then preview=B.characterPreview(record); break end
+            end
+            preview=preview or {label=s.owner or otherCharacter or B.TalentData.classes[class].name.." preview",groups={},groupCount=2}
+            preview.groupCount=math.max(preview.groupCount,s.group)
+        end
+        group=math.min(s.group,groupCount())
         local pref=saved()
         if viewedClass then pref.character=s.character end
         pref.target,pref.override,pref.mode,pref.legacy=s.level,s.profileID,s.mode,s.legacy
@@ -474,7 +524,7 @@ local function createPanel()
         local key=table.concat({class,s.profileID,s.mode,s.level},"/")
         pref.sets[key]={}
         for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
-        local state={buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
+        local state={ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
         for k,v in pairs(s.enchants) do state.enchants[k]=v end
         for k,v in pairs(s.done) do state.done[k]=v end
         local previous=not otherCharacter and pref.plans and pref.plans[key]
@@ -501,14 +551,26 @@ local function createPanel()
     local classes={}
     for class in pairs(B.profiles) do classes[#classes+1]=class end
     table.sort(classes)
+    local function selectClass(class,record)
+        viewedClass=class~=B.TalentClass() and class or nil
+        preview=B.characterPreview(record)
+        group=viewedClass and (preview and preview.group or 1) or ForeverSetBuilderDB.lootGroup or B.activeGroup()
+        classPicker:Hide()
+        panel.wizard.setStep(4)
+        slot,page,browsing=1,1,false
+        rebuild()
+    end
     for i,class in ipairs(classes) do
         local choice=button(classPicker,B.TalentData.classes[class].name,4,4+(i-1)*25,146,"talents",function()
-            viewedClass=class~=B.TalentClass() and class or nil
-            group=viewedClass and 1 or ForeverSetBuilderDB.lootGroup or B.activeGroup()
-            classPicker:Hide()
-            panel.wizard.setStep(4)
-            slot,page,browsing=1,1,false
-            rebuild()
+            local records=class~=B.TalentClass() and B.recordedCharacters(class) or {}
+            if #records>1 and MenuUtil and MenuUtil.CreateContextMenu then
+                classPicker:Hide()
+                MenuUtil.CreateContextMenu(panel.classButton,function(_,menu)
+                    for _,record in ipairs(records) do
+                        menu:CreateButton(record.label,function() selectClass(class,record) end)
+                    end
+                end)
+            else selectClass(class,records[1]) end
         end)
         choice.menuIcon:SetTexture(B.profileIcon(class))
     end
@@ -530,7 +592,7 @@ local function createPanel()
     end)
     panel.wizard=B.createWizard(panel,label,button,surface,function() return panel.planInfo end,function(key,value)
         if key=="group" then
-            group=math.min(value,viewedClass and 2 or B.groupCount())
+            group=math.min(value,groupCount())
         else saved()[key]=value end
         rebuild()
     end)
@@ -547,12 +609,15 @@ local function createPanel()
         panel.runWindow:Hide()
         panel.wizard.setStep(1)
     end)
-    panel:SetScript("OnHide",function() hideTip(); classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
+    panel:SetScript("OnHide",function()
+        local owner=GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
+        if gearTipOwners[owner] then B.SuiteUI.hideTooltip(owner) end
+        classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
 end
 
 function B.openTalentStep()
     if not panel then createPanel() end
-    viewedClass=nil
+    viewedClass,preview=nil,nil
     active=B.activeGroup(); group=active
     if panel:IsShown() then rebuild() else panel:Show() end
     panel.wizard.setStep(3)
@@ -560,7 +625,11 @@ end
 
 function B.toggle()
     if not panel then createPanel() end
-    if panel:IsShown() then panel:Hide() else active=B.activeGroup(); group=active; panel:Show() end
+    if panel:IsShown() then panel:Hide() else
+        active=B.activeGroup()
+        if not viewedClass then group=ForeverSetBuilderDB.lootGroup or active end
+        panel:Show()
+    end
 end
 
 local function makeLauncher()
@@ -569,9 +638,9 @@ local function makeLauncher()
         db.minimapX, db.minimapY = math.cos(db.angle), math.sin(db.angle)
     end
     launcher = launcher or B.SuiteUI.launcher({
-        title = "Forever Set Builder", icon = "Interface\\Icons\\INV_Chest_Plate04", x = -1, y = 0,
-        settings = function() return ForeverSetBuilderDB end, target = "the set planner", click = B.toggle,
-        rightTarget = "the live talent guide", rightClick = B.OpenTalents,
+        title = "Forever Set Builder", icon = B.SuiteUI.logo, x = -1, y = 0,
+        settings = function() return ForeverSetBuilderDB end, target = "Set planner", click = B.toggle,
+        rightTarget = "Live talent guide", rightClick = B.OpenTalents,
     })
 end
 
@@ -592,12 +661,20 @@ local events=CreateFrame("Frame")
 local pending=false
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
+events:RegisterEvent("MODIFIER_STATE_CHANGED")
 for _,ev in ipairs({"PLAYER_LEVEL_UP","PLAYER_EQUIPMENT_CHANGED","PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED",
     "TRAIT_CONFIG_LIST_UPDATED","TRAIT_CONFIG_UPDATED","QUEST_TURNED_IN","SKILL_LINES_CHANGED","PLAYER_ENTERING_WORLD",
     "BAG_UPDATE_DELAYED","BANKFRAME_CLOSED"}) do
     events:RegisterEvent(ev)
 end
-events:SetScript("OnEvent",function(_,event)
+events:SetScript("OnEvent",function(_,event,key)
+    if event=="MODIFIER_STATE_CHANGED" then
+        if (key=="LSHIFT" or key=="RSHIFT") and GameTooltip and GameTooltip:IsShown() and not GameTooltip:IsForbidden() then
+            local owner=GameTooltip:GetOwner()
+            if gearTipOwners[owner] then showTip(owner,owner.row) end
+        end
+        return
+    end
     if event=="PLAYER_LOGOUT" then B.shareSavedSets(); return end
     if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="QUEST_TURNED_IN" then closedPlan=nil end
     if (event=="ACTIVE_TALENT_GROUP_CHANGED" or event=="PLAYER_ENTERING_WORLD") and ForeverSetBuilderDB then
@@ -624,7 +701,7 @@ events:SetScript("OnEvent",function(_,event)
     C_Timer.After(.15,function()
         pending=false
         local now=B.activeGroup()
-        if active and active~=now then group=now end
+        if not viewedClass and active and active~=now then group=now end
         active=now
         rebuild()
     end)

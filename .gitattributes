@@ -1,0 +1,4 @@
+# The generated talent snapshot hashes these three inputs byte for byte.
+/tools/build_set_level_talents.py text eol=lf
+/tools/set_talent_policy.py text eol=lf
+/ForeverSetBuilder/TalentData.lua text eol=crlf

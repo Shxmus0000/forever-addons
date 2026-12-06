@@ -1,4 +1,53 @@
-Forever Set Builder 1.14.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.21.0 | English launch catalogue | 6 December 2026
+
+Item corrections in tools/set_item_updates_71309.json record verified changes
+to the 71037 input. The catalogue audit compared the five primary attributes,
+armor and calculated weapon damage with EverlookDB and Zephras for each item.
+Corroborated passive bonuses supplement the original equip and use text.
+Zephras client tooltip data (CC BY 4.0) was reduced to game facts and formatted
+for Set Builder. EverlookDB build 1.60.1.71309 supplied a second client export.
+Wowhead Forever tooltips resolved individual damage and stat discrepancies.
+https://zephras.com/data/
+https://everlookdb.com/downloads/items.json
+https://www.wowhead.com/forever/item=6751
+https://www.wowhead.com/forever/item=17743
+https://www.wowhead.com/forever/item=22315
+https://www.wowhead.com/forever/item=22333
+https://www.wowhead.com/forever/item=22335
+https://www.wowhead.com/forever/item=273040
+https://forevertwinking.com/items/20438
+
+Ammunition.lua uses equip levels, icons, binding, stack sizes, and vendor
+bundle prices from the Forever item snapshots. Projectile DPS and subclass
+are cross-checked against EverlookDB's item export. Vendor, dungeon, quest
+and crafting routes use Forever QuestieDB and profession records. Scramble
+on the Cozy Sleeping Bag chain also awards Feathered Arrow and Exploding Shot.
+https://www.wowhead.com/forever/quest=79980/scramble
+https://zephras.com/forever/enUS/quest/79980/
+https://zephras.com/forever/enUS/item/274387/
+Swiftfeather Arrow and Swiftstrike Shot enter the rankings at the global
+first raid unlock using server time.
+https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-17-2026
+https://worldofwarcraft.blizzard.com/en-gb/news/24320506/world-of-warcraft-forever-raids-go-live-9-december
+
+Quiver and ammo pouch speed comes from the Forever equip tooltip. Capacity
+comes from ItemSparse ContainerSlots, supplemented by the EverlookDB item
+export for Ribbly’s two bags and the Ban’ethil Quiver.
+
+Malignant Root uses the Alliance-only Rotheap Innards exchange, once per
+character, with a waypoint at Rethiel the Greenwarden in the Wetlands.
+https://forevertwinking.com/items/malignant-root
+https://umbralmarket.com/forever/secrets/malignant-root
+
+The Lucky Fishing Hat route uses the Forever event calendar, coastal School
+of Tastyfish catch reports and Fishbot 5000's observed position in Booty Bay.
+The 54 pool sites are the Stranglethorn Vale spawn records for object 180248
+in QuestieDB Forever 1.1.10. Each marks a possible event spawn.
+https://foreverbase.org/en/db/object/180248/
+https://foreverdb.net/events/stranglethorn-fishing-extravaganza
+https://www.wowhead.com/forever/item=19805/keefers-angelfish
+https://zephras.com/forever/enUS/npc/15079/
+https://zephras.com/forever/enUS/quest/8221/
 
 QuestRoutes.lua supplements the generated starts with outdoor entrances and
 pickup instructions. Entrance coordinates and starter identities use QuestieDB

@@ -45,6 +45,7 @@ function B.unitPrice(row)
             return quote.unit,"Recent AH estimate"
         end
     end
+    if row.vendorUnit then return row.vendorUnit,"Base vendor estimate" end
     local base=row.kind=="vendor" and B.basePrices[row.id]
     if base then return base[1]/base[2],"Base vendor estimate" end
     return nil,"Price unknown"
@@ -62,7 +63,7 @@ end
 
 local function runGroup(source)
     if source:sub(1,5)=="Drop:" then return source:match(" • (.+)") or source end
-    if source:sub(1,6)=="Quest:" then
+    if source:sub(1,6)=="Quest:" or source:sub(1,9)=="Exchange:" then
         local place=source:match("%(([^()]+)%)")
         if place and not place:match("^%d") then return place end
         return source:match(",%s*([^,()]+)%s*%([%d%.]+,") or "Quests"
@@ -83,6 +84,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             demands[key]=r
         end
         r.quantity=r.quantity+quantity
+        return r
     end
     local function materials(mats,count)
         for i=1,#(mats or {}),2 do
@@ -127,13 +129,14 @@ function B.runPlan(set,ctx,profile,mode,state)
             local done=state.done[gearKey]
             if done and suffix=="" then acquired[item.id]=(acquired[item.id] or 0)+1 end
             local detail=row.source.label
+            if item.capacity then detail=detail.."\n"..B.ammoBagDetails(item) end
             if item.gate then detail=detail.."\nRequires "..item.gate end
             if row.source.quest then detail=detail.."\nQuest #"..row.source.quest end
             for _,effect in ipairs(item.effects or {}) do
                 if effect.charges then detail=detail.."\n"..effect.charges.." charges per item; budget covers one item, replacements cost extra." end
             end
             local group=runGroup(row.source.label)
-            local questSource=row.source.quest and row.source
+            local questSource=(row.source.quest or row.source.turnIn) and row.source
             if not questSource then
                 for _,s in ipairs(row.sources or {}) do
                     if s.quest then questSource=s; break end
@@ -142,7 +145,8 @@ function B.runPlan(set,ctx,profile,mode,state)
             plan.runs[#plan.runs+1]={key=gearKey,id=item.id,title=B.slotName[slot].." • "..item.name..suffix,
                 detail=detail,group=group,done=done,slot=slot,source=row.source,questSource=questSource,icon=item.icon}
             if not done then
-                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
+                if row.source.turnIn then materials({row.source.turnIn,1},1)
+                elseif row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
                 elseif row.source.label:sub(1,4)=="PvP:" then
                     if not honorCost(item.id) then
                         add("vendor:"..item.id,item.id,item.name,1,"Check this PvP vendor for gold, honor and token costs","unverified")
@@ -192,6 +196,27 @@ function B.runPlan(set,ctx,profile,mode,state)
         if a.group~=b.group then return a.group<b.group end
         return a.slot<b.slot
     end)
+    local options,index=B.ammoOptions(ctx,set,state.ammoID)
+    local ammo=options[index]
+    if ammo then
+        local detail,quest=B.ammoSource(ammo,ctx,set)
+        local key=B.priceKey(ammo.id)
+        local purchase
+        if not ammo.pickup then
+            purchase=add(key,ammo.id,ammo.name,B.ammoStack,detail,ammo.stackPrice and "vendor" or "purchase")
+            purchase.icon=ammo.icon
+            if ammo.stackPrice then
+                purchase.vendorUnit=ammo.stackPrice/B.ammoStack
+                purchase.packSize=B.ammoStack
+                purchase.detail=detail..(" • Sold in packs of %d"):format(B.ammoStack)
+            end
+        end
+        local entry={ammo=ammo,options=options,index=index,id=ammo.id,icon=ammo.icon,itemName=ammo.name,
+            title=("%s • +%g ranged DPS"):format(ammo.name,ammo.dps),group="Ammunition",
+            detail=detail,questSource=quest,source=quest,purchase=purchase,key=key}
+        table.insert(plan.runs,1,entry)
+        plan.ammo=entry
+    end
     for _,r in pairs(demands) do
         local owned=0
         if state.useOwned and not ctx.foreign and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
@@ -200,13 +225,14 @@ function B.runPlan(set,ctx,profile,mode,state)
         end
         r.owned=math.min(owned,r.quantity)
         r.need=math.max(0,r.quantity-r.owned)
+        if r.packSize then r.buyQuantity=math.ceil(r.need/r.packSize)*r.packSize end
         if r.kind=="currency" or r.kind=="collect" or r.kind=="prerequisite" then
             r.priceLabel=r.kind=="currency" and "Earn in game" or "Collect in game"
         else
             r.unit,r.priceLabel=B.unitPrice(r)
             r.editable=true
             if r.unit then
-                r.total=r.unit*r.need
+                r.total=r.unit*(r.buyQuantity or r.need)
                 plan.subtotal=plan.subtotal+r.total
             elseif r.need>0 then plan.unknown=plan.unknown+1 end
         end

@@ -21,6 +21,49 @@ local function ownerKey()
     return (UnitGUID and UnitGUID("player")) or label,label
 end
 
+local function copyTree(value)
+    if type(value)~="table" then return value end
+    local result={}
+    for k,v in pairs(value) do result[k]=copyTree(v) end
+    return result
+end
+
+-- Store only settings that can change a recommendation. Per-character loot and
+-- shopping state belongs to its owner even while another character is browsing.
+local function plannerGroups(groups)
+    local result={}
+    for group,pref in pairs(groups or {}) do
+        result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,
+            professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
+        for key,state in pairs(pref.plans or {}) do
+            if state.ammoID then
+                result[group].plans=result[group].plans or {}
+                result[group].plans[key]={ammoID=state.ammoID}
+            end
+        end
+    end
+    return result
+end
+
+function B.recordedCharacters(class)
+    local records={}
+    for _,record in pairs(ForeverSetBuilderAccountDB or {}) do
+        if record.class==class and record.character then records[#records+1]=record end
+    end
+    table.sort(records,function(a,b)
+        if a.updated~=b.updated then return a.updated>b.updated end
+        return a.label<b.label
+    end)
+    return records
+end
+
+function B.characterPreview(record)
+    if record then
+        return {label=record.label,character=record.character,group=record.group,groups=plannerGroups(record.groups),
+            groupCount=record.groupCount}
+    end
+end
+
 local function snapshotCharacter(ctx)
     local skills={}
     for _,entry in ipairs(B.professions) do
@@ -52,7 +95,34 @@ function B.shareSavedSets()
         end
     end
     ForeverSetBuilderAccountDB=ForeverSetBuilderAccountDB or {}
-    ForeverSetBuilderAccountDB[key]={label=label,class=character.class,sets=sets}
+    local facts=snapshotCharacter(character)
+    facts.completedQuests,facts.ownedRewards,facts.abilities={},{},{}
+    local checked={}
+    for _,item in ipairs(B.items) do
+        if item.skill and facts.skills[item.skill]==nil then facts.skills[item.skill]=B.skillRank(character,item.skill) end
+        if item.ability and C_SpellBook and C_SpellBook.IsSpellKnown then
+            facts.abilities[item.ability]=C_SpellBook.IsSpellKnown(item.ability) or nil
+        end
+        for _,source in ipairs(item.sources) do
+            local quest=B.sources[source].quest
+            if quest then
+                if not checked[quest] then
+                    checked[quest]=true
+                    facts.completedQuests[quest]=C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and
+                        C_QuestLog.IsQuestFlaggedCompleted(quest) or nil
+                end
+                if facts.completedQuests[quest] and C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(item.id,true) or 0)>0 then
+                    facts.ownedRewards[item.id]=true
+                end
+            end
+        end
+    end
+    for _,quest in ipairs(B.ammoQuests) do
+        facts.completedQuests[quest]=C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(quest) or nil
+    end
+    local db=ForeverSetBuilderDB
+    ForeverSetBuilderAccountDB[key]={label=label,class=character.class,sets=sets,character=facts,
+        updated=time and time() or 0,groups=plannerGroups(db.groups),group=db.lootGroup or B.activeGroup(),groupCount=B.groupCount()}
 end
 
 local function visibleSets(class)
@@ -83,16 +153,17 @@ local function tradable(id)
 end
 
 function B.snapshotSet(info,name)
-    local snap={name=name,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
+    local snap={name=name,owner=info.ctx.owner,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
+    snap.ammoID=info.state.ammoID
     snap.enchants,snap.done={},{}
     for key,done in pairs(info.state.done or {}) do if done then snap.done[key]=true end end
     local plan=B.runPlan(info.set,info.ctx,info.profile,info.mode,info.state)
     for _,r in ipairs(plan.shopping) do
         if r.kind=="vendor" or r.kind=="purchase" or r.kind=="material" then
             if r.need>0 then
-                snap.purchases[r.key]={id=r.id,title=r.title,variant=r.variant,bonusID=r.bonusID,detail=r.detail,quantity=r.need,
+                snap.purchases[r.key]={id=r.id,title=r.title,icon=r.icon,variant=r.variant,bonusID=r.bonusID,detail=r.detail,quantity=r.buyQuantity or r.need,
                     vendor=r.kind=="vendor"}
             end
         end
@@ -146,20 +217,33 @@ end
 
 local function combined(selected)
     local byKey,rows={},{}
+    local function include(key,purchase,owner,restock)
+        local r=byKey[key]
+        if not r then
+            r={key=key,id=purchase.id,title=purchase.title,icon=purchase.icon,detail=purchase.detail,
+                variant=purchase.variant,bonusID=purchase.bonusID,vendor=purchase.vendor,quantity=0,remaining=0,sets={}}
+            byKey[key]=r
+            rows[#rows+1]=r
+        end
+        local need=purchase.bought and 0 or purchase.quantity
+        if restock then
+            -- A direct restock targets one stack, including any already on listed sets.
+            r.quantity=math.max(r.quantity,purchase.quantity)
+            r.remaining=math.max(r.remaining,need)
+        else
+            r.quantity=r.quantity+purchase.quantity
+            r.remaining=r.remaining+need
+        end
+        r.sets[#r.sets+1]=owner
+    end
     for _,set in ipairs(selected and {selected} or savedSets()) do
         if selected or set.listed then
-            for key,purchase in pairs(set.purchases) do
-                local r=byKey[key]
-                if not r then
-                    r={key=key,id=purchase.id,title=purchase.title,icon=purchase.icon,detail=purchase.detail,
-                        variant=purchase.variant,bonusID=purchase.bonusID,vendor=purchase.vendor,quantity=0,remaining=0,sets={}}
-                    byKey[key]=r
-                    rows[#rows+1]=r
-                end
-                r.quantity=r.quantity+purchase.quantity
-                if not purchase.bought then r.remaining=r.remaining+purchase.quantity end
-                r.sets[#r.sets+1]=set.name
-            end
+            for key,purchase in pairs(set.purchases) do include(key,purchase,set.name) end
+        end
+    end
+    if not selected then
+        for key,purchase in pairs(ForeverSetBuilderDB.ammoShopping or {}) do
+            include(key,purchase,"Ammunition",true)
         end
     end
     table.sort(rows,function(a,b)
@@ -175,12 +259,27 @@ local function changed()
     if ForeverProfitSetShopping then ForeverProfitSetShopping.Refresh() end
 end
 
+function B.toggleAmmoPurchase(purchase)
+    local orders=ForeverSetBuilderDB.ammoShopping or {}
+    ForeverSetBuilderDB.ammoShopping=orders
+    local key=purchase.key
+    if orders[key] and not orders[key].bought then
+        orders[key]=nil
+    elseif purchase.need>0 then
+        orders[key]={id=purchase.id,title=purchase.title,icon=purchase.icon,detail=purchase.detail,
+            quantity=purchase.buyQuantity or purchase.need,vendor=purchase.kind=="vendor"}
+    end
+    changed()
+end
+
 local function mark(key,bought,selected)
     for _,set in ipairs(savedSets()) do
         if ((selected and set==selected) or (not selected and set.listed)) and set.purchases[key] then
             set.purchases[key].bought=bought
         end
     end
+    local direct=not selected and ForeverSetBuilderDB.ammoShopping and ForeverSetBuilderDB.ammoShopping[key]
+    if direct then direct.bought=bought end
     changed()
 end
 
@@ -237,7 +336,8 @@ function B.createSavedSets(parent,label,button,surface,restore)
     end)
     f.gear=button(f,"Saved gear",12,85,125,"gear",function() shopping,page=false,1; f.render() end)
     f.shop=button(f,"Purchases",143,85,125,"shopping",function() shopping,page=true,1; f.render() end)
-    f.subtitle=label(f,"GameFontHighlightSmall",282,92,478)
+    f.all=button(f,"Shopping list",274,85,135,"shopping",function() shopping,page="all",1; f.render() end)
+    f.subtitle=label(f,"GameFontHighlightSmall",415,92,345)
     f.rows={}
     for i=1,6 do
         local r=CreateFrame("Button",nil,f,"BackdropTemplate")
@@ -255,7 +355,9 @@ function B.createSavedSets(parent,label,button,surface,restore)
         end)
         r.mark=button(r,"Bought",643,3,110,"apply",function()
             local entry=r.entry
-            if entry and entries[index].localIndex then mark(entry.key,entry.remaining>0,selected()) end
+            if not entry then return end
+            if shopping=="all" then mark(entry.key,entry.remaining>0)
+            elseif entries[index] and entries[index].localIndex then mark(entry.key,entry.remaining>0,selected()) end
         end)
         f.rows[i]=r
     end
@@ -290,8 +392,13 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.profit:SetShown(ForeverProfitSetShopping~=nil)
         f.load:SetEnabled(s~=nil)
         f.delete:SetEnabled(own or false); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
-        B.SuiteUI.selectButton(f.gear,not shopping); B.SuiteUI.selectButton(f.shop,shopping)
-        local rows=s and (shopping and combined(s) or s.pieces) or {}
+        B.SuiteUI.selectButton(f.gear,not shopping); B.SuiteUI.selectButton(f.shop,shopping==true)
+        B.SuiteUI.selectButton(f.all,shopping=="all")
+        local rows=shopping=="all" and combined() or (s and (shopping and combined(s) or s.pieces) or {})
+        if shopping=="all" then
+            f.title:SetText("Shopping list")
+            f.subtitle:SetText(#rows>0 and "Queued purchases for this character" or "No queued purchases")
+        end
         local enchants={}
         if s and not shopping then
             -- Saved snapshots include the spell ID even when the detail stores only its name.
@@ -303,7 +410,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         local pages=math.max(1,math.ceil(#rows/6))
         page=math.max(1,math.min(page,pages)); f.page:SetText(page.." / "..pages)
         f.prev:SetEnabled(page>1); f.next:SetEnabled(page<pages)
-        if shopping and s and #rows==0 then f.subtitle:SetText("This set has no outstanding purchasable items.") end
+        if shopping==true and s and #rows==0 then f.subtitle:SetText("This set has no outstanding purchasable items.") end
         for i,r in ipairs(f.rows) do
             local e=rows[(page-1)*6+i]
             r.entry=e; r:SetShown(e~=nil)
@@ -316,7 +423,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
                     detail=B.enchantLabel(enchant)..detail:sub(#enchant.name+1)
                 end
                 r.detail:SetText(detail)
-                r.mark:SetShown(shopping and own); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
+                r.mark:SetShown(shopping=="all" or (shopping and own)); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
                 r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)
             end
         end
