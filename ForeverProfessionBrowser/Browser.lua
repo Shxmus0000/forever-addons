@@ -6,19 +6,6 @@ function B.FindBook(value)
     end
 end
 
-function B.Search(book, text)
-    local result = {}
-    local query = (text or ""):lower():match("^%s*(.-)%s*$")
-    for _, recipe in ipairs(book.recipes) do
-        local category = B.categories[recipe.category] or ""
-        if query == "" or recipe.name:lower():find(query, 1, true)
-                or category:lower():find(query, 1, true) or tostring(recipe.id) == query then
-            result[#result + 1] = recipe
-        end
-    end
-    return result
-end
-
 local function itemName(id)
     return C_Item.GetItemNameByID(id) or B.items[id]
 end

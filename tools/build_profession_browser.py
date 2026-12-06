@@ -6,6 +6,124 @@ import json
 from pathlib import Path
 
 
+# InventoryType values shared by crafted items and enchant equipment masks.
+SLOTS = {
+    1: "Head", 2: "Neck", 3: "Shoulders", 4: "Shirt", 5: "Chest", 6: "Waist", 7: "Legs",
+    8: "Feet", 9: "Wrist", 10: "Hands", 11: "Finger", 12: "Trinket", 13: "One-hand",
+    14: "Shield", 15: "Ranged", 16: "Back", 17: "Two-hand", 18: "Bag", 19: "Tabard",
+    20: "Chest", 21: "Main hand", 22: "Off hand", 23: "Held in off-hand", 24: "Ammo",
+    25: "Thrown", 26: "Ranged", 28: "Relic",
+}
+
+ITEM_STATS = {0: "Mana", 1: "Health", 3: "Agility", 4: "Strength", 5: "Intellect", 6: "Spirit",
+              7: "Stamina", 12: "Defense", 13: "Dodge", 14: "Parry", 15: "Block", 31: "Hit",
+              32: "Critical strike", 36: "Haste", 37: "Expertise", 38: "Attack power",
+              39: "Ranged attack power", 41: "Healing", 42: "Spell damage", 43: "Mana regeneration",
+              45: "Spell power", 48: "Block value"}
+PRIMARY = ("Strength", "Agility", "Stamina", "Intellect", "Spirit")
+SCHOOLS = ("Armor", "Holy", "Fire", "Nature", "Frost", "Shadow", "Arcane")
+
+
+def aura_bonuses(row):
+    aura, arg = int(row["EffectAura"]), int(row["EffectMiscValue_0"])
+    if aura == 29:
+        if arg == -1:
+            return PRIMARY
+        if 0 <= arg < len(PRIMARY):
+            return [PRIMARY[arg]]
+    if aura == 22:
+        return [name if i == 0 else name + " resistance" for i, name in enumerate(SCHOOLS) if arg & (1 << i)]
+    if aura == 13 and arg & 126:
+        return ["Spell damage"]
+    if aura == 30 and arg == 95:
+        return ["Defense"]
+    name = {31: "Movement speed", 34: "Health", 35: "Mana" if arg == 0 else None,
+            47: "Parry", 49: "Dodge", 51: "Block", 52: "Critical strike", 57: "Spell critical strike",
+            85: "Mana regeneration" if arg == 0 else None, 99: "Attack power", 124: "Ranged attack power",
+            135: "Healing"}.get(aura)
+    return [name] if name else []
+
+
+def filter_data(table, products, enchant_spells, aura_stats):
+    subclasses = {(int(r["ClassID"]), int(r["SubClassID"])): r["VerboseName_lang"] or r["DisplayName_lang"]
+                  for r in table("ItemSubClass")}
+    equipment = set()
+    outputs = {}
+    for r in table("Item"):
+        item, cls, sub, slot = (int(r[k]) for k in ("ID", "ClassID", "SubclassID", "InventoryType"))
+        if cls in (2, 4) and slot in SLOTS:
+            equipment.add((cls, sub, slot))
+        if item in products:
+            info = {}
+            if slot in SLOTS:
+                info["slot"] = SLOTS[slot]
+                kind = subclasses.get((cls, sub))
+                if kind and kind != "Miscellaneous":
+                    info["kind"] = kind
+            outputs[item] = info
+    item_stats = defaultdict(set)
+    for r in table("ItemSparse"):
+        item = int(r["ID"])
+        if item in outputs:
+            outputs[item].update(quality=int(r["OverallQualityID"]), requiredLevel=int(r["RequiredLevel"]),
+                                 itemLevel=int(r["ItemLevel"]))
+            for i in range(10):
+                stat = ITEM_STATS.get(int(r[f"StatModifier_bonusStat_{i}"]))
+                if stat and int(r[f"StatPercentEditor_{i}"]) > 0:
+                    item_stats[item].add(stat)
+
+    # The enchant's own equipment restrictions also apply to on-use items such as kits and scopes.
+    targets = {}
+    for r in table("SpellEquippedItems"):
+        spell, cls, slots, subs = (int(r[k]) for k in
+                                   ("SpellID", "EquippedItemClass", "EquippedItemInvTypes", "EquippedItemSubclass"))
+        if spell not in enchant_spells:
+            continue
+        labels = set()
+        for item_class, sub, slot in equipment:
+            if item_class != cls or (slots and not slots & (1 << slot)) or (subs and not subs & (1 << sub)):
+                continue
+            if cls == 4:
+                labels.add(SLOTS[slot])
+            elif cls == 2:
+                labels.add("Weapons")
+                if sub in (0, 4, 7, 9, 11, 13, 15):
+                    labels.add("One-hand weapons")
+                elif sub in (1, 5, 6, 8, 10, 12, 17):
+                    labels.add("Two-hand weapons")
+                elif sub in (2, 3, 16, 18, 19):
+                    labels.add("Ranged weapons")
+                kind = subclasses.get((cls, sub))
+                if kind and kind != "Miscellaneous":
+                    labels.add(kind)
+        if labels:
+            targets[spell] = labels
+    enchant_stats = defaultdict(set)
+    for r in table("SpellItemEnchantment"):
+        stats = enchant_stats[int(r["ID"])]
+        for i in range(3):
+            effect, arg = int(r[f"Effect_{i}"]), int(r[f"EffectArg_{i}"])
+            if effect == 3:  # Permanent equip spell, as distinct from a chance-on-hit proc.
+                stats.update(aura_stats.get(arg, ()))
+            elif effect == 5 and arg in ITEM_STATS:
+                stats.add(ITEM_STATS[arg])
+            elif effect == 4 and 0 <= arg < len(SCHOOLS):
+                stats.add(SCHOOLS[arg] if arg == 0 else SCHOOLS[arg] + " resistance")
+            elif effect == 2:
+                stats.add("Weapon damage")
+    spell_stats = {spell: enchant_stats[enchant] for spell, enchant in enchant_spells.items()}
+    use_spells = {int(r["ID"]): int(r["SpellID"]) for r in table("ItemEffect")
+                  if r["TriggerType"] == "0" and int(r["SpellID"]) in targets}
+    item_targets = defaultdict(set)
+    for r in table("ItemXItemEffect"):
+        item = int(r["ItemID"])
+        spell = use_spells.get(int(r["ItemEffectID"]))
+        if item in products and spell:
+            item_targets[item].update(targets[spell])
+            item_stats[item].update(spell_stats.get(spell, ()))
+    return outputs, targets, item_targets, spell_stats, item_stats
+
+
 def generate(source, output):
     def table(name):
         with (source / (name + ".csv")).open(encoding="utf-8-sig", newline="") as handle:
@@ -20,8 +138,16 @@ def generate(source, output):
     spells = names("SpellName", "Name_lang")
     categories = names("TradeSkillCategory", "Name_lang")
     items = names("ItemSparse", "Display_lang")
-    made = {int(row["SpellID"]): int(row["EffectItemType"]) for row in table("SpellEffect")
-            if row["DifficultyID"] == "0" and row["Effect"] == "24" and int(row["EffectItemType"]) > 0}
+    made, enchant_spells, aura_stats = {}, {}, defaultdict(set)
+    for row in table("SpellEffect"):
+        if row["DifficultyID"] == "0":
+            spell = int(row["SpellID"])
+            if row["Effect"] == "24" and int(row["EffectItemType"]) > 0:
+                made[spell] = int(row["EffectItemType"])
+            elif row["Effect"] in ("53", "54"):
+                enchant_spells[spell] = int(row["EffectMiscValue_0"])
+            elif row["Effect"] == "6" and float(row["EffectBasePointsF"]) > 0:
+                aura_stats[spell].update(aura_bonuses(row))
     materials = {}
     for row in table("SpellReagents"):
         amounts = defaultdict(int)
@@ -63,6 +189,19 @@ def generate(source, output):
     for category in sorted(used_categories):
         if category in categories:
             lines.append(f"    [{category}] = {quote(categories[category])},")
+    recipes = {spell: recipe for book in books.values() for spell, recipe in book.items()}
+    products = {r[2] for r in recipes.values() if r[2]}
+    outputs, targets, item_targets, spell_stats, item_stats = filter_data(table, products, enchant_spells, aura_stats)
+    lines += ["}", "B.outputInfo = {"]
+    for item, info in sorted(outputs.items()):
+        fields = ", ".join(f"{k}={quote(v)}" for k, v in info.items())
+        lines.append(f"    [{item}] = {{{fields}}},")
+    for key, spells_table, items_table in (("enchantTargets", targets, item_targets), ("recipeStats", spell_stats, item_stats)):
+        lines += ["}", f"B.{key} = {{"]
+        for spell, (_, _, product, _) in sorted(recipes.items()):
+            labels = spells_table.get(spell, set()) | items_table.get(product, set())
+            if labels:
+                lines.append(f"    [{spell}] = {{{', '.join(map(quote, sorted(labels)))}}},")
     lines += ["}", "B.books = {"]
     for prof in sorted(books, key=professions.get):
         name, icon = professions[prof]
@@ -78,6 +217,6 @@ def generate(source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Build-number directory containing the seven DB2 CSVs")
+    parser.add_argument("source", type=Path, help="Build-number directory containing the client DB2 CSV exports")
     args = parser.parse_args()
     generate(args.source, Path(__file__).resolve().parents[1] / "ForeverProfessionBrowser/Catalog.lua")

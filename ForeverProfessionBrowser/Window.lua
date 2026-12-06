@@ -3,6 +3,7 @@ local UI = B.SuiteUI
 local PAGE = 13
 local icon = "Interface\\Icons\\INV_Misc_Book_09"
 local panel, tab, selected, book, results, first
+local filters = {}
 
 local function label(parent, x, y, width, font)
     local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
@@ -143,6 +144,11 @@ local function refreshDetails()
     local category = B.categories[selected.category] or book.name
     local name = outputID and B.ItemName(outputID)
     panel.category:SetText(name and name ~= selected.name and (category .. "  ·  Creates " .. name) or category)
+    local info = B.OutputInfo(selected.output, true)
+    if info and info.itemLevel then
+        local level = info.requiredLevel > 0 and ("Required level " .. info.requiredLevel .. "  ·  ") or ""
+        panel.category:SetText(panel.category:GetText() .. "\n" .. level .. "Item level " .. info.itemLevel)
+    end
     local slots = B.Materials(selected)
     panel.slots = slots
     local used, height = 0, 0
@@ -217,19 +223,47 @@ local function drawList()
         string.format("%d–%d / %d", first, math.min(first + PAGE - 1, #results), #results))
 end
 
-local function search()
-    if not book then return end
-    results = B.Search(book, panel.search:GetText())
-    first, selected = 1, results[1]
+local function search(keepSelection)
+    if not book or panel.resetting then return end
+    results = B.Search(book, panel.search:GetText(), filters)
+    local index = 1
+    if keepSelection == true then
+        for i, recipe in ipairs(results) do
+            if recipe == selected then index = i; break end
+        end
+    end
+    first, selected = index - ((index - 1) % PAGE), results[index]
+    local invalid = (filters.minRequired and filters.maxRequired and filters.minRequired > filters.maxRequired)
+        or (filters.minItem and filters.maxItem and filters.minItem > filters.maxItem)
+    panel.empty:SetText(invalid and "Minimum level exceeds maximum." or "No matching recipes")
+    local count = 0
+    for _ in pairs(filters) do count = count + 1 end
+    panel.filter:SetText(count == 0 and "Filters" or ("Filters (" .. count .. ")"))
+    panel.filter:ValidateResetState()
     drawList()
     refreshDetails()
 end
 
+local function resetFilters()
+    filters = {}
+    panel.resetting = true
+    for _, box in pairs(panel.bounds) do
+        box:SetText("")
+        box.hint:Show()
+    end
+    panel.resetting = false
+end
+
 local function selectBook(nextBook)
+    if book ~= nextBook then resetFilters() end
     book = nextBook
     B.db.profession = book.id
+    local hasOutputs
+    panel.options, hasOutputs = B.FilterOptions(book)
+    panel.levels:SetShown(hasOutputs)
     if panel.search:GetText() ~= "" then panel.search:SetText("") end
     panel.profession:GenerateMenu()
+    panel.filter:GenerateMenu()
     panel.formArt:SetAtlas(Professions.GetProfessionBackgroundAtlas({professionName=book.name}))
     search()
 end
@@ -240,6 +274,60 @@ local function page(delta)
     first, selected = start, results[start]
     drawList()
     refreshDetails()
+end
+
+local facets = {{"category", "Recipe category"}, {"target", "Enchant target"}, {"kind", "Crafted item type"},
+    {"slot", "Equipment slot"}, {"stat", "Stat bonus"}, {"quality", "Item quality"}}
+
+local function buildFilterMenu(_, menu)
+    if not panel.options then return end
+    for _, facet in ipairs(facets) do
+        local key, label = facet[1], facet[2]
+        local values = panel.options[key]
+        if #values > 0 then
+            local group = menu:CreateButton(label)
+            if #values > 16 then group:SetScrollMode(320) end
+            for _, value in ipairs(values) do
+                group:CreateCheckbox(value, function(v) return filters[key] and filters[key][v] end, function(v)
+                    local chosen = filters[key] or {}
+                    chosen[v] = not chosen[v] or nil
+                    filters[key] = next(chosen) and chosen or nil
+                end, value)
+            end
+        end
+    end
+    local knowledge = menu:CreateButton("Recipe knowledge")
+    for _, name in ipairs({"All recipes", "Learned", "Unlearned"}) do
+        local value
+        if name ~= "All recipes" then value = name == "Learned" end
+        knowledge:CreateRadio(name, function() return filters.learned == value end, function() filters.learned = value end)
+    end
+    menu:CreateCheckbox("Can craft now", function() return filters.craftable end,
+        function() filters.craftable = not filters.craftable or nil end)
+    menu:CreateCheckbox("Can give a skill point", function() return filters.skillUp end,
+        function() filters.skillUp = not filters.skillUp or nil end)
+    menu:CreateButton("Clear all filters", resetFilters)
+end
+
+local function levelBound(key, x, hint)
+    local box = CreateFrame("EditBox", nil, panel.levels, "InputBoxTemplate")
+    box:SetSize(34, 21)
+    box:SetPoint("LEFT", x, 0)
+    box:SetAutoFocus(false)
+    box:SetNumeric(true)
+    box:SetMaxLetters(4)
+    box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.hint:SetPoint("CENTER")
+    box.hint:SetText(hint)
+    box:SetScript("OnTextChanged", function(self)
+        local text = self:GetText()
+        self.hint:SetShown(text == "")
+        filters[key] = tonumber(text)
+        search()
+    end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    panel.bounds[key] = box
 end
 
 local function createPage(frame)
@@ -253,13 +341,33 @@ local function createPage(frame)
 
     panel.profession = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
     panel.profession:SetPoint("TOPLEFT", 7, -2)
-    panel.profession:SetSize(267, 26)
+    panel.profession:SetSize(185, 26)
     panel.profession:SetupMenu(function(_, menu)
         for _, profession in ipairs(B.books) do
             menu:CreateRadio(UI.iconText(profession.icon, profession.name, 16),
                 function(candidate) return candidate == book end, selectBook, profession)
         end
     end)
+
+    panel.filter = CreateFrame("DropdownButton", nil, panel, "WowStyle1FilterDropdownTemplate")
+    panel.filter:SetPoint("LEFT", panel.profession, "RIGHT", 5, 0)
+    panel.filter.resizeToText = false
+    panel.filter:SetSize(79, 23)
+    panel.filter:SetDefaultCallback(function() resetFilters(); search() end)
+    panel.filter:SetIsDefaultCallback(function() return next(filters) == nil end)
+    panel.filter:SetUpdateCallback(function() search() end)
+    panel.filter:SetupMenu(buildFilterMenu)
+
+    panel.levels = CreateFrame("Frame", nil, panel)
+    panel.levels:SetPoint("TOPLEFT", 289, -2)
+    panel.levels:SetSize(352, 26)
+    panel.bounds = {}
+    label(panel.levels, 1, -7, 85, "GameFontHighlightSmall"):SetText("Required level")
+    levelBound("minRequired", 86, "Min")
+    levelBound("maxRequired", 130, "Max")
+    label(panel.levels, 184, -7, 60, "GameFontHighlightSmall"):SetText("Item level")
+    levelBound("minItem", 248, "Min")
+    levelBound("maxItem", 292, "Max")
 
     local recipes = CreateFrame("Frame", nil, panel)
     recipes:SetPoint("TOPLEFT", 3, -34)
@@ -357,6 +465,7 @@ local function createPage(frame)
     panel:SetScript("OnHide", function(self)
         self.search:ClearFocus()
         self.crafts:ClearFocus()
+        for _, box in pairs(self.bounds) do box:ClearFocus() end
         tab:SetChecked(false)
     end)
 end
@@ -437,7 +546,7 @@ function B.Open(profession)
     if requested or not book then
         selectBook(requested or B.FindBook(B.db.profession) or B.FindBook("Enchanting"))
     else
-        refreshDetails()
+        search(true)
     end
 end
 
@@ -454,7 +563,29 @@ local events = CreateFrame("Frame")
 local hookedAuctionHouse
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(_, event, name)
+for _, event in ipairs({"GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "TRADE_SKILL_LIST_UPDATE", "SPELLS_CHANGED", "SKILL_LINES_CHANGED"}) do
+    events:RegisterEvent(event)
+end
+local refreshQueued
+events:SetScript("OnEvent", function(_, event, name, success)
+    if event ~= "ADDON_LOADED" and event ~= "PLAYER_LOGIN" then
+        local relevant
+        if event == "GET_ITEM_INFO_RECEIVED" then
+            relevant = B.FilterItemLoaded(name, success)
+        elseif event == "BAG_UPDATE_DELAYED" then
+            relevant = filters.craftable
+        else
+            relevant = filters.learned ~= nil or filters.craftable or filters.skillUp
+        end
+        if relevant and panel and panel:IsVisible() and not refreshQueued then
+            refreshQueued = true
+            C_Timer.After(0, function()
+                refreshQueued = false
+                if panel:IsVisible() then search(true) end
+            end)
+        end
+        return
+    end
     if event == "PLAYER_LOGIN" or name == "ForeverProfessionBrowser" then
         ForeverProfessionBrowserDB = ForeverProfessionBrowserDB or {}
         B.db = ForeverProfessionBrowserDB

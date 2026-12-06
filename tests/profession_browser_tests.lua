@@ -14,6 +14,38 @@ local crusader = B.Search(enchanting, "  Crusader ")[1]
 assert(crusader.id == 20034 and crusader.output == 0)
 assert(#B.Search(enchanting, "Chest Enchants") > 1)
 assert(#B.Search(enchanting, "unfindable[") == 0)
+local smith, tailor = B.FindBook("Blacksmithing"), B.FindBook("Tailoring")
+local missing = B.Search(smith, "Demon Forged Breastplate")[1]
+assert(missing and not B.outputInfo[missing.output].quality)
+FACTS[missing.output] = {loading=true}
+local function found(book, id, filters)
+    for _, recipe in ipairs(B.Search(book, tostring(id), filters)) do
+        if recipe.id == id then return true end
+    end
+    return false
+end
+assert(found(enchanting, 20034, {target={Daggers=true}}))
+assert(found(enchanting, 1231128, {target={Staves=true}})) -- seasonal category, generic weapon enchant
+assert(found(enchanting, 7793, {target={["Two-hand weapons"]=true}}))
+assert(not found(enchanting, 7793, {target={Daggers=true, ["One-hand weapons"]=true}}))
+assert(found(enchanting, 13631, {target={Shield=true}})) -- subclass-only shield restriction
+assert(found(enchanting, 13485, {target={Shield=true}})) -- inventory-slot-only shield restriction
+assert(found(enchanting, 20011, {target={Wrist=true}, stat={Stamina=true}}))
+assert(not found(enchanting, 20011, {target={Wrist=true}, stat={Intellect=true}}))
+assert(found(enchanting, 20025, {target={Chest=true}, stat={Intellect=true}})) -- all stats aura
+assert(found(smith, 16729, {kind={Plate=true}, stat={Strength=true}}))
+assert(found(enchanting, 25130, {target={Daggers=true}})) -- crafted weapon oil
+assert(found(B.FindBook("Leatherworking"), 3780, {target={Hands=true}}))
+assert(not found(B.FindBook("Leatherworking"), 3780, {target={Head=true}}))
+assert(found(B.FindBook("Engineering"), 3977, {target={Bows=true}}))
+assert(not found(enchanting, 20034, {maxRequired=60}))
+assert(found(smith, 16729, {kind={Plate=true}, slot={Head=true}, quality={Epic=true},
+    minRequired=56, maxRequired=56, minItem=61, maxItem=61}))
+assert(not found(smith, 16729, {minRequired=57}) and not found(smith, 16729, {maxItem=60}))
+assert(found(smith, 16994, {kind={Daggers=true, ["Two-Handed Axes"]=true}, slot={["Two-hand"]=true}}))
+assert(not found(smith, 16994, {kind={Plate=true}}))
+assert(#B.Search(tailor, "Mooncloth Robe", {slot={Chest=true}, kind={Cloth=true}, quality={Rare=true}}) == 1)
+assert(#B.Search(tailor, "", {minItem=50,maxItem=49}) == 0)
 local mats = B.Materials(crusader)
 assert(#mats == 2 and mats[1].choices[1] == 14344 and mats[1].count == 4)
 assert(mats[2].choices[1] == 12811 and mats[2].count == 2)
@@ -50,6 +82,33 @@ function CreateFrame(kind, name, parent, template)
                 self.options[value.id] = function() choose(value) end
                 if isSelected(value) then self:SetText(label) end
             end})
+        end
+    elseif template == "WowStyle1FilterDropdownTemplate" then
+        function f:SetupMenu(fn) self.build = fn end
+        function f:SetDefaultCallback(fn) self.reset = fn end
+        function f:SetIsDefaultCallback(fn) self.isDefault = fn end
+        function f:SetUpdateCallback(fn) self.update = fn end
+        function f:ValidateResetState() self.canReset = not self.isDefault() end
+        function f:GenerateMenu()
+            local dropdown = self
+            local function menu()
+                local m = {}
+                function m:CreateButton(name, callback)
+                    local child = menu()
+                    self[name] = child
+                    if callback then child.click = function() callback(); dropdown.update() end end
+                    return child
+                end
+                function m:CreateCheckbox(name, checked, callback, value)
+                    self[name] = {checked=function() return checked(value) end,
+                        click=function() callback(value); dropdown.update() end}
+                end
+                m.CreateRadio = m.CreateCheckbox
+                function m:SetScrollMode(height) self.scroll = height end
+                return m
+            end
+            self.menu = menu()
+            self:build(self.menu)
         end
     elseif kind == "EditBox" then
         function f:SetNumeric(numeric) self.numeric = numeric end
@@ -123,7 +182,57 @@ assertBrowsing()
 assert(not opened and B.db.profession == 333)
 assert(page.profession:GetText():find("Enchanting") and page.profession:GetText():find("136244",1,true))
 page.profession.options[164](); assert(B.db.profession==164)
+local filter = page.filter
+local function bound(key, value)
+    local box = page.bounds[key]
+    box:SetText(value); box:GetScript("OnTextChanged")(box)
+end
+filter.menu["Crafted item type"].Plate.click()
+filter.menu["Equipment slot"].Head.click()
+filter.menu["Item quality"].Epic.click()
+bound("minRequired","56"); bound("maxRequired","56"); bound("minItem","61"); bound("maxItem","61")
+assert(filter.canReset and page.rows[1].recipe)
+for _, row in ipairs(page.rows) do
+    if row.recipe then
+        local item = B.outputInfo[row.recipe.output]
+        assert(item.kind=="Plate" and item.slot=="Head" and item.quality==4 and item.itemLevel==61 and item.requiredLevel==56)
+    end
+end
+assert(page.category:GetText():find("Required level 56") and page.category:GetText():find("Item level 61"))
+bound("minRequired","57")
+assert(page.empty:IsShown() and page.empty:GetText():find("Minimum") and not page.next:IsEnabled())
+filter.menu["Clear all filters"].click()
+assert(not filter.canReset and page.bounds.maxRequired:GetText()=="" and page.next:IsEnabled())
+filter.menu["Crafted item type"].Plate.click()
 page.profession.options[333](); assert(B.db.profession==333)
+assert(not filter.canReset and not filter.menu["Crafted item type"].Plate)
+filter.menu["Enchant target"].Wrist.click()
+filter.menu["Enchant target"].Hands.click()
+assert(filter.menu["Enchant target"].Wrist.checked() and filter.menu["Enchant target"].Hands.checked())
+filter.menu["Stat bonus"].Stamina.click()
+page.search:SetText("Bracer"); page.search:GetScript("OnTextChanged")(page.search)
+assert(page.rows[1].recipe.name:find("Bracer"))
+page.search:SetText("Crusader"); page.search:GetScript("OnTextChanged")(page.search)
+assert(not page.rows[1]:IsShown() and page.empty:IsShown() and not page.output:IsShown())
+filter.reset()
+assert(page.rows[1].recipe.id == 20034 and not filter.canReset)
+C_SpellBook = {IsSpellKnown=function(id) return id == 20034 end}
+C_TradeSkillUI.GetRecipeInfo = function(id) return {learned=false, canSkillUp=id == 20034} end
+C_TradeSkillUI.GetCraftableCount = function(id) return id == 20034 and 1 or 0 end
+filter.menu["Recipe knowledge"].Learned.click()
+filter.menu["Can craft now"].click()
+filter.menu["Can give a skill point"].click()
+assert(page.rows[1].recipe.id == 20034 and not page.rows[2]:IsShown())
+C_TradeSkillUI.GetCraftableCount = function() return 0 end
+events.dispatch(nil, "BAG_UPDATE_DELAYED"); assert(page.empty:IsShown())
+filter.reset(); filter.menu["Recipe knowledge"].Unlearned.click()
+assert(page.rows[1].recipe.name:find("Grand Crusader") and not page.rows[2]:IsShown())
+filter.reset()
+-- Missing sparse records are filled when the client receives them, without touching the user's query.
+assert(not found(smith, missing.id, {minItem=55}))
+FACTS[missing.output] = {quality=3, level=57, requiredLevel=52}
+events.dispatch(nil, "GET_ITEM_INFO_RECEIVED", missing.output, true)
+assert(found(smith, missing.id, {minRequired=52, maxItem=57}))
 known, currentSkill = 3, 1
 frame:RefreshRightTabs()
 frame:Refresh()
@@ -216,4 +325,4 @@ assert(select(2, tab:GetPoint(1)) == frame.ProfessionsOverviewTab)
 assertBrowsing()
 events.dispatch(nil, "ADDON_LOADED", "AnotherAddon")
 assert(tab == ForeverProfessionBrowserTab and page == ForeverProfessionBrowserPage)
-print(("Verified %d recipes, independent browser tab, rank bar isolation, native navigation, materials and Profit pricing."):format(total))
+print(("Verified %d recipes, equipment and enchant filters, level ranges, character filters, native navigation, materials and Profit pricing."):format(total))
