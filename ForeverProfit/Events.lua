@@ -184,6 +184,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         queuePrices()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         FP.ahOpen = false
+        FP.scanner.autoGearVisit = nil
         FP.vendorDealFocus = nil
         FP.disenchantDealFocus = nil
         FP.pendingCompetition = nil

@@ -2,6 +2,79 @@ local _, FP = ...
 local S = FP.scanner
 local PAGE_LIMIT, ROW_LIMIT, CHECK_LIMIT = 8, 600, 16
 local RESPONSE_TIMEOUT, SCAN_TIMEOUT = 20, 60
+local LEAD_LIMIT, LEAD_AGE, LEAD_RECHECK = 256, 1800, 600
+
+local function inNativeMode(name, frame)
+    local ah, modes = AuctionHouseFrame, AuctionHouseFrameDisplayMode
+    return ah and modes and modes[name] and ah.GetDisplayMode and ah:GetDisplayMode() == modes[name] and
+        ah[frame] and ah[frame]:IsVisible()
+end
+
+local function equipmentKey(key)
+    return type(key) == "table" and FP.Positive(key.itemID) and FP.Positive(key.itemLevel) and
+        key.itemID == math.floor(key.itemID) and key.itemLevel == math.floor(key.itemLevel) and
+        FP.Finite(key.itemSuffix or 0) and (key.itemSuffix or 0) == math.floor(key.itemSuffix or 0) and
+        (key.battlePetSpeciesID or 0) == 0
+end
+
+function FP.AutomaticDisenchantVisible()
+    return FP.DisenchantDealsVisible() and not (inNativeMode("Buy", "BrowseResultsFrame") or
+        inNativeMode("ItemBuy", "ItemBuyFrame") or inNativeMode("CommoditiesBuy", "CommoditiesBuyFrame"))
+end
+
+function FP.NativeDisenchantDetail(key)
+    return equipmentKey(key) and (S.nativeBrowseUsed or S.nativeBrowseOwner) and inNativeMode("ItemBuy", "ItemBuyFrame") and
+        FP.KeyString(AuctionHouseFrame.ItemBuyFrame.itemKey) == FP.KeyString(key) and
+        FP.DisenchantEligibility(key, nil, nil, "metadata") ~= false
+end
+
+local function browseLeads()
+    if type(FP.market.disenchantBrowseLeads) ~= "table" then FP.market.disenchantBrowseLeads = {} end
+    return FP.market.disenchantBrowseLeads
+end
+
+function FP.CaptureVisibleDisenchantGear(getEntry, first, last)
+    if not FP.ahOpen or not S.nativeBrowseOwner or not inNativeMode("Buy", "BrowseResultsFrame") or
+        not FP.Positive(first) or not FP.Positive(last) or last < first then return end
+    local leads, now, changed = browseLeads(), time(), false
+    for index = first, last do
+        local row = getEntry(index)
+        local key = type(row) == "table" and row.itemKey
+        if equipmentKey(key) and FP.Positive(row.minPrice) and FP.Positive(row.totalQuantity) then
+            local identity = FP.KeyString(key)
+            local old = leads[identity]
+            if old and now - old.seenAt < LEAD_AGE and old.minPrice == row.minPrice and old.totalQuantity == row.totalQuantity and
+                now < (old.checkedAt or now) + LEAD_RECHECK then
+                old.seenAt = now
+            elseif FP.DisenchantEligibility(key, nil, nil, "metadata") ~= false then
+                leads[identity] = {itemKey = FP.Copy(key), minPrice = row.minPrice, totalQuantity = row.totalQuantity, seenAt = now}
+                changed = true
+            end
+        end
+    end
+    if not changed then return end
+    S.nativeBrowseUsed = true
+    local ordered = {}
+    for identity, lead in pairs(leads) do
+        if now - lead.seenAt >= LEAD_AGE then leads[identity] = nil
+        else ordered[#ordered + 1] = identity end
+    end
+    if #ordered <= LEAD_LIMIT then return end
+    table.sort(ordered, function(a, b)
+        local firstSeen, secondSeen = leads[a].seenAt, leads[b].seenAt
+        if firstSeen == secondSeen then return a < b end
+        return firstSeen < secondSeen
+    end)
+    for i = 1, #ordered - LEAD_LIMIT do leads[ordered[i]] = nil end
+end
+
+function FP.MarkDisenchantBrowseChecked(identity, lead, success)
+    local leads = FP.market.disenchantBrowseLeads
+    local current = leads and leads[identity]
+    if not current or (lead and current ~= lead) then return end
+    if success then current.checkedAt, current.retryAt = time(), nil
+    else current.retryAt = time() + 120 end
+end
 
 function FP.CanQuickDisenchantScan()
     local api = C_AuctionHouse
@@ -15,7 +88,7 @@ function FP.ResetDisenchantBrowse(job, now)
     job.candidates, job.materials, job.pendingItems, job.cursor = {}, {}, {}, 1
 end
 
-function FP.StartDisenchantBrowse()
+function FP.StartDisenchantBrowse(automatic)
     if not FP.ahOpen or S.job or S.purchaseJob or FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return false end
     if not FP.CanQuickDisenchantScan() then
         FP.ScannerStatus("Quick scan is unavailable. Use Scan equipment for the full snapshot.")
@@ -23,13 +96,46 @@ function FP.StartDisenchantBrowse()
     end
     FP.ResumeRecipeScan()
     FP.ReplaceLateFullScan()
-    local job = {kind = "disenchantBrowse", purpose = "disenchantBrowse"}
+    local job = {kind = "disenchantBrowse", purpose = "disenchantBrowse", autoGear = automatic}
     FP.ResetDisenchantBrowse(job, GetTime())
     S.job = job
     S.quickGearUsed = true
     FP.ScannerStatus("Quick scan: browsing weapons and armour...")
     FP.ScanTick()
     return true
+end
+
+local function priceCap(settings)
+    local cap = settings.disenchantDealMaxUnitPrice or math.huge
+    if settings.disenchantWheelBuy or settings.disenchantDealAffordable then cap = math.min(cap, FP.Call(GetMoney) or 0) end
+    return cap
+end
+
+function FP.RunAutomaticDisenchantChecks()
+    if not S.autoGearVisit or S.stopAutoGear or S.purchaseJob or S.lateFull or FP.DealBuyBusy() or FP.CancelBatchBusy() or
+        FP.Call(InCombatLockdown) or not FP.AutomaticDisenchantVisible() then return end
+    local now = time()
+    if now < (S.nextBrowseLeadCheck or 0) then return end
+    S.nextBrowseLeadCheck = now + 2
+    local cap, rows = priceCap(FP.db.settings), {}
+    for identity, lead in pairs(FP.market.disenchantBrowseLeads or {}) do
+        if now - lead.seenAt >= LEAD_AGE then FP.market.disenchantBrowseLeads[identity] = nil
+        elseif not lead.checkedAt and now >= (lead.retryAt or 0) and lead.minPrice <= cap then
+            rows[#rows + 1] = lead
+        end
+    end
+    if #rows > 0 then
+        local job = {kind = "disenchantBrowse", purpose = "disenchantBrowse", autoGear = true, browseCapture = true,
+            market = FP.market}
+        FP.ResetDisenchantBrowse(job, GetTime())
+        job.phase, job.rows = "rank", rows
+        S.job = job
+        FP.ScannerStatus("Checking equipment seen while browsing the auction house.")
+        return
+    end
+    if not S.recoverGear and not S.nativeBrowseUsed and not S.quickGearUsed and FP.CanQuickDisenchantScan() then
+        FP.StartDisenchantBrowse(true)
+    end
 end
 
 function FP.DisenchantBrowseEvent(event, added)
@@ -70,8 +176,12 @@ local function rankGear(job)
             local profit, missing = FP.AuctionDisenchantResult(row, job.materials, job.pendingItems)
             if FP.Positive(profit) or missing == "data" or missing == "prices" then
                 job.candidates[#job.candidates + 1] = {itemID = row.itemKey.itemID, key = row.itemKey, dealEquipment = true,
-                    identity = FP.KeyString(row.itemKey), price = row.minPrice, profit = profit}
+                    identity = FP.KeyString(row.itemKey), price = row.minPrice, profit = profit, browseLead = job.browseCapture and row or nil}
+            elseif job.browseCapture then
+                FP.MarkDisenchantBrowseChecked(FP.KeyString(row.itemKey), row, false)
             end
+        elseif job.browseCapture then
+            FP.MarkDisenchantBrowseChecked(FP.KeyString(row.itemKey), row, true)
         end
         job.cursor = job.cursor + 1
         if started and debugprofilestop() - started >= 2 then break end
@@ -80,11 +190,8 @@ end
 
 local function startChecks(job)
     local settings = FP.db.settings
-    local cap = settings.disenchantDealMaxUnitPrice
+    local cap = priceCap(settings)
     local minimum = settings.disenchantDealMinUnitProfit or 0
-    if settings.disenchantWheelBuy or settings.disenchantDealAffordable then
-        cap = math.min(cap or math.huge, FP.Call(GetMoney) or 0)
-    end
     table.sort(job.candidates, function(a, b)
         if a.profit ~= b.profit then return (a.profit or -math.huge) > (b.profit or -math.huge) end
         if a.price ~= b.price then return a.price < b.price end
@@ -93,7 +200,9 @@ local function startChecks(job)
     local equipment, materials, selected = {}, {}, {}
     for _, candidate in ipairs(job.candidates) do
         local itemID = candidate.itemID
-        if (not cap or candidate.price <= cap) and (not candidate.profit or candidate.profit >= minimum) and (selected[itemID] or 0) < 2 then
+        if candidate.browseLead and candidate.profit and candidate.profit < minimum then
+            FP.MarkDisenchantBrowseChecked(candidate.identity, candidate.browseLead, false)
+        elseif candidate.price <= cap and (not candidate.profit or candidate.profit >= minimum) and (selected[itemID] or 0) < 2 then
             equipment[#equipment + 1] = candidate
             selected[itemID] = (selected[itemID] or 0) + 1
             for _, id in ipairs(FP.DisenchantMaterials(candidate.key, nil, "metadata")) do materials[id] = true end
@@ -103,7 +212,8 @@ local function startChecks(job)
     job.completed = true
     S.job = nil
     if #equipment == 0 then
-        FP.ScannerStatus("Quick scan found no matching candidates in the equipment pages checked.")
+        FP.ScannerStatus(job.browseCapture and "No matching equipment in the saved browse results checked." or
+            "Quick scan found no matching candidates in the equipment pages checked.")
         return
     end
     local ids, targets = {}, {}
@@ -111,7 +221,8 @@ local function startChecks(job)
     table.sort(ids)
     for _, id in ipairs(ids) do targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)} end
     for _, target in ipairs(equipment) do targets[#targets + 1] = target end
-    FP.StartTargetScan("quick disenchant scan", nil, {targets = targets, purpose = "disenchantDeals", quickGear = true})
+    FP.StartTargetScan(job.browseCapture and "equipment seen on the AH" or "quick disenchant scan", nil,
+        {targets = targets, purpose = "disenchantDeals", quickGear = true, autoGear = job.autoGear, market = job.market})
 end
 
 function FP.DisenchantBrowseTick(job)

@@ -212,13 +212,16 @@ function FP.BeginDisenchantSearch(key)
     local db, identity = database(), FP.KeyString(key)
     local job = FP.ActiveSearchScan()
     local buying = job and job.purpose == "dealBuy" and FP.dealBuy and FP.dealBuy.mode == "disenchant" and FP.dealBuy.identity == identity
+    local native = FP.NativeDisenchantDetail(key)
+    local target = job and job.purpose == "disenchantDeals" and job.current and job.current.dealEquipment and
+        FP.KeyString(job.current.key) == identity and job.current
     if not identity or not ((db and (db.groups[identity] or db.watch[identity])) or FP.disenchantDealFocus == identity or
-        (job and job.purpose == "disenchantDeals" and job.current and job.current.dealEquipment and
-            FP.KeyString(job.current.key) == identity) or buying) then return end
+        target or buying or native) then return end
     local scan = FP.NewDisenchantDealScan()
     local previous = db and db.groups[identity]
-    local quick = job and job.quickGear and job.current and job.current.dealEquipment and FP.KeyString(job.current.key) == identity
-    scan.source, scan.recovered = quick and "Quick scan" or "Rechecked", quick or previous and previous.recovered
+    local quick = target and job.quickGear
+    scan.source = (native or target and target.browseLead) and "Seen on AH" or quick and "Quick scan" or "Rechecked"
+    scan.recovered = native or quick or previous and previous.recovered
     return scan
 end
 

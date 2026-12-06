@@ -368,12 +368,18 @@ function FP.AttachAuctionSearchFilter()
         function() if customRows(s) then return (s.failed or s.full()) and not s.dirty end; return s.full() end)
     local function paging(last)
         if s.awaitingPreset then return end
+        if list.GetScrollBoxDataIndexBegin then
+            FP.CaptureVisibleDisenchantGear(list.getEntry, list:GetScrollBoxDataIndexBegin(), last)
+        end
         if customRows(s) then s.lastDisplayed = last or 0
         elseif s.nativePaging then s.nativePaging(last) end
     end
     s.nativePaging = list.refreshCallback; list.refreshCallback = paging
     hooksecurefunc(list, "SetRefreshCallback", function(_, callback) s.nativePaging = callback; list.refreshCallback = paging end)
     hooksecurefunc(browse, "UpdateBrowseResults", function(_, added)
+        -- A query may briefly show the previous list while switching to Buy.
+        -- Begin capturing only after Blizzard populates the new results.
+        FP.scanner.nativeBrowseOwner = FP.ahOpen and not FP.scanner.addonBrowseRequest
         local stalled = s.awaiting and s.count() <= s.requestCount and not s.full()
         s.awaiting, s.failed = nil, nil
         if added and s.cursor <= s.count() then s.dirty = true

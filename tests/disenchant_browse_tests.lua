@@ -15,6 +15,8 @@ local function quickFixture()
     FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=230
     function s.cleanup()
         FP.CancelScan()
+        FP.scanner.autoGearVisit,FP.scanner.nativeBrowseUsed,FP.scanner.nativeBrowseOwner=nil,nil,nil
+        FP.market.disenchantBrowseLeads=nil
         api.SendBrowseQuery,api.GetBrowseResults,api.HasFullBrowseResults,api.RequestMoreBrowseResults=send,read,has,page
         FP.db.settings.disenchantDealMaxUnitPrice=nil
     end
@@ -29,10 +31,11 @@ test('Quick scan works on full cooldown and only displays buyouts verified by ex
     s.otherListings={{auctionID=201,itemKey=key(90002,20),itemLink='item:90002',quantity=1,buyoutAmount=190,
         containsOwnerItem=false,containsAccountItem=false}}
     FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    FP.BeginFullScanVisit()
     FP.Navigate('deals','disenchant')
     local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
-    assert(pane.quickScan.enabled and not pane.scan.enabled)
-    Click(pane.quickScan);s.tick()
+    assert(not pane.quickScan and not pane.scan.enabled)
+    s.tick()
     assert(s.query and s.query.itemClassFilters[1].classID==2 and s.query.itemClassFilters[2].classID==4)
     s.browseRows={browseItem(90001,90)}
     FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick();near(s.pages,1)
@@ -47,6 +50,62 @@ test('Quick scan works on full cooldown and only displays buyouts verified by ex
     near(#s.counts,3);near(s.counts[2],90001);near(s.counts[3],90002)
     near(#s.buys,0);assert(scan.completed and pane.rows[1].data.itemID==90002 and pane.buy.enabled)
     near(pane.rows[1].data.unit,190)
+    s.tick(3);near(s.browseRequests,1)
+    s.cleanup()
+end)
+
+test('Automatic disenchant checks save visible native offers and confirm buyouts when returning to Disenchanting',function()
+    local s=quickFixture()
+    FACTS[90002]={name='Second armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    for i, listing in ipairs(s.listings) do listing.buyoutAmount=270+i end
+    s.otherListings={{auctionID=201,itemKey=key(90002,20),itemLink='item:90002',quantity=1,buyoutAmount=190,
+        containsOwnerItem=false,containsAccountItem=false}}
+    local visible={browseItem(90001,91),browseItem(90002,100),browseItem(90002,70,8)}
+    local function entry(index) return visible[index] end
+    local other=FP.KeyString(visible[2].itemKey)
+    FP.BeginFullScanVisit()
+    FP.Navigate('deals','disenchant');s.tick();near(s.browseRequests,1)
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+    s.tick();assert(not FP.scanner.job)
+    FP.CaptureVisibleDisenchantGear(entry,1,2)
+    assert(not FP.market.disenchantBrowseLeads)
+    FP.scanner.nativeBrowseUsed,FP.scanner.nativeBrowseOwner=true,true
+    FP.CaptureVisibleDisenchantGear(entry,1,2)
+    local saved=FP.market.disenchantBrowseLeads
+    assert(saved[s.identity] and saved[other] and not saved[FP.KeyString(visible[3].itemKey)])
+    assert(not FP.SharedObservation(other));s.tick(5);near(#s.counts,0)
+    -- A cached lead survives closing and reopening the AH in the same market.
+    FP.BeginFullScanVisit()
+    FP.Navigate('deals','disenchant');s.tick();s.tick()
+    assert(FP.scanner.job.targets[1].browseLead==saved[s.identity])
+    s.responses();FP.RefreshVendorDealsUI()
+    local row=AuctionHouseFrame.ForeverProfitDeals.disenchant.rows[1].data
+    assert(row.itemID==90002 and row.source=='Seen on AH')
+    near(row.unit,190);near(#s.buys,0);near(#s.counts,2)
+    assert(saved[other].checkedAt and saved[s.identity].checkedAt)
+    s.cleanup()
+end)
+
+test('Native equipment detail adds its exact buyout without a follow-up search and Stop prevents a restart',function()
+    local s=quickFixture()
+    FP.BeginFullScanVisit()
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+    FP.scanner.nativeBrowseUsed,FP.scanner.nativeBrowseOwner=true,true
+    FP.CaptureVisibleDisenchantGear(function() return browseItem(90001,20) end,1,1)
+    AuctionHouseFrame.selection=browseItem(90001,20)
+    AuctionHouseFrame.ItemBuyFrame:SetItemKey(s.key)
+    AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.ItemBuy)
+    s.full=false;FP.SearchEvent(s.key,false)
+    assert(not FP.market.disenchantBrowseLeads[s.identity].checkedAt)
+    s.full=true;FP.SearchEvent(s.key,false)
+    assert(FP.market.disenchantBrowseLeads[s.identity].checkedAt)
+    FP.Navigate('deals','disenchant');s.tick()
+    local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(pane.rows[1].data.source=='Seen on AH')
+    near(pane.rows[1].data.unit,200);near(#s.counts,0);near(s.browseRequests,0)
+    FP.BeginFullScanVisit();s.tick(3)
+    assert(pane.stop.enabled);Click(pane.stop);s.tick(5)
+    assert(not FP.scanner.job);near(s.browseRequests,1);near(#s.buys,0)
     s.cleanup()
 end)
 

@@ -125,7 +125,9 @@ function FP.BeginFullScanVisit()
     S.openedAt, S.lateFull, S.fullFailure = clock(), nil, nil
     S.lastAuctionActivity = nil
     S.recoverGear = nil
-    S.quickGearUsed = nil
+    S.autoGearVisit = true
+    S.quickGearUsed, S.stopAutoGear, S.nextBrowseLeadCheck = nil, nil, nil
+    S.nativeBrowseUsed, S.nativeBrowseOwner, S.addonBrowseRequest = nil, nil, nil
 end
 
 function FP.FullScanActive()
@@ -487,7 +489,7 @@ function FP.StartTargetScan(scope, recipeID, options)
     if not options.automatic and not alongside then FP.ResumeRecipeScan() end
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
         automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(),
-        wheelCheck = options.wheelCheck, quickGear = options.quickGear }
+        wheelCheck = options.wheelCheck, quickGear = options.quickGear, autoGear = options.autoGear, market = options.market }
     if alongside then
         S.purchaseJob = job
         FP.HoldScanForPurchase()
@@ -505,6 +507,9 @@ local function advance(success, reason)
     local job = searchJob()
     if not job or job.kind ~= "targets" then return end
     FP.RecordScanAttempt(job.current, success)
+    if job.current and job.current.browseLead then
+        FP.MarkDisenchantBrowseChecked(job.current.identity, job.current.browseLead, success)
+    end
     if FP.DealScanAttempt then FP.DealScanAttempt(job.current, success, reason, job.purpose) end
     if not success and job.purpose == "listed" and job.current then
         FP.CompetitionCheck(job.current.key, "failed", reason or "No complete auction response; previous prices kept.")
@@ -751,12 +756,25 @@ function FP.SearchEvent(itemKey, commodity)
         -- Reuse it briefly for the first Buy click, within this AH visit only.
         FP.lastBuySearch = {key = FP.Copy(observation.itemKey), identity = FP.KeyString(observation.itemKey),
             commodity = commodity == true, observation = observation, at = clock(), market = FP.market, visit = FP.cancelVisit}
-        if matches and not commodity and job.purpose == "disenchantDeals" and job.current.dealEquipment and
+        local nativeGear = not matches and not commodity and FP.NativeDisenchantDetail(key)
+        if (nativeGear or matches and not commodity and job.purpose == "disenchantDeals" and job.current.dealEquipment) and
             not (unverified and unverified.disenchantDeals) then
             local deals = FP.market.disenchantDeals
             FP.lastBuySearch.dealGroup = deals and deals.groups[FP.lastBuySearch.identity]
             FP.recentDisenchantQuotes = FP.recentDisenchantQuotes or {}
             FP.recentDisenchantQuotes[FP.lastBuySearch.identity] = FP.lastBuySearch
+            if nativeGear then
+                local identity = FP.lastBuySearch.identity
+                local group = FP.lastBuySearch.dealGroup
+                local needsMaterials = false
+                if group then
+                    for _, id in ipairs(FP.DisenchantMaterials(key, group.link, "metadata")) do
+                        if FP.DisenchantMaterialNeedsCheck(id) then needsMaterials = true; break end
+                    end
+                end
+                if not needsMaterials then FP.MarkDisenchantBrowseChecked(identity, nil, true) end
+                FP.RefreshCheckedDisenchantDeal(identity)
+            end
         end
         if commodity and FP.ApplyCompetitionQuantity then FP.ApplyCompetitionQuantity(key.itemID) end
         if matches then
@@ -1385,10 +1403,16 @@ function FP.ScanTick()
     if S.purchaseJob and resumeAfterSearch(S.purchaseJob, now, api) then targetTick(S.purchaseJob, now, api) end
     if S.lateFull then lateFullTick(S.lateFull, now, api or {}) end
     local job = S.job
+    if job and job.autoGear and (job.market and job.market ~= FP.market or
+        not FP.DealBuyBusy() and not S.purchaseJob and not FP.AutomaticDisenchantVisible()) then
+        -- Dropping this job leaves completed deals and unchecked browse leads intact.
+        S.job, job = nil, nil
+    end
     if not job then
         if S.recoverGear and S.recoverGear ~= FP.market.disenchantDeals then S.recoverGear = nil end
-        if S.recoverGear and not S.purchaseJob and not S.lateFull and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and
-            FP.DisenchantDealsVisible() then
+        FP.RunAutomaticDisenchantChecks()
+        if not S.job and S.recoverGear and not S.purchaseJob and not S.lateFull and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and
+            FP.AutomaticDisenchantVisible() then
             S.recoverGear = nil
             FP.RecoverMissingDisenchantGear(true)
         end
@@ -1417,7 +1441,7 @@ end
 function FP.ScannerHooks()
     if S.hooked or not C_AuctionHouse or not hooksecurefunc then return end
     S.hooked = true
-    for _, name in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "SearchForItemKeys", "ReplicateItems",
+    for _, name in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "SearchForItemKeys", "SearchForFavorites", "ReplicateItems",
         "RequestMoreItemSearchResults", "RequestMoreCommoditySearchResults", "RequestMoreBrowseResults",
         "RefreshCommoditySearchResults", "RefreshItemSearchResults" }) do
         if type(C_AuctionHouse[name]) == "function" then
@@ -1425,6 +1449,11 @@ function FP.ScannerHooks()
             local paging = requestName:find("^RequestMore") ~= nil
             hooksecurefunc(C_AuctionHouse, name, function(key)
                 if requestName ~= "ReplicateItems" then FP.lastBuySearch = nil end
+                if requestName == "SendBrowseQuery" or requestName == "SearchForItemKeys" or requestName == "SearchForFavorites" then
+                    S.nativeBrowseOwner, S.addonBrowseRequest = nil, S.issuing
+                    -- WoW can open a Favorites results page before the player searches.
+                    if FP.ahOpen and not S.issuing and requestName ~= "SearchForFavorites" then S.nativeBrowseUsed = true end
+                end
                 if not S.issuing then
                     if not paging and FP.DealBuyBusy() and not FP.IsDealBuyRefresh(requestName, key) then
                         FP.StopDealBuy("Buying stopped because another auction search started.")

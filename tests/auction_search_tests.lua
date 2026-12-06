@@ -98,6 +98,29 @@ test('auction profit filter uses average material proceeds after cut and preserv
     FP.SetAuctionDisenchantProfit(false); near(s.list.getNumEntries(), 3); assert(s.list.getEntry(2) == loss)
 end)
 
+test('Native scroll callback captures visible equipment from the displayed provider', function()
+    local cheap, loss, outside=AuctionSearchRow(nil,200,20,4),AuctionSearchRow(nil,9999,20,5),AuctionSearchRow(nil,250,20,6)
+    local s=AuctionSearchFixture({loss,cheap,outside})
+    local list=s.list
+    list.GetScrollBoxDataIndexBegin=AuctionHouseItemListMixin.GetScrollBoxDataIndexBegin
+    list.CallRefreshCallback=AuctionHouseItemListMixin.CallRefreshCallback
+    list.ScrollBox.GetDataIndexBegin=function() return 1 end
+    list.ScrollBox.GetDataIndexEnd=function() return 1 end
+    FP.scanner.addonBrowseRequest=true;s.browse:UpdateBrowseResults();s.finish()
+    AuctionHouseItemListMixin.OnScrollBoxScroll(list)
+    assert(not (FP.market.disenchantBrowseLeads or {})[FP.KeyString(cheap.itemKey)])
+    FP.scanner.addonBrowseRequest=nil;s.browse:UpdateBrowseResults();s.finish()
+    AuctionHouseItemListMixin.OnScrollBoxScroll(list)
+    local saved=FP.market.disenchantBrowseLeads
+    assert(saved[FP.KeyString(cheap.itemKey)] and not saved[FP.KeyString(loss.itemKey)] and not saved[FP.KeyString(outside.itemKey)])
+    list.ScrollBox.GetDataIndexBegin=function() return 2 end
+    list.ScrollBox.GetDataIndexEnd=function() return 2 end
+    AuctionHouseItemListMixin.OnScrollBoxScroll(list)
+    assert(saved[FP.KeyString(outside.itemKey)])
+    near(s.requests,0)
+    FP.scanner.nativeBrowseOwner,FP.scanner.nativeBrowseUsed=nil,nil
+end)
+
 test('auction profit filter excludes restricted gear wands bags and unsupported qualities', function()
     local s = AuctionSearchFixture()
     FACTS[11290] = {name='Greater Magic Wand',class=2,quality=2,level=20,equip='INVTYPE_RANGEDRIGHT'}

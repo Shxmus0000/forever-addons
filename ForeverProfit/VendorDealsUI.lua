@@ -66,15 +66,8 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     if not embedded then FP.Label(body, de and "Disenchanting deals" or "Vendor deals", 12, -10, 450, "GameFontNormalLarge", gold) end
     label(de and "Buy equipment for less than its expected disenchant material value, after the AH cut." or
         "Buy below vendor value, then collect the item and sell it to a merchant.", 12, -33, width(775), nil, muted)
-    if de then
-        f.quickScan = button("Quick scan", 12, -58, 104, FP.StartDisenchantBrowse)
-        f.quickScan:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Quick scan", "Browses weapons and armour and checks a shortlist of promising buyouts. Available during the full scan cooldown.")
-        end)
-        f.quickScan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    end
-    f.scan = button(de and "Scan equipment" or "Scan full AH", de and 125 or 12, -58, de and 111 or 145, start)
-    f.recheck = button("Recheck deals", de and 245 or 167, -58, de and 127 or 145, function()
+    f.scan = button(de and "Scan equipment" or "Scan full AH", 12, -58, 145, start)
+    f.recheck = button("Recheck deals", 167, -58, 145, function()
         recheck(nil, de and FP.db.settings.disenchantDealMaxUnitPrice or nil)
     end)
     f.scan:SetScript("OnEnter", function(self)
@@ -92,15 +85,18 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             (de and "Reuses material prices for up to 10 minutes and refreshes older prices before equipment." or "Use a full scan to discover new items."))
     end)
     f.recheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    f.stop = button("Stop", de and 381 or 322, -58, de and 60 or 80, function() FP.CancelScan() end)
+    f.stop = button("Stop", 322, -58, 80, function()
+        if de then FP.scanner.stopAutoGear = true end
+        FP.CancelScan()
+    end)
     if de then
-        f.recover = button("Recover gear", 450, -58, 113, FP.RecoverMissingDisenchantGear)
+        f.recover = button("Recover gear", 412, -58, 126, FP.RecoverMissingDisenchantGear)
         f.recover:SetScript("OnEnter", function(self)
             FP.ShowHelpTooltip(self, "Recover gear", "Checks missing gear that is new, cheaper, or due for a refresh. The addon can reuse recovered prices for up to 30 minutes. Buying takes priority, and you can stop and resume recovery.")
         end)
         f.recover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
-    f.lastScan = label("", de and 574 or 420, -65, width(de and 213 or 367), nil, muted)
+    f.lastScan = label("", de and 548 or 420, -65, width(de and 239 or 367), nil, muted)
     f.status = label("", 12, -89, width(775), nil, muted); f.status:SetWordWrap(false)
     label("Find", 12, -121, 35)
     f.search = FP.Entry(body, 49, y(-114), de and 103 or 135)
@@ -339,14 +335,13 @@ local function refresh(f)
         f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
     end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
-    if f.quickScan then f.quickScan:SetEnabled(FP.ahOpen and not running and not busy and FP.CanQuickDisenchantScan() and not FP.Call(InCombatLockdown)) end
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
     f.recheck:SetEnabled(FP.ahOpen and not running and not busy and (de and FP.HasDisenchantRecheck() or not de and FP.HasVendorRecheck()))
     f.stop:SetEnabled(running or FP.FullScanPending())
     if f.recover then f.recover:SetEnabled(FP.ahOpen and not running and not busy and FP.CanRecoverDisenchantGear()) end
     local status = FP.scanner.message
     if not FP.ahOpen then status = "Visit an auctioneer to scan or buy. These are cached opportunities."
-    elseif not running and not db and not FP.scanner.fullFailure and not (de and FP.scanner.quickGearUsed) then
+    elseif not running and not db and not FP.scanner.fullFailure and not (de and (FP.scanner.quickGearUsed or FP.scanner.nativeBrowseUsed)) then
         status = wait > 0 and ("Full scan is on cooldown for " .. math.ceil(wait / 60) .. " minutes.") or
             (de and "Scan equipment to compare weapons and armour with enchanting material prices." or
                 "Scan the full AH to discover items with buyouts below vendor value.")
