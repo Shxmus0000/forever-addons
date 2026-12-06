@@ -16,6 +16,12 @@ check(B.canWear(items[19972],ctx),"fishing reward in target plan")
 check(hunter(20).dual and hunter(20).skills[202]==225,"level twenty unlocks")
 local scope=B.enchantOptions(items[6469],18,ctx,profile,"PvP")[1]
 check(scope and scope.enchant.name=="Accurate Scope","level19 Venomstrike scope")
+local labels={}
+for _,enchant in ipairs(B.enchants) do labels[enchant.spell]=B.enchantLabel(enchant) end
+check(labels[25080]=="+15 Agility • Enchant Gloves - Superior Agility","glove bonus uses the actual stat value")
+check(labels[1213616]:find("+4 All Stats",1,true) and labels[1213616]:find("+15 Nature Resistance",1,true),"multi-effect enchant and resistance school")
+check(labels[13890]:find("+4% Movement Speed",1,true) and labels[13898]:find("Chance on hit for 40 Fire damage",1,true),"percent and conditional bonuses")
+check(labels[25079]:find("+35 Healing",1,true) and labels[25079]:find("+12 Spell damage",1,true),"distinct healing and damage amounts")
 local complete=B.buildSet(B.rankItems(ctx,profile,"PvP"),{})
 check(complete[13] and complete[14] and complete[13].item.id~=complete[14].item.id,"both hunter trinket slots")
 local constellation
@@ -37,7 +43,7 @@ ForeverSetBuilderDB.prices={}
 local state={}
 local plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
 check(plan.runs[1].group=="Wailing Caverns","group dungeon runs")
-check(#plan.enchants==1 and plan.enchants[1].enchant.name=="Accurate Scope","enchant plan")
+check(#plan.enchants==1 and plan.enchants[1].detail:find("+3 Ranged Weapon Damage • Accurate Scope",1,true),"enchant plan includes the scope bonus")
 check(plan.unknown>0 and plan.subtotal==0,"unknown prices cannot become free")
 local mats=B.recipes[4407].mats
 for _,r in ipairs(plan.shopping) do if r.editable then check(B.savePrice(r.key,"1.25"),"save unit price") end end
@@ -83,6 +89,17 @@ Click(panel.levelPicker.levels[29])
 check(panel.context:GetText():match("Target level 29"),"select any level")
 Click(panel.target)
 Click(panel.levelPicker.levels[19])
+for _,child in ipairs(panel.children) do
+    if child.item and child.row and child.row.item.slot==10 then Click(child); break end
+end
+local displayed
+for _,card in ipairs(panel.children) do
+    if card.enchant and card.row and card.row.enchant and card:IsShown() then
+        displayed=card.enchant:GetText()
+        check(displayed==labels[card.row.enchant.spell],"gear card shows its own enchant bonus")
+    end
+end
+check(displayed,"a gear recommendation displays an enchant")
 Click(panel.runButton)
 local window=panel.runWindow
 check(window:IsShown() and window.plan.runs[1],"open gear plan")
@@ -116,6 +133,18 @@ book.name:SetText("Hunter 19"); Click(book.save)
 local snap=ForeverSetBuilderDB.savedSets[1]
 check(book:IsVisible() and snap.name=="Hunter 19" and #snap.pieces>0,"named snapshot from gear")
 check(#ForeverSetBuilderShopping.Rows()==0 and next(snap.purchases),"saving and queuing are separate")
+-- Older snapshots store the enchant name in the detail and the exact spell in a separate table.
+local piece=book.rows[1].entry
+local oldDetail,oldEnchants=piece.detail,snap.enchants
+piece.detail="Enchant Bracer - Agility • Test source"
+local pieceKey=piece.slot.."/"..piece.id
+snap.enchants={[pieceKey]=1217203}
+book.render()
+check(book.rows[1].detail:GetText()=="+9 Agility • Enchant Bracer - Agility • Test source","saved enchant resolved by spell")
+snap.enchants[pieceKey]=1248497
+book.render()
+check(book.rows[1].detail:GetText()=="+5 Agility • Enchant Bracer - Agility • Test source","same-name enchant has a distinct bonus")
+piece.detail,snap.enchants=oldDetail,oldEnchants
 Click(book.list)
 local basket=ForeverSetBuilderShopping.Rows()
 check(#basket>0 and book.rows[1].entry.key and book.rows[1].icon.texture,"standalone purchase list")

@@ -1,4 +1,4 @@
-Forever Set Builder 1.13.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.14.0 | English launch catalogue | 6 December 2026
 
 QuestRoutes.lua supplements the generated starts with outdoor entrances and
 pickup instructions. Entrance coordinates and starter identities use QuestieDB

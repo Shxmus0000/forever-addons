@@ -101,7 +101,10 @@ def build(folder):
             elif kind==3:
                 for a in effects[arg]:
                     if a["Effect"]=="6":
-                        extract(int(a["EffectAura"]),int(a["EffectMiscValue_0"]),float(a["EffectBasePointsF"]),stats)
+                        aura, mask = int(a["EffectAura"]), int(a["EffectMiscValue_0"])
+                        extract(aura,mask,float(a["EffectBasePointsF"]),stats)
+                        if aura==22 and mask in SCHOOLS:
+                            out["resistance"]=("All Resistances" if mask==126 else SCHOOLS[mask].title()+" Resistance")
         if s==20034: stats["procStr"]=100
         if s==13898: stats["fireProc"]=40
         if not stats:continue

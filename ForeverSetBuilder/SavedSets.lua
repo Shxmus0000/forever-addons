@@ -1,5 +1,8 @@
 local _, B = ...
 
+local enchantsBySpell={}
+for _,enchant in ipairs(B.enchants) do enchantsBySpell[enchant.spell]=enchant end
+
 local function savedSets()
     ForeverSetBuilderDB=ForeverSetBuilderDB or {}
     ForeverSetBuilderDB.savedSets=ForeverSetBuilderDB.savedSets or {}
@@ -289,6 +292,14 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.delete:SetEnabled(own or false); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
         B.SuiteUI.selectButton(f.gear,not shopping); B.SuiteUI.selectButton(f.shop,shopping)
         local rows=s and (shopping and combined(s) or s.pieces) or {}
+        local enchants={}
+        if s and not shopping then
+            -- Saved snapshots include the spell ID even when the detail stores only its name.
+            for key,spell in pairs(s.enchants or {}) do
+                local slot=tonumber(key:match("^(%d+)/"))
+                if slot then enchants[slot]=enchantsBySpell[spell] end
+            end
+        end
         local pages=math.max(1,math.ceil(#rows/6))
         page=math.max(1,math.min(page,pages)); f.page:SetText(page.." / "..pages)
         f.prev:SetEnabled(page>1); f.next:SetEnabled(page<pages)
@@ -299,7 +310,12 @@ function B.createSavedSets(parent,label,button,surface,restore)
             if e then
                 r.icon:SetTexture(B.itemIcon(e.id,e.icon))
                 r.title:SetText((e.acquired and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or "")..(shopping and e.quantity.." × " or "")..e.title)
-                r.detail:SetText(e.detail)
+                local enchant=enchants[e.slot]
+                local detail=e.detail
+                if enchant and detail:sub(1,#enchant.name)==enchant.name then
+                    detail=B.enchantLabel(enchant)..detail:sub(#enchant.name+1)
+                end
+                r.detail:SetText(detail)
                 r.mark:SetShown(shopping and own); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
                 r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)
             end

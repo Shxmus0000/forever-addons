@@ -92,7 +92,7 @@ local function showTip(owner,row,loaded)
     if row.item.gate then GameTooltip:AddLine("Requires "..row.item.gate,1,.76,.4,true) end
     if row.enchant then
         GameTooltip:AddLine("Recommended enchant",unpack(gold))
-        GameTooltip:AddLine(row.enchant.name,1,1,1,true)
+        GameTooltip:AddLine(B.enchantLabel(row.enchant),1,1,1,true)
         GameTooltip:AddLine(row.enchant.route,.78,.82,.85,true)
     end
     GameTooltip:AddLine("Why this score",unpack(gold))
@@ -179,7 +179,7 @@ local function draw()
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
             card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
             card.enchantIcon:SetTexture(row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
-            card.enchant:SetText(row.enchant and row.enchant.name or "No scored permanent enchant")
+            card.enchant:SetText(row.enchant and B.enchantLabel(row.enchant) or "No scored permanent enchant")
             card:Show()
         else card:Hide() end
     end

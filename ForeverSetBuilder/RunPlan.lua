@@ -162,7 +162,8 @@ function B.runPlan(set,ctx,profile,mode,state)
                 local enchantKey=gearKey.."/"..enchant.spell
                 entry.key,entry.enchant,entry.done=enchantKey,enchant,state.done[enchantKey]
                 local recipe=enchant.kit and B.recipes[enchant.kit]
-                entry.detail=enchant.name.."\n"..enchant.route
+                local label=B.enchantLabel(enchant)
+                entry.detail=label.."\n"..enchant.route
                 local mats=enchant.mats or (recipe and recipe.mats)
                 entry.detail=entry.detail.."\n"..reagentText(mats)
                 if enchant.fee then entry.detail=entry.detail.."\nListed turn-in fee "..B.money(enchant.fee).."; helper level 50+" end
@@ -171,7 +172,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                     elseif enchant.kit then product(enchant.kit,1) end
                     if enchant.fee then add("fee:"..enchant.spell,nil,"Libram turn-in fee",1,enchant.route,"fee",enchant.fee) end
                     if not enchant.skill then
-                        add("service:"..enchant.spell,nil,"Application • "..enchant.name,1,
+                        add("service:"..enchant.spell,nil,"Application • "..label,1,
                             "Crafter's fee / tip per application. Enter 0 for a free service.","service")
                     end
                 end

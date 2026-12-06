@@ -157,6 +157,36 @@ local statNames={str="Strength",agi="Agility",sta="Stamina",int="Intellect",spi=
     blockValue="Block value",spiritUtility="Spirit regen estimate",heal="Healing",spell="Spell damage",
     power="Spell power",mp5="Mana per 5 sec"}
 
+local enchantFormats={
+    dodgePct="+%g%% Dodge", speed="+%g%% Movement Speed", crit="+%g%% Critical Strike",
+    spellCrit="+%g%% Spell Critical Strike", defense="+%g Defense", damage="+%g Weapon Damage",
+    fireProc="Chance on hit for %g Fire damage", procStr="Chance on hit for +%g Strength",
+    arcane="+%g Arcane Spell Damage", fire="+%g Fire Spell Damage", frost="+%g Frost Spell Damage",
+    holy="+%g Holy Spell Damage", nature="+%g Nature Spell Damage", shadow="+%g Shadow Spell Damage",
+}
+local primary={str=true,agi=true,sta=true,int=true,spi=true}
+
+function B.enchantLabel(enchant)
+    local stats=enchant.stats or {}
+    local all=stats.str and stats.str==stats.agi and stats.str==stats.sta and stats.str==stats.int and stats.str==stats.spi
+    local bonuses={}
+    if all then bonuses[1]=("+%g All Stats"):format(stats.str) end
+    for key,value in pairs(stats) do
+        if not (all and primary[key]) and not (key=="spellCrit" and value==stats.crit) then
+            local format=enchantFormats[key]
+            local name=statNames[key] or key
+            if key=="resist" then name=enchant.resistance or "Resistance" end
+            if key=="damage" and enchant.kit then format="+%g Ranged Weapon Damage" end
+            bonuses[#bonuses+1]=format and format:format(value) or ("+%g %s"):format(value,name)
+        end
+    end
+    if #bonuses==0 then return enchant.name end
+    table.sort(bonuses)
+    -- Libram variants already have their stat in parentheses in the catalogue name.
+    local name=enchant.name:gsub(" %([^()]+ %+[%.%d]+%)$","")
+    return table.concat(bonuses,", ").." • "..name
+end
+
 function B.addGearStats(tooltip,stats)
     local lines={}
     for key,value in pairs(stats or {}) do
