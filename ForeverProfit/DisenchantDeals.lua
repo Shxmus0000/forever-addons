@@ -577,16 +577,27 @@ function FP.DisenchantDealsTick()
     end
 end
 
+function FP.ParseDisenchantReturn(value)
+    local percent = tonumber(value)
+    if FP.Finite(percent) and percent >= 0 and percent <= 10000 then return percent end
+end
+
+function FP.DisenchantReturnPercent(profit, cost)
+    return profit * 100 / cost
+end
+
 function FP.DisenchantDealRows(search, minimum, affordable, cap, wheel)
     local db = database()
     local source, rows = FP.DealDisplayRows("disenchantDeals"), {}
     search = (search or ""):lower(); minimum = FP.Finite(minimum) and math.max(0, minimum) or 0
     local money = FP.Call(GetMoney) or 0
+    local minimumReturn = FP.db.settings.disenchantWheelMinReturn
     for _, row in pairs(source) do
         if not row.ownershipUnverified and row.cut == FP.db.settings.cut and time() <= row.validUntil and
             not recoveredEmptySince(db, row.itemID, row.at) and
             FP.Positive(row.averageProfit) and row.averageProfit >= minimum and (not cap or row.unit <= cap) and
-            (not wheel or (row.unitPurchaseQuantity == 1 and row.unit <= money)) and
+            (not wheel or (row.unitPurchaseQuantity == 1 and row.unit <= money and
+                FP.DisenchantReturnPercent(row.averageProfit, row.unit) >= minimumReturn)) and
             (search == "" or row.name:lower():find(search, 1, true)) and (not affordable or row.minimumCost <= money) and
             FP.DisenchantEligibility(row.key, row.link, nil, "cached") == true and FP.LiveDisenchantRowCurrent(row) then rows[#rows + 1] = row end
     end

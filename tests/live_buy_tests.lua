@@ -257,6 +257,8 @@ end)
 test('a wheel price check can take priority over a background recheck without replacing it',function()
     NewAH();FP.ahAttached=nil
     local s=ConcurrentDealBuyFixture('disenchant')
+    -- Make the cached 300c gear deal qualify at the default 25% return floor.
+    save(10940,200);FP.DisenchantDealsTick()
     FP.db.settings.disenchantWheelBuy=false;FP.lastBuySearch=nil;FP.recentDisenchantQuotes={}
     FP.Navigate('deals','disenchant')
     local f=AuctionHouseFrame.ForeverProfitDeals.disenchant

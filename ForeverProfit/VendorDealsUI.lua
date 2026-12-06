@@ -25,7 +25,7 @@ local function age(at)
 end
 
 local function buyTop(f)
-    if f.capError or not FP.db.settings.disenchantWheelBuy then return end
+    if f.capError or f.returnError or f.minReturn:HasFocus() or not FP.db.settings.disenchantWheelBuy then return end
     if f.page ~= 1 then
         f.page, f.selected = 1, nil
         FP.RefreshVendorDealsUI()
@@ -147,6 +147,30 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             FP.ShowHelpTooltip(self, "Maximum buyout per item", "The table updates as you type. The scan checks matching prices first. 0.25 means 25 silver per item. Clear the field to include every price.")
         end)
         f.cap:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.returnLabel = label("Min return %", 467, -121, 73)
+        f.minReturn = FP.Entry(body, 542, y(-114), 43)
+        f.minReturn:SetMaxLetters(7)
+        f.appliedReturn = FP.db.settings.disenchantWheelMinReturn
+        f.minReturn:SetText(tostring(f.appliedReturn))
+        local function applyReturn(self)
+            local value = FP.ParseDisenchantReturn(self:GetText())
+            f.returnError = not value and "Enter a minimum return from 0 to 10000 percent." or nil
+            if value and value ~= f.appliedReturn then
+                f.appliedReturn, f.page, f.selected = value, 1, nil
+                FP.SetDisenchantWheelMinReturn(value)
+            end
+            FP.RefreshVendorDealsUI()
+            return value ~= nil
+        end
+        f.minReturn:SetScript("OnEnterPressed", function(self) if applyReturn(self) then self:ClearFocus() end end)
+        f.minReturn:SetScript("OnEditFocusLost", applyReturn)
+        f.minReturn:SetScript("OnEscapePressed", function(self)
+            self:SetText(tostring(f.appliedReturn)); self:ClearFocus()
+        end)
+        f.minReturn:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Minimum estimated return", "Expected profit after the AH cut as a percentage of your buyout. Enter 25 to require at least 25s estimated profit on a 1g buyout. Enter 0 to clear this filter.")
+        end)
+        f.minReturn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.wheel = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
         f.wheel:SetSize(26, 26); f.wheel:SetPoint("TOPLEFT", 600, y(-142))
         f.wheelLabel = label("Scroll buys one", 629, -148, 130)
@@ -192,8 +216,10 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     local columns = de and {{"ITEM", 18, 250}, {"BUYOUT / ITEM", 290, 108}, {"DE NET / ITEM", 410, 108},
         {"AVG PROFIT / DE", 530, 118}, {"EST. / 100", 660, width(123)}} or
         {{"ITEM", 18, 300}, {"BUYOUT / ITEM", 330, 135}, {"VENDOR / ITEM", 480, 135}, {"PROFIT / ITEM", 630, width(155)}}
-    for _, spec in ipairs(columns) do
-        label(spec[1], spec[2], -174, spec[3], nil, gold):SetWordWrap(false)
+    for index, spec in ipairs(columns) do
+        local column = label(spec[1], spec[2], -174, spec[3], nil, gold)
+        column:SetWordWrap(false)
+        if de and index == #columns then f.returnHeader = column end
     end
     f.rows = {}
     if de then
@@ -309,12 +335,18 @@ local function refresh(f)
     end
     local wheel = de and FP.db.settings.disenchantWheelBuy == true
     if de then
+        local minimumReturn = FP.db.settings.disenchantWheelMinReturn
+        if f.appliedReturn ~= minimumReturn then
+            f.appliedReturn, f.returnError, f.page, f.selected = minimumReturn, nil, 1, nil
+            f.minReturn:SetText(tostring(minimumReturn))
+        end
         if f.appliedWheel ~= wheel then
             f.appliedWheel, f.page, f.selected = wheel, 1, nil
             f.wheel:SetChecked(wheel)
         end
-        f.affordable:SetChecked(wheel or affordable)
-        f.affordable:SetEnabled(not wheel)
+        f.affordable:SetShown(not wheel); f.affordableLabel:SetShown(not wheel)
+        f.minReturn:SetShown(wheel); f.returnLabel:SetShown(wheel)
+        f.returnHeader:SetText(wheel and "EST. RETURN" or "EST. / 100")
         f.sort:SetEnabled(not wheel)
     end
     local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), minimum, affordable, cap, wheel)
@@ -369,7 +401,7 @@ local function refresh(f)
         f.buyTop:SetText(confirm and "Click WoW Buyout" or busy and "Waiting for purchase..." or
             waiting and "Checking top deal..." or f.page > 1 and "Back to top deal" or
             ready and "Ready: scroll to buy" or not f.topDeal and preview and "Checking materials..." or "Scroll to check price")
-        f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and
+        f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not f.returnError and not busy and not waiting and
             (f.topDeal ~= nil or f.wheelCandidate ~= nil) and not FP.Call(InCombatLockdown))
     end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
@@ -391,7 +423,7 @@ local function refresh(f)
     end
     local buyer = FP.dealBuy
     if de and wheel and FP.ahOpen and buyer and buyer.inline and FP.DealBuyBusy() and buyer.message then status = buyer.message end
-    f.status:SetText(f.capError or f.inputError or status)
+    f.status:SetText(f.capError or (wheel and f.returnError) or f.inputError or status)
     local pageSize = f.pageSize
     local pages = math.max(1, math.ceil(count / pageSize))
     -- Follow the selected identity when new results change the sort order.
@@ -420,7 +452,10 @@ local function refresh(f)
             button.available:SetText((row.liveScan and "Found: " or "At price: ") .. availableText(row))
             button.vendor:SetText(FP.MoneyText(de and row.estimate.net or row.unitVendor, de and "estimate" or "price"))
             button.profit:SetText(FP.ProfitText(de and row.averageProfit or row.unitProfit))
-            if de then button.profit100:SetText(FP.ProfitText(row.profit100)) end
+            if de then
+                button.profit100:SetText(wheel and FP.ProfitPercent(FP.DisenchantReturnPercent(row.averageProfit, row.unit)) or
+                    FP.ProfitText(row.profit100))
+            end
         end
     end
     f.previous:SetEnabled(f.page > 1); f.next:SetEnabled(f.page < pages)
@@ -429,7 +464,7 @@ local function refresh(f)
     if row and de then
         local note = stackNote(row)
         f.details:SetText("Buyout / item: " .. FP.CostText(row.unit) .. " / DE net: " .. FP.MoneyText(row.estimate.net, "estimate") ..
-            "\nAvg profit / DE: " .. FP.ProfitText(row.averageProfit) .. " / " .. FP.ProfitPercent(row.averageProfit / row.unit * 100) ..
+            "\nAvg profit / DE: " .. FP.ProfitText(row.averageProfit) .. " / " .. FP.ProfitPercent(FP.DisenchantReturnPercent(row.averageProfit, row.unit)) ..
             "\nEst. profit / 100: " .. FP.ProfitText(row.profit100) .. " / same unit prices" ..
             "\n" .. (row.liveScan and FP.ColorText(row.cachedMaterials and "Live estimate / includes cached material prices." or
                 "Live estimate / prices and quantities may change.", "warning") or
@@ -468,13 +503,10 @@ end
 function FP.VisibleDisenchantWheelTop()
     local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
     local embedded = host and host.disenchant
-    if embedded and embedded:IsVisible() then
-        if not embedded.capError and not embedded.cap:HasFocus() then return embedded.topDeal, embedded.wheelCandidate end
-        return
-    end
-    local standalone = FP.frame and FP.frame.disenchantDeals
-    if standalone and standalone:IsVisible() and not standalone.capError and not standalone.cap:HasFocus() then
-        return standalone.topDeal, standalone.wheelCandidate
+    local panel = embedded and embedded:IsVisible() and embedded or FP.frame and FP.frame.disenchantDeals
+    if panel and panel:IsVisible() and not panel.capError and not panel.cap:HasFocus() and
+        not panel.returnError and not panel.minReturn:HasFocus() then
+        return panel.topDeal, panel.wheelCandidate
     end
 end
 

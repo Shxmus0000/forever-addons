@@ -520,13 +520,27 @@ function FP.DisenchantWheelWaiting()
     return (job and job.wheelReceipt ~= nil) or (scan and scan.wheelCheck == true)
 end
 
+function FP.SetDisenchantWheelMinReturn(value)
+    FP.db.settings.disenchantWheelMinReturn = value
+    local job = FP.dealBuy
+    local pending = job and job.inline and job.pending
+    if pending and not pending.submitted then
+        local cost = pending.offer.buyoutAmount
+        if FP.DisenchantReturnPercent(job.displayedNet - cost, cost) < value then
+            FP.StopDealBuy("That buyout no longer meets your minimum return.")
+        end
+    end
+end
+
 local function wheelOffer(row, request)
     if row.needsRecheck or not row.estimate or not FP.Positive(row.unit) then return end
     local recent = wheelQuote(row.identity)
     local rows = recentRows(request, recent, true)
     local result = rows and estimate(request)
     local minimum = FP.db.settings.disenchantDealMinUnitProfit or 0
-    if not result or result.net ~= row.estimate.net or result.net - row.unit < minimum then return end
+    if not result or result.net ~= row.estimate.net then return end
+    local profit = result.net - row.unit
+    if profit < minimum or FP.DisenchantReturnPercent(profit, row.unit) < FP.db.settings.disenchantWheelMinReturn then return end
     local plan = FP.DealPurchasePlan(rows, row.key, result.net, 1, FP.Call(GetMoney), request.attempted, nil, request.maxUnitPrice)
     local offer = plan.items[1]
     if offer and offer.buyoutAmount == row.unit then return offer, recent end

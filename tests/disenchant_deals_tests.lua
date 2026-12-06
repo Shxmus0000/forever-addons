@@ -101,6 +101,12 @@ test('DE per-item settings do not reuse aggregate minimums and survive initializ
     near(FP.db.settings.disenchantDealMinUnitProfit,50);assert(FP.db.settings.disenchantDealSort=='cost')
     FP.db.settings.disenchantDealMinUnitProfit=0/0;FP.db.settings.disenchantDealSort={};FP.Init()
     near(FP.db.settings.disenchantDealMinUnitProfit,0);assert(FP.db.settings.disenchantDealSort=='profit')
+    FP.db.settings.disenchantWheelMinReturn=nil;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,25)
+    FP.db.settings.disenchantWheelMinReturn=0;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,0)
+    FP.db.settings.disenchantWheelMinReturn=math.huge;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,25)
 end)
 
 test('DE deals exclude bid-only equal net value and losses',function()

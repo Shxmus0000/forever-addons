@@ -74,6 +74,20 @@ test('Quick scan keeps stale material values out of the shortlist after a refres
     s.cleanup()
 end)
 
+test('Quick scan spends its exact searches on gear that meets the wheel return floor',function()
+    local s=quickFixture()
+    FP.db.settings.disenchantWheelBuy=true
+    FP.db.settings.disenchantDealMaxUnitPrice=nil
+    FP.SetDisenchantWheelMinReturn(25)
+    FACTS[90002]={name='Second armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    assert(FP.StartDisenchantBrowse());s.tick()
+    s.browseRows,s.browseFull={browseItem(90001,300),browseItem(90002,200)},true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick()
+    local targets=FP.scanner.job.targets
+    near(#targets,1);near(targets[1].itemID,90002)
+    FP.db.settings.disenchantWheelBuy=false;s.cleanup()
+end)
+
 test('Quick scan retries cold item metadata before deciding which materials to price',function()
     local s=quickFixture()
     local facts=FACTS[90001]

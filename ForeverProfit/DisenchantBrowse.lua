@@ -234,6 +234,7 @@ local function startChecks(job)
         end
     end
     local minimum = settings.disenchantDealMinUnitProfit or 0
+    local minimumReturn = settings.disenchantWheelBuy and settings.disenchantWheelMinReturn or 0
     table.sort(job.candidates, function(a, b)
         if a.profit ~= b.profit then return a.profit > b.profit end
         if a.price ~= b.price then return a.price < b.price end
@@ -243,9 +244,10 @@ local function startChecks(job)
     local equipment, selected = {}, {}
     for _, candidate in ipairs(job.candidates) do
         local itemID = candidate.itemID
-        if candidate.browseLead and candidate.profit < minimum then
+        local qualifies = candidate.profit >= minimum and FP.DisenchantReturnPercent(candidate.profit, candidate.price) >= minimumReturn
+        if candidate.browseLead and not qualifies then
             FP.MarkDisenchantBrowseChecked(candidate.identity, candidate.browseLead, false)
-        elseif candidate.profit >= minimum and (selected[itemID] or 0) < 2 then
+        elseif qualifies and (selected[itemID] or 0) < 2 then
             equipment[#equipment + 1] = candidate
             selected[itemID] = (selected[itemID] or 0) + 1
             if #equipment == CHECK_LIMIT then break end
