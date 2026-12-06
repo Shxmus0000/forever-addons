@@ -1,5 +1,5 @@
 local _, FP = ...
-local QUOTE_AGE, ACK_TIMEOUT = 30, 12
+local QUOTE_AGE, ACK_TIMEOUT, AUTO_WHEEL_CHECK_GAP = 30, 12, 1.5
 local liveRows
 FP.dealBuyLimit = 200
 
@@ -512,21 +512,35 @@ function FP.CheckDisenchantWheelTop(row)
         FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
     local recent = wheelQuote(row.identity)
     local request = {identity = row.identity, key = row.key, link = row.link, mode = "disenchant", commodity = false}
-    if not row.needsRecheck and recentRows(request, recent) then return end
+    local rows = not row.needsRecheck and recentRows(request, recent)
+    if rows then
+        local attempts = FP.dealBuyAttempts
+        local excluded = attempts and current(attempts) and attempts.ids
+        local plan = FP.DealPurchasePlan(rows, row.key, row.estimate.net, 1, FP.Call(GetMoney), excluded, nil,
+            FP.db.settings.disenchantDealMaxUnitPrice)
+        if plan.items[1] and plan.items[1].buyoutAmount == row.unit then return true end
+    end
     return recheckWheelDeal(request)
 end
 
 local function prepareScanWheelTop()
     local scan = FP.scanner.job
-    if not scan or not scan.equipmentOnly or not scan.liveDeals or FP.DisenchantWheelWaiting() then return end
-    -- Warm the first visible result for each cap once. Streaming rank changes
-    -- remain local; later checks belong to a scroll or a purchase receipt.
-    local cap = FP.db.settings.disenchantDealMaxUnitPrice or false
-    if scan.preparedWheelCap == cap then return end
+    if not scan or scan.kind ~= "full" or not scan.liveDeals or not FP.db.settings.disenchantWheelBuy or FP.DisenchantWheelWaiting() or
+        FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
     local row = FP.VisibleDisenchantWheelTop()
-    if row and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and not FP.Call(InCombatLockdown) then
-        scan.preparedWheelCap = cap
-        FP.CheckDisenchantWheelTop(row)
+    if not row then return end
+    local now = GetTime()
+    if now < (scan.nextWheelAutoCheck or 0) then return end
+    -- A newly promoted variant can use the separate exact-search lane while the
+    -- snapshot keeps reading. Remember attempted prices so old preview rows
+    -- do not start another check every time their rank changes.
+    scan.wheelCheckedPrices = scan.wheelCheckedPrices or {}
+    if scan.wheelCheckedPrices[row.identity] == row.unit or
+        FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then return end
+    local ready, check = FP.CheckDisenchantWheelTop(row)
+    if ready then
+        scan.wheelCheckedPrices[row.identity] = row.unit
+        if check then scan.nextWheelAutoCheck = now + AUTO_WHEEL_CHECK_GAP end
     end
 end
 

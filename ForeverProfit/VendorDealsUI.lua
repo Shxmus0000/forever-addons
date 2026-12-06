@@ -153,7 +153,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             if self:GetChecked() then FP.CheckDisenchantWheelTop(f.topDeal) end
         end)
         f.wheel:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Deals are ranked by expected profit per item. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
+            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Full scans precheck newly promoted deals as they appear. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
         end)
         f.wheel:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.buyTop = button("Scroll to buy top", 408, -141, 175, function() buyTop(f) end)

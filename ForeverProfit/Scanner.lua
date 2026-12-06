@@ -504,6 +504,14 @@ function FP.StartTargetScan(scope, recipeID, options)
     return true, job
 end
 
+local function stopTargetRecheck(job, message)
+    if job == S.purchaseJob and job.wheelCheck then
+        job.message, S.purchaseJob = message, nil
+        FP.ReleasePurchaseScanHold()
+        FP.RefreshVendorDealsUI()
+    else FP.CancelScan(message) end
+end
+
 local function advance(success, reason)
     local job = searchJob()
     if not job or job.kind ~= "targets" then return end
@@ -523,7 +531,7 @@ local function advance(success, reason)
     -- Progress text is cheap; the normal UI refresh updates prices in batches.
     searchStatus(job, string.format("Scanning: %d / %d finished, %d unavailable.", job.index, #job.targets, job.failures))
     if dealRecheck(job) and job.consecutiveFailures >= 3 then
-        FP.CancelScan("Recheck stopped after 3 failed items. Previous prices kept; you can retry without a full scan.")
+        stopTargetRecheck(job, "Recheck stopped after 3 failed items. Previous prices kept; you can retry without a full scan.")
     end
 end
 
@@ -1309,7 +1317,7 @@ end
 
 local function targetTick(job, now, api)
     if dealRecheck(job) and now - (job.lastProgress or now) > 90 then
-        FP.CancelScan("Recheck stopped because the AH made no progress for 90 seconds. Previous prices kept; retry without a full scan.")
+        stopTargetRecheck(job, "Recheck stopped because the AH made no progress for 90 seconds. Previous prices kept; retry without a full scan.")
         return
     end
     if job.deadline and now > job.deadline then targetFailed(job, "The item response was incomplete or timed out."); return end
