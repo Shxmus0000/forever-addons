@@ -223,6 +223,42 @@ local function evaluate(db, group, getPrice)
     return row
 end
 
+local function updateDealRow(db, identity, group)
+    local row, reason, loading = evaluate(db, group)
+    -- A missing tooltip can be temporary. Keep the previous quote labelled
+    -- for recheck until metadata recovers or a new valuation replaces it.
+    if row or not loading then db.rows[identity] = row
+    elseif db.rows[identity] then db.rows[identity].updating = true end
+    db.unresolved[identity] = reason and (loading and "Item data loading" or
+        (reason:find("Scan missing", 1, true) and "Material prices needed" or nil)) or nil
+    if row then
+        db.nextExpiry = math.min(db.nextExpiry or row.validUntil, row.validUntil)
+        db.watch[identity] = {key = group.key, link = group.link, materialIDs = group.materialIDs, profit = row.averageProfit}
+    end
+    return row, loading
+end
+
+function FP.RefreshCheckedDisenchantDeal(identity)
+    local db = database()
+    local group = db and db.groups[identity]
+    if group then updateDealRow(db, identity, group) end
+    FP.RefreshVendorDealsUI()
+end
+
+function FP.RecordDisenchantWheelCopy(identity, checkedGroup, unit)
+    local db = database()
+    local group = db and db.groups[identity]
+    local first = group and group.levels and group.levels[1]
+    if not first or group ~= checkedGroup or first.unit ~= unit or first.quantity <= 1 then return false end
+    -- The receipt proves this exact unit left the checked band. A separate
+    -- live cache read has already verified at least one other single at it.
+    first.quantity, group.quantity = first.quantity - 1, group.quantity - 1
+    group.needsRecheck = nil
+    local row = updateDealRow(db, identity, group)
+    FP.RefreshVendorDealsUI()
+    return row ~= nil and row.unit == unit and row.unitPurchaseQuantity == 1
+end
+
 function FP.QueueLiveDisenchant(db, identity)
     if db.queued[identity] then return end
     db.tail = db.tail + 1; db.tasks[db.tail], db.queued[identity] = identity, true
@@ -373,18 +409,7 @@ function FP.DisenchantDealsTick()
                 -- Waiting behind other equipment must not consume this item's
                 -- metadata retry allowance before its first read.
                 task.expires = task.expires or now + 20
-                local row, reason, loading = evaluate(db, group)
-                -- A temporarily unavailable tooltip is not evidence that a
-                -- previously confirmed deal disappeared. Keep it labelled for
-                -- recheck until metadata recovers, expires, or rules reject it.
-                if row or not loading then db.rows[task.id] = row
-                elseif db.rows[task.id] then db.rows[task.id].updating = true end
-                db.unresolved[task.id] = reason and (loading and "Item data loading" or (reason:find("Scan missing", 1, true) and "Material prices needed" or nil)) or nil
-                if row then
-                    db.nextExpiry = math.min(db.nextExpiry or row.validUntil, row.validUntil)
-                    db.watch[task.id] = {key = group.key, link = group.link, materialIDs = group.materialIDs,
-                        profit = row.averageProfit}
-                end
+                local row, loading = updateDealRow(db, task.id, group)
                 if loading and now < task.expires then
                     task.due, retry = now + 1, true
                 end
@@ -402,17 +427,18 @@ function FP.DisenchantDealsTick()
     if changed and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
 end
 
-function FP.DisenchantDealRows(search, minimum, affordable, cap)
+function FP.DisenchantDealRows(search, minimum, affordable, cap, wheel)
     local source, rows = FP.DealDisplayRows("disenchantDeals"), {}
     search = (search or ""):lower(); minimum = FP.Finite(minimum) and math.max(0, minimum) or 0
     local money = FP.Call(GetMoney) or 0
     for _, row in pairs(source) do
         if not row.ownershipUnverified and row.cut == FP.db.settings.cut and time() <= row.validUntil and
             FP.Positive(row.averageProfit) and row.averageProfit >= minimum and (not cap or row.unit <= cap) and
+            (not wheel or (row.unitPurchaseQuantity == 1 and row.unit <= money)) and
             (search == "" or row.name:lower():find(search, 1, true)) and (not affordable or row.minimumCost <= money) and
             FP.DisenchantEligibility(row.key, row.link, nil, "cached") == true and FP.LiveDisenchantRowCurrent(row) then rows[#rows + 1] = row end
     end
-    local sort = FP.db.settings.disenchantDealSort
+    local sort = wheel and "profit" or FP.db.settings.disenchantDealSort
     table.sort(rows, function(a, b)
         if sort == "cost" and a.unit ~= b.unit then return a.unit < b.unit end
         if sort == "name" and a.name ~= b.name then return a.name < b.name end

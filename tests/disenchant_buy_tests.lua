@@ -21,8 +21,9 @@ function DealBuyFixture(listings)
     GetMoney=function() return s.balance end
     C_AuctionHouse.IsThrottledMessageSystemReady=function() return s.ready end
     C_AuctionHouse.HasFullItemSearchResults=function() return s.full end
-    C_AuctionHouse.GetNumItemSearchResults=function() return #s.listings end
-    C_AuctionHouse.GetItemSearchResultInfo=function(_,i) if s.missing~=i then return s.listings[i] end end
+    local function listingsFor(k) return k.itemID==90001 and s.listings or s.otherListings or {} end
+    C_AuctionHouse.GetNumItemSearchResults=function(k) return #listingsFor(k) end
+    C_AuctionHouse.GetItemSearchResultInfo=function(k,i) if s.missing~=i then return listingsFor(k)[i] end end
     C_AuctionHouse.GetAuctionInfoByID=function() return {itemKey=s.key} end
     C_AuctionHouse.HasFullCommoditySearchResults=function() return true end
     C_AuctionHouse.GetNumCommoditySearchResults=function() return 1 end
@@ -79,7 +80,7 @@ function DealBuyFixture(listings)
             if not scan then break end
             if scan.current and scan.sent then
                 local k=scan.current.key
-                if k.itemID==90001 then FP.SearchEvent(k,false) else FP.SearchEvent(k.itemID,true) end
+                if k.itemID==90001 or k.itemID==90002 then FP.SearchEvent(k,false) else FP.SearchEvent(k.itemID,true) end
             end
             s.tick()
         end
@@ -426,13 +427,80 @@ test('a single enabled scroll submits exactly one matching DE buyout without ope
     FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
 end)
 
-test('scrolling a changed DE buyout refreshes and reranks the table without submitting a purchase',function()
+test('turning on the DE wheel refreshes an old material before checking the top equipment',function()
     local s,f=wheelFixture()
-    FACTS[90002]={name='Second deal',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-31
+    local queries=#s.counts
+    f.wheel:SetChecked(true); Click(f.wheel)
+    assert(FP.DisenchantWheelWaiting())
+    s.responses(); s.tick()
+    near(#s.counts,queries+2); near(s.counts[queries+1],10940); near(s.counts[queries+2],90001)
+    near(#s.buys,0)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1); near(#s.buys,1)
+    FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+local function secondWheelDeal(s)
+    FACTS[90002]={name='A second deal',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
     local other=key(90002,20)
+    local listing=offer(201,225)
+    listing.itemKey,listing.itemLink=other,'item:90002'
+    s.otherListings={listing}
     local scan=FP.NewDisenchantDealScan()
     FP.CollectDisenchantDeal(scan,other,'item:90002',1,225,false)
     FP.CommitDisenchantDeals(scan,FP.KeyString(other)); FP.DisenchantDealsTick()
+end
+
+test('wheel buys the displayed top through receipt and valuation updates, then checks the promoted deal',function()
+    local s,f=wheelFixture({offer(101,200),offer(102,200),offer(103,250)})
+    secondWheelDeal(s)
+    FP.db.settings.disenchantDealSort='name'; FP.RefreshVendorDealsUI()
+    near(f.rows[1].data.itemID,90002)
+    f.wheel:SetChecked(true); Click(f.wheel)
+    near(f.rows[1].data.itemID,90001); near(f.rows[1].data.unitAvailable,2)
+    local queries=#s.counts
+    f.rows[1].data.updating=true
+    local hovered=f.rows[2]
+    hovered:GetScript('OnMouseWheel')(hovered,-1)
+    near(#s.buys,1); near(s.buys[1].id,101)
+    s.ack(101); s.ack(101); s.tick()
+    near(#s.counts,queries); near(#s.buys,1); near(f.rows[1].data.unitAvailable,1)
+    assert(not FP.DisenchantWheelWaiting() and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,2); near(s.buys[2].id,102); near(s.buys[2].price,200)
+    s.ack(102); s.tick(); assert(FP.DisenchantWheelWaiting())
+    hovered:GetScript('OnMouseWheel')(hovered,-1); near(#s.buys,2)
+    s.responses(); s.responses()
+    near(#s.counts,queries+2); near(s.counts[queries+1],90001); near(s.counts[queries+2],90002)
+    near(f.rows[1].data.itemID,90002); near(f.rows[2].data.unit,250); near(#s.buys,2)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1); near(#s.buys,3); near(s.buys[3].id,201)
+    assert(FP.db.settings.disenchantDealSort=='name')
+    FP.db.settings.disenchantDealSort='profit'; FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('wheel keeps a grouped equipment price ready only when a different auction ID is available',function()
+    local s,f=wheelFixture({offer(101,200),offer(102,250)})
+    FACTS[90001].stackSize=1
+    s.listings[1].quantity=3
+    assert(FP.RecheckDisenchantDeals(s.identity)); s.responses(); s.tick()
+    near(f.rows[1].data.unitAvailable,3); near(f.rows[1].data.unitPurchaseQuantity,1)
+    f.wheel:SetChecked(true); Click(f.wheel)
+    local queries=#s.counts
+    local wheel=f.buyTop:GetScript('OnMouseWheel')
+    wheel(f.buyTop,-1); near(#s.buys,1); near(s.buys[1].id,101)
+    s.ack(101)
+    table.insert(s.listings,1,offer(103,200,2)); s.tick()
+    near(#s.counts,queries); near(f.rows[1].data.unitAvailable,2)
+    wheel(f.buyTop,-1); near(#s.buys,2); near(s.buys[2].id,103)
+    s.ack(103)
+    table.insert(s.listings,1,offer(103,200)); s.tick()
+    assert(FP.DisenchantWheelWaiting()); near(#s.buys,2)
+    FP.CancelScan(); FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('scrolling a changed DE buyout refreshes and reranks the table without submitting a purchase',function()
+    local s,f=wheelFixture()
+    secondWheelDeal(s)
     near(f.rows[1].data.itemID,90001); near(f.rows[2].data.itemID,90002)
     f.wheel:SetChecked(true); Click(f.wheel)
     s.listings[1].buyoutAmount=280
@@ -446,8 +514,9 @@ end)
 
 test('scrolling a whole-stack DE deal cannot buy extra items',function()
     local s,f=wheelFixture({offer(101,600,3),offer(102,250)})
-    f.wheel:SetChecked(true); Click(f.wheel)
     near(f.rows[1].data.unitPurchaseQuantity,3)
+    f.wheel:SetChecked(true); Click(f.wheel)
+    assert(not f.rows[1].data and not f.buyTop.enabled)
     local row=f.rows[1]; row:GetScript('OnMouseWheel')(row,-1)
     near(#s.buys,0); assert(not s.popup)
     FP.CancelScan(); FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()

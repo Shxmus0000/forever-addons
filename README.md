@@ -1,4 +1,4 @@
-# Forever Profit 0.49.0
+# Forever Profit 0.50.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -8,11 +8,15 @@ At the auction house, **Buy entire plan** prepares each missing material in turn
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
 
+## Changes in 0.50.0
+
+On the Auction House **Disenchanting** tab, enable **Scroll buys one**. Scroll down over the table or **Scroll to buy top** to buy one item from the top-ranked deal. Wheel mode ranks affordable single-item offers by expected profit per item and honors the minimum profit and maximum cost filters.
+
+After a confirmed buyout, the next scroll can buy another verified copy at the same price. When the price or availability changes, the addon checks that item and reranks the table. It reuses recent material prices and checks the displayed cost and value before every purchase. WoW can still require its own confirmation click.
+
 ## Changes in 0.49.0
 
 On the Auction House **Disenchanting** tab, enter a **Max cost (g)** per item. `0.25` means 25 silver. The table and addon buy helper use that limit alongside the minimum estimated profit. **Recheck matches** checks known deals within the cap and can reuse recent material prices. **Scan equipment** discovers new matches and skips unnecessary item-link reads for unrelated listings.
-
-Opt in to **Scroll buys one**, then scroll down over a deal. With a fresh matching buyout and material value, the wheel attempts to submit one item through WoW's purchase action. An expired or changed quote refreshes the row and its ranking. Scroll again after reviewing the changed result. Whole stacks use the regular quantity helper. WoW can still require its native confirmation click for a restricted action.
 
 Removed the Flips panel and shortcut. Fully exit and restart WoW after updating so it reads the revised manifest.
 

@@ -478,7 +478,7 @@ function FP.StartTargetScan(scope, recipeID, options)
     if not alongside then FP.ReplaceLateFullScan() end
     if not options.automatic and not alongside then FP.ResumeRecipeScan() end
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
-        automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock() }
+        automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(), wheelCheck = options.wheelCheck }
     if alongside then
         S.purchaseJob = job
         FP.HoldScanForPurchase()
@@ -674,13 +674,18 @@ function FP.SearchEvent(itemKey, commodity)
             commodity = commodity == true, observation = observation, at = clock(), market = FP.market, visit = FP.cancelVisit}
         if matches and not commodity and job.purpose == "disenchantDeals" and job.current.dealEquipment and
             not (unverified and unverified.disenchantDeals) then
+            local deals = FP.market.disenchantDeals
+            FP.lastBuySearch.dealGroup = deals and deals.groups[FP.lastBuySearch.identity]
             FP.recentDisenchantQuotes = FP.recentDisenchantQuotes or {}
             FP.recentDisenchantQuotes[FP.lastBuySearch.identity] = FP.lastBuySearch
         end
         if commodity and FP.ApplyCompetitionQuantity then FP.ApplyCompetitionQuantity(key.itemID) end
         if matches then
             if unverified and unverified[job.purpose] then targetFailed(job, "Seller ownership data was incomplete; previous deals kept.")
-            else advance(true) end
+            else
+                if job.wheelCheck and job.current.dealEquipment then FP.RefreshCheckedDisenchantDeal(FP.KeyString(observation.itemKey)) end
+                advance(true)
+            end
         else FP.Refresh() end
     elseif matches and state == "partial" then
         job.more = commodity and "commodity" or "item"

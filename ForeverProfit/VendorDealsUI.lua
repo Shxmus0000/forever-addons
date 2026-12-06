@@ -24,6 +24,13 @@ local function age(at)
     return math.floor((time() - at) / 60) .. "m ago"
 end
 
+local function buyTop(f)
+    if f.page ~= 1 then
+        f.page, f.selected = 1, nil
+    else FP.BuyDisenchantFromWheel(f.topDeal) end
+    FP.RefreshVendorDealsUI()
+end
+
 function FP.CreateVendorDealsPanel(parent, mode, embedded)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     local de = mode == "disenchant"
@@ -127,11 +134,15 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.wheel:SetScript("OnClick", function(self)
             FP.db.settings.disenchantWheelBuy = self:GetChecked() == true
             FP.RefreshVendorDealsUI()
+            if self:GetChecked() then FP.CheckDisenchantWheelTop(f.topDeal) end
         end)
         f.wheel:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over a deal to buy one at the displayed price. An expired or changed quote starts a fresh check and updates the list. WoW may require its purchase confirmation click.")
+            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Deals are ranked by expected profit per item. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
         end)
         f.wheel:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.buyTop = button("Scroll to buy top", 408, -141, 175, function() buyTop(f) end)
+        FP.SetBuyWheelAction(f.buyTop, function() buyTop(f) end)
+        f.buyTop:Hide()
     end
     f.affordable = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
     f.affordable:SetSize(26, 26); f.affordable:SetPoint("TOPLEFT", de and 467 or 374, y(-114))
@@ -174,12 +185,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         if de then row.profit100 = FP.Label(row, "", 648, -8, width(123)); row.profit100:SetWordWrap(false) end
         row:SetScript("OnClick", function() f.selected = row.identity; FP.RefreshVendorDealsUI() end)
         if de then
-            row:SetScript("OnMouseWheel", function(self, delta)
-                if delta < 0 and self:IsVisible() and self.data then
-                    FP.BuyDisenchantFromWheel(self.data)
-                    FP.RefreshVendorDealsUI()
-                end
-            end)
+            FP.SetBuyWheelAction(row, function() buyTop(f) end)
         end
         row:SetScript("OnEnter", function(self)
             if not self.data or not GameTooltip then return end
@@ -268,15 +274,24 @@ local function refresh(f)
         f.page, f.selected = 1, nil
     end
     local wheel = de and FP.db.settings.disenchantWheelBuy == true
-    if f.wheel and f.wheel:GetChecked() ~= wheel then f.wheel:SetChecked(wheel) end
-    local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), minimum, f.affordable:GetChecked(), cap)
+    if de then
+        if f.appliedWheel ~= wheel then
+            f.appliedWheel, f.page, f.selected = wheel, 1, nil
+            f.wheel:SetChecked(wheel)
+        end
+        f.affordable:SetChecked(wheel or affordable)
+        f.affordable:SetEnabled(not wheel)
+        f.sort:SetEnabled(not wheel)
+    end
+    local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), minimum, affordable, cap, wheel)
     local count, missing = #rows, 0
     for _, number in pairs(live and live.missing or db and db.missing or {}) do missing = missing + number end
     local queued = 0
     if de then missing, queued = FP.DisenchantDealProgress() end
-    f.summary:SetText(live and (FP.ColorText(count .. " found so far", "positive") .. " / Per-item estimates; scan still running.") or
+    f.summary:SetText(wheel and (count .. " affordable single-item deals" .. (live and " so far" or "")) or
+        live and (FP.ColorText(count .. " found so far", "positive") .. " / Per-item estimates; scan still running.") or
         (count .. " item variants / Prices and " .. (de and "expected " or "") .. "profit are per item."))
-    local sort = dealSorts[sortIndex(f.sortSetting)]
+    local sort = dealSorts[wheel and 1 or sortIndex(f.sortSetting)]
     f.sort:SetText("Sort: " .. (de and sort.deLabel or sort.label))
     local scanName = db and db.equipmentOnly and "Equipment scan" or "Full scan"
     f.lastScan:SetText(live and FP.ColorText("Live results / scan in progress", "warning") or
@@ -284,6 +299,14 @@ local function refresh(f)
     local wait = FP.FullScanWait()
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
     local busy = FP.CancelBatchBusy() or FP.DealBuyBusy()
+    if de then
+        local waiting = FP.DisenchantWheelWaiting()
+        f.topDeal = wheel and rows[1] or nil
+        f.buyTop:SetShown(wheel)
+        f.buyTop:SetText(waiting and "Checking top deal..." or busy and "Waiting for purchase..." or
+            f.page > 1 and "Back to top deal" or "Scroll to buy top")
+        f.buyTop:SetEnabled(FP.ahOpen and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
+    end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
     f.recheck:SetEnabled(FP.ahOpen and not running and not busy and (de and FP.HasDisenchantRecheck() or not de and FP.HasVendorRecheck()))
@@ -305,7 +328,7 @@ local function refresh(f)
     local pages = math.max(1, math.ceil(count / pageSize))
     -- Follow the selected identity when new results change the sort order.
     -- Explicit page/filter changes clear selection so navigation still works.
-    if (live or f.liveSelection) and f.selected then
+    if not wheel and (live or f.liveSelection) and f.selected then
         for i, row in ipairs(rows) do if row.identity == f.selected then f.page = math.ceil(i / pageSize); break end end
     end
     f.liveSelection = live ~= nil or f.liveSelection and queued > 0
@@ -365,6 +388,14 @@ local function refresh(f)
         f.buy:SetEnabled(FP.ahOpen and not busy and not FP.Call(InCombatLockdown) and row ~= nil and quantity ~= nil)
         if not quantity and row then f.status:SetText("Enter a whole buy quantity from 1 to " .. FP.dealBuyLimit .. ".") end
     end
+end
+
+function FP.VisibleDisenchantWheelTop()
+    local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
+    local embedded = host and host.disenchant
+    if embedded and embedded:IsVisible() then return embedded.topDeal end
+    local standalone = FP.frame and FP.frame.disenchantDeals
+    if standalone and standalone:IsVisible() then return standalone.topDeal end
 end
 
 function FP.RefreshVendorDealsUI()
