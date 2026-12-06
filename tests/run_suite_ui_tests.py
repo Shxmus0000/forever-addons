@@ -1,4 +1,4 @@
-"""Exercise all five installed TOCs together in the Lua 5.1 client mock."""
+"""Exercise the installed TOCs together in the Lua 5.1 client mock."""
 from pathlib import Path
 import sys
 
@@ -18,7 +18,7 @@ lua.execute("""
     Minimap:SetSize(140,140); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -30, -30)
 """)
 canonical = (addons / "ForeverProfit/SuiteUI.lua").read_text("utf-8")
-names = ["ForeverProfit", "ForeverProfessionPlans", "ForeverMeter", "ForeverPartyQuest", "ForeverSetBuilder"]
+names = ["ForeverProfit", "ForeverProfessionPlans", "ForeverMeter", "ForeverPartyQuest", "ForeverSetBuilder", "ForeverCraftOrders"]
 for name in names:
     folder = addons / name
     assert (folder / "SuiteUI.lua").read_text("utf-8") == canonical, name
@@ -38,6 +38,17 @@ for name in names:
         # Some UI load orders expose the minimap only by PLAYER_LOGIN.
         lua.execute("local map = Minimap; Minimap = nil; events.dispatch(nil, 'ADDON_LOADED', ...); "
                     "Minimap = map; events.dispatch(nil, 'PLAYER_LOGIN')", name)
+    if name == "ForeverCraftOrders":
+        lua.globals().orders = ns
+        lua.execute("""
+            FP.market.overrides[2996]={unit=7000, at=time()}
+            FP.market.overrides[2320]={unit=250, at=time()}
+            local mats={[2996]=12,[2320]=4}
+            local cost=orders.Estimate(mats)
+            assert(cost==85000 and orders.Money(cost)=='8g 50s' and orders.Money(120000-cost)=='3g 50s')
+            FP.market.overrides[2320].at=time()-FP.db.settings.maxAge-1
+            assert(not orders.Estimate(mats), 'refuse stale material quotes')
+        """)
 
 lua.globals().names = lua.table_from(names)
 lua.execute("""
@@ -76,6 +87,9 @@ lua.execute("""
     end
     CLOCK = CLOCK + 1
     local function right(b) b:GetScript("OnClick")(b,"RightButton") end
+    Click(ForeverCraftOrdersMinimapButton); assert(ForeverCraftOrdersFrame:IsShown())
+    Click(ForeverCraftOrdersMinimapButton); assert(not ForeverCraftOrdersFrame:IsShown())
+    right(ForeverCraftOrdersMinimapButton); assert(FindButton(ForeverCraftOrdersFrame,"My crafting").selected)
     Click(ForeverProfessionPlansMinimapButton)
     assert(FP.frame:IsVisible() and FP.frame.activeView == ForeverProfessionPlansFrame)
     Click(ForeverProfessionPlansMinimapButton); assert(not FP.frame:IsVisible())
@@ -104,4 +118,4 @@ lua.execute("""
     assert(talents:IsVisible(), 'Party Quest shortcut opens the Set Builder talent step')
 """)
 lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_tooltip_tests.lua")
-print("Verified five distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
+print("Verified six distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

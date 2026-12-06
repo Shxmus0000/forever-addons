@@ -2,6 +2,7 @@
 
 | Addon | CurseForge project | Player guide |
 | --- | --- | --- |
+| Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
 | Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
@@ -14,6 +15,7 @@ Each minimap button opens or closes its main view on left click. Drag a button t
 
 | Addon | Main view | Right click |
 | --- | --- | --- |
+| Forever Craft Orders | Crafting noticeboard | My crafting |
 | Forever Profit | Auction prices, shopping, sales and crafting margins | Shopping list |
 | Forever Profession Plans | Profession skill targets and material requirements | Current plan’s shopping list |
 | Forever Set Builder | Gear, enchants and talent plans | Live talent guide |
@@ -24,11 +26,11 @@ The standalone addons embed the same UI module. After editing `ForeverProfit/Sui
 
 ## Release an update
 
-The five addon chats and **Forever Addons – Suite-wide Changes** follow the same [development and publishing instructions](../AGENTS.md). A shared UI request can start in any chat. The originating chat updates every affected addon, runs the shared and per-addon regressions, and tracks each release through verified local installation. Run `python tests/run_all.py` to exercise the suite together and each addon individually.
+The addon chats and **Forever Addons – Suite-wide Changes** follow the same [development and publishing instructions](../AGENTS.md). A shared UI request can start in any chat. The originating chat updates every affected addon, runs the shared and per-addon regressions, and tracks each release through verified local installation. Run `python tests/run_all.py` to exercise the suite together and each addon individually.
 
 Each completed addon change gets a version and a release on its existing link-only CurseForge project. Before pushing, run `python tools/release.py plan origin/main --head HEAD` to check which addons will publish. CI checks pushes and pull requests for changes in addon folders, including shared UI copies and the root guide packaged with Forever Profit. A missing version bump fails the check and names the manifest to update.
 
-Work in the addon checkout. In the WoW development workspace, this is the `addons` directory. Update the addon, increase the three-part `## Version` in its `.toc` and push the commit to `main` or merge it there. Write the player-facing changes in the version commit message. GitHub Actions builds all five addons. A version increase submits the ZIP to the CurseForge project identified in the addon TOC and attaches it to a GitHub Release. Adding a project ID to a new addon triggers its first submission. CurseForge makes the file available after approval.
+Work in the addon checkout. In the WoW development workspace, this is the `addons` directory. Update the addon, increase the three-part `## Version` in its `.toc` and push the commit to `main` or merge it there. Write the player-facing changes in the version commit message. GitHub Actions builds all suite addons. A version increase submits the ZIP to the CurseForge project identified in the addon TOC and attaches it to a GitHub Release. Adding a project ID to a new addon triggers its first submission. CurseForge makes the file available after approval.
 
 The first push establishes a baseline. Pull requests and the default **Run workflow** option build downloadable ZIPs. To release a current version that is newer than its CurseForge listing, choose **Actions → Build and release addons → Run workflow**, select `main` and the addon, and enter the changes players should see. Check the project's Files tab first when bringing an existing project across.
 

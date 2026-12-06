@@ -1,4 +1,4 @@
-"""Run the shared UI integration test and all five addon regression suites."""
+"""Run the shared UI integration test and each addon regression suite."""
 from pathlib import Path
 import subprocess
 import sys
@@ -7,6 +7,7 @@ import sys
 tests = Path(__file__).resolve().parent
 suites = (
     "run_suite_ui_tests.py",
+    "run_craft_orders_tests.py",
     "run_meter_tests.py",
     "run_party_quest_tests.py",
     "run_profession_plans_tests.py",

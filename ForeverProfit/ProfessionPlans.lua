@@ -6,6 +6,15 @@ local API = {WindowBackground = FP.WindowBackground, DialogHeading = FP.DialogHe
     Surface = FP.Surface, TabButton = FP.TabButton, Emphasize = FP.Emphasize}
 ForeverProfitPlansAPI = API
 
+-- Companion order cards use the same full-quantity reagent quote as the planner.
+function API.MaterialCost(itemID, quantity)
+    if not FP.market or not FP.Positive(quantity) then return end
+    local price = FP.GetPrice(itemID, nil, "reagent", quantity)
+    if not price or price.stale or price.incomplete then return end
+    local cost, covered = FP.QuoteCost(price, quantity)
+    if covered then return math.ceil(cost) end
+end
+
 function API.Register(provider)
     FP.professionPlans = provider
     if FP.frame then FP.RefreshNavigationTabs(FP.frame) end
