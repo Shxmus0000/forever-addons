@@ -1,4 +1,4 @@
-# Forever Profit 0.56.4
+# Forever Profit 0.56.5
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,10 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.56.5
+
+**Scroll buys one** puts the highest-profit verified deal first among items that match your filters. When the button says **Ready: scroll to buy**, one scroll down buys one at the displayed price. A background check on another deal yields to that scroll. After a confirmed purchase, the addon reuses the live result for another auction at the same price when the client still shows a different auction ID. If WoW requires manual confirmation, the button shows **Click WoW Buyout**.
 
 ## Changes in 0.56.4
 

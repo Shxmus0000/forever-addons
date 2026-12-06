@@ -356,7 +356,6 @@ function FP.RecordDisenchantWheelCopy(identity, checkedGroup, unit)
     first.quantity, group.quantity = first.quantity - 1, group.quantity - 1
     group.needsRecheck = nil
     local row = updateDealRow(db, identity, group)
-    FP.RefreshVendorDealsUI()
     return row ~= nil and row.unit == unit and row.unitPurchaseQuantity == 1
 end
 

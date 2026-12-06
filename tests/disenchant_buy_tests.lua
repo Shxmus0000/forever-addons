@@ -514,7 +514,9 @@ test('scrolling a changed DE buyout refreshes and reranks the table without subm
     local row=f.rows[1]; row:GetScript('OnMouseWheel')(row,-1)
     assert(FP.scanner.job and FP.scanner.job.purpose=='disenchantDeals'); near(#FP.scanner.job.targets,1)
     assert(not s.popup); near(#s.buys,0); s.responses(); s.tick()
-    near(f.rows[1].data.itemID,90002); near(f.rows[2].data.itemID,90001); near(f.rows[2].data.unit,250)
+    near(f.rows[1].data.itemID,90001); near(f.rows[1].data.unit,250);near(f.wheelCandidate.itemID,90002)
+    assert(FP.CheckDisenchantWheelTop(f.wheelCandidate));s.responses();s.tick()
+    near(f.rows[1].data.itemID,90002);near(f.rows[2].data.unit,250)
     near(#s.buys,0); assert(not s.popup)
     FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
 end)
@@ -558,6 +560,20 @@ test('a restricted native button stays available for a manual click and cancelli
     near(#s.buys,0); assert(s.popup:IsShown() and FP.dealBuy.phase=='confirming' and not FP.dealBuyFrame:IsShown())
     s.popup:Hide(); s.tick(); assert(FP.dealBuy.phase=='stopped' and not FP.DealBuyBusy())
     FP.db.settings.disenchantWheelBuy=false; FP.frame:Hide()
+end)
+
+test('a blocked wheel buy falls back to the visible native confirmation for the visit',function()
+    local visit=FP.cancelVisit
+    FP.cancelVisit=(visit or 0)+1000
+    local s,f=wheelFixture()
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local wheel=f.buyTop:GetScript('OnMouseWheel')
+    s.blocked=true;wheel(f.buyTop,-1);s.tick()
+    near(#s.buys,1);near(FP.IncomingPurchase(90001),0);assert(not FP.DealBuyBusy())
+    s.blocked=false;wheel(f.buyTop,-1)
+    near(#s.buys,1);assert(s.popup:IsShown() and f.buyTop:GetText()=='Click WoW Buyout')
+    s.accept();s.ack(101);near(#s.buys,2);near(FP.dealBuy.done,1)
+    FP.db.settings.disenchantWheelBuy=false;FP.frame:Hide();FP.cancelVisit=visit
 end)
 
 FP.dealBuy=nil;FP.dealBuyAttempts=nil

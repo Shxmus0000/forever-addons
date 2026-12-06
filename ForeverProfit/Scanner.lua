@@ -59,7 +59,7 @@ function FP.CancelDealBuyScan(job)
     elseif S.job == job then S.job = nil end
 end
 
-function FP.NoteScanPurchase(itemID)
+function FP.NoteScanPurchase(itemID, intent)
     if FP.lastBuySearch and FP.lastBuySearch.key.itemID == itemID then FP.lastBuySearch = nil end
     for identity, quote in pairs(FP.recentDisenchantQuotes or {}) do
         if quote.key.itemID == itemID then FP.recentDisenchantQuotes[identity] = nil end
@@ -79,10 +79,12 @@ function FP.NoteScanPurchase(itemID)
     for id, quote in pairs(FP.market.quotes) do if quote.itemKey.itemID == itemID then keys[id] = true end end
     for id, quote in pairs(shared.quotes) do if quote.itemKey.itemID == itemID then keys[id] = true end end
     for id in pairs(keys) do
-        local quote = FP.Copy(FP.SharedObservation(id))
+        local previous = FP.SharedObservation(id)
+        local quote = FP.Copy(previous)
         quote.complete, quote.invalidatedAt = false, time()
         FP.market.quotes[id], shared.quotes[id] = quote, quote
         shared.priceRevision = shared.priceRevision + 1
+        if intent then FP.NoteWheelQuoteInvalidation(intent, previous, quote) end
         FP.NotifyDisenchantPrice(quote)
     end
 end
@@ -490,7 +492,7 @@ function FP.StartTargetScan(scope, recipeID, options)
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
         automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(),
         wheelCheck = options.wheelCheck, quickGear = options.quickGear, autoGear = options.autoGear, market = options.market,
-        resumeDisenchantBrowse = options.resumeDisenchantBrowse }
+        resumeDisenchantBrowse = options.resumeDisenchantBrowse, wheelPreparation = options.wheelPreparation }
     if alongside then
         S.purchaseJob = job
         FP.HoldScanForPurchase()

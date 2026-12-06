@@ -91,6 +91,7 @@ end)
 test('the displayed top can be checked and bought with one scroll while the equipment scan advances',function()
     NewAH();FP.ahAttached=nil
     local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    s.listings[2].buyoutAmount=200
     FP.db.settings.disenchantDealMaxUnitPrice=200
     FP.db.settings.disenchantWheelBuy=true
     local show=StaticPopup_Show
@@ -112,7 +113,38 @@ test('the displayed top can be checked and bought with one scroll while the equi
     near(#s.buys,1);near(s.buys[1].id,101);near(s.buys[1].price,200)
     checked=s.background.cursor;s.tick();assert(s.background.cursor>checked and FP.scanner.job==s.background)
     s.ack(101);near(FP.dealBuy.done,1)
+    s.tick();near(#s.counts,1);assert(not FP.DisenchantWheelWaiting() and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,2);near(s.buys[2].id,102);near(s.buys[2].price,200)
+    s.ack(102)
     s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('an unfinished check of a better preview leaves the highest verified deal ready to scroll buy',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FACTS[90002]={name='Unverified better armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    s.rows[2401]={id=90002,buyout=130}
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick();s.respond()
+    for _=1,18 do if FP.scanner.purchaseJob then break end;s.tick(.5) end
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelPreparation==FP.KeyString(key(90002,20)))
+    assert(f.rows[1].data.itemID==90001 and f.buyTop.enabled and f.buyTop:GetText()=='Ready: scroll to buy')
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101)
+    assert(FP.scanner.job==s.background and FP.scanner.purchaseJob~=check)
+    s.ack(101);s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
 end)
 
 test('a better deal found later is verified before the first scroll while the scan keeps reading',function()

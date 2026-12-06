@@ -153,7 +153,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
             if self:GetChecked() then FP.CheckDisenchantWheelTop(f.topDeal) end
         end)
         f.wheel:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Full scans precheck newly promoted deals as they appear. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
+            FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Verified deals move to the top while the scan checks other candidates. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
         end)
         f.wheel:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.buyTop = button("Scroll to buy top", 408, -141, 175, function() buyTop(f) end)
@@ -327,11 +327,26 @@ local function refresh(f)
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
     local busy = FP.CancelBatchBusy() or FP.DealBuyBusy()
     if de then
-        local waiting = FP.DisenchantWheelWaiting()
+        local ready
+        f.wheelCandidate = wheel and rows[1] or nil
+        if wheel then
+            for index, row in ipairs(rows) do
+                if FP.DisenchantWheelRowReady(row) then
+                    ready = true
+                    if index == 1 then f.wheelCandidate = rows[2] or row
+                    else table.insert(rows, 1, table.remove(rows, index)) end
+                    break
+                end
+            end
+        end
+        local waiting = FP.DisenchantWheelInputWaiting() or FP.DisenchantWheelWaiting() and not ready
         f.topDeal = wheel and rows[1] or nil
         f.buyTop:SetShown(wheel)
-        f.buyTop:SetText(waiting and "Checking top deal..." or busy and "Waiting for purchase..." or
-            f.page > 1 and "Back to top deal" or "Scroll to buy top")
+        local buyer = FP.dealBuy
+        local confirm = buyer and buyer.inline and buyer.phase == "confirming" and buyer.pending
+        f.buyTop:SetText(confirm and "Click WoW Buyout" or busy and "Waiting for purchase..." or
+            waiting and "Checking top deal..." or f.page > 1 and "Back to top deal" or
+            ready and "Ready: scroll to buy" or "Scroll to check price")
         f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
     end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
@@ -351,6 +366,8 @@ local function refresh(f)
     if db and db.partial and not running and not status:find("Full scan saved:", 1, true) then
         status = "Partial scan: " .. db.partial.rows .. " listings unresolved. " .. status
     end
+    local buyer = FP.dealBuy
+    if de and wheel and FP.ahOpen and buyer and buyer.inline and FP.DealBuyBusy() and buyer.message then status = buyer.message end
     f.status:SetText(f.capError or f.inputError or status)
     local pageSize = f.pageSize
     local pages = math.max(1, math.ceil(count / pageSize))
@@ -429,11 +446,12 @@ function FP.VisibleDisenchantWheelTop()
     local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
     local embedded = host and host.disenchant
     if embedded and embedded:IsVisible() then
-        return not embedded.capError and not embedded.cap:HasFocus() and embedded.topDeal or nil
+        if not embedded.capError and not embedded.cap:HasFocus() then return embedded.topDeal, embedded.wheelCandidate end
+        return
     end
     local standalone = FP.frame and FP.frame.disenchantDeals
-    if standalone and standalone:IsVisible() then
-        return not standalone.capError and not standalone.cap:HasFocus() and standalone.topDeal or nil
+    if standalone and standalone:IsVisible() and not standalone.capError and not standalone.cap:HasFocus() then
+        return standalone.topDeal, standalone.wheelCandidate
     end
 end
 
