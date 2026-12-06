@@ -4,6 +4,17 @@ local SPELL, TIMEOUT = 13262, 20
 local function combat() return FP.Call(InCombatLockdown) == true end
 local function visible() return FP.disenchantQueueFrame and FP.disenchantQueueFrame:IsVisible() end
 
+local hookedUseAction
+function FP.HookDisenchantActionBar()
+    if type(UseAction) ~= "function" or UseAction == hookedUseAction then return end
+    hooksecurefunc(_G, "UseAction", function(slot)
+        if combat() or visible() then return end
+        local kind, spell = FP.Call(GetActionInfo, slot)
+        if kind == "spell" and spell == SPELL then FP.ShowDisenchantQueue() end
+    end)
+    hookedUseAction = UseAction
+end
+
 function FP.CanDisenchantNow()
     return FP.Call(IsPlayerSpell, SPELL) == true or FP.Call(IsSpellKnown, SPELL) == true or
         FP.Call(C_SpellBook and C_SpellBook.ContainsAnyDisenchantSpell) == true
@@ -121,20 +132,23 @@ function FP.SelectDisenchantItem(row)
     FP.DisenchantQueueTick()
 end
 
-function FP.SelectDisenchantPage()
+local function selectBatch(all)
     local job, frame = FP.disenchantQueue, FP.disenchantQueueFrame
     if not job or not frame or not frame:IsVisible() or job.pending or combat() then return end
     FP.DisarmDisenchantButton()
-    local changed
-    for _, button in ipairs(frame.rows) do
-        local row = button.data
+    local changed, rows = false, job.rows or {}
+    for i = 1, all and #rows or #frame.rows do
+        local row = all and rows[i] or frame.rows[i].data
         if row and not job.selected[row.guid] and not selectRow(job, row) then changed = true end
     end
     job.dirty = true
     job.message = changed and "Some items moved. Review your selection before disenchanting." or
-        "Visible items selected. Review the selection, then click once per disenchant."
+        (all and "All listed items selected." or "Visible items selected.") .. " Click once per disenchant."
     FP.DisenchantQueueTick()
 end
+
+function FP.SelectDisenchantPage() selectBatch(false) end
+function FP.SelectAllDisenchantItems() selectBatch(true) end
 
 function FP.ClearDisenchantQueue()
     local job = FP.disenchantQueue
@@ -153,17 +167,23 @@ function FP.DisenchantQueueReadiness()
     if not job.nextItem then return false, "Select an item" end
     if not job.complete then return false, "Loading bag item data..." end
     if job.nextItem.locked then return false, "Waiting for item unlock..." end
-    if job.lootOpen or LootFrame and LootFrame:IsShown() or FP.Call(UnitCastingInfo, "player") or FP.Call(UnitChannelInfo, "player") or
-        FP.Call(SpellIsTargeting) or FP.Call(SpellCanTargetItem) or FP.Call(SpellCanTargetItemID) then return false, "Finish the current action" end
+    if job.lootOpen or LootFrame and LootFrame:IsShown() or FP.Call(UnitCastingInfo, "player") or FP.Call(UnitChannelInfo, "player") then
+        return false, "Finish the current action"
+    end
+    local itemCursor = FP.Call(SpellCanTargetItem) or FP.Call(SpellCanTargetItemID)
+    local disenchantCursor = itemCursor and FP.Call(C_Spell and C_Spell.IsCurrentSpell or IsCurrentSpell, SPELL) == true
+    if (itemCursor or FP.Call(SpellIsTargeting)) and not disenchantCursor then return false, "Finish the current action" end
     local cooldown = FP.Call(C_Spell and C_Spell.GetSpellCooldown, SPELL)
     if cooldown and FP.Positive(cooldown.duration) and
         (cooldown.startTime or 0) + cooldown.duration > GetTime() then return false, "Waiting for spell cooldown..." end
-    return true
+    return true, nil, disenchantCursor
 end
 
 function FP.DisenchantPreClick(button, mouse)
     FP.DisarmDisenchantButton()
-    if mouse ~= "LeftButton" or not FP.DisenchantQueueReadiness() then return end
+    if mouse ~= "LeftButton" then return end
+    local ready, _, disenchantCursor = FP.DisenchantQueueReadiness()
+    if not ready then return end
     local job, shown = FP.disenchantQueue, FP.disenchantQueue.nextItem
     local row = readSlot(shown.bag, shown.slot)
     if not row or row.guid ~= shown.guid or row.link ~= shown.link or row.count ~= shown.count or row.locked or
@@ -172,7 +192,11 @@ function FP.DisenchantPreClick(button, mouse)
     end
     job.pending = {target = row, at = GetTime()}
     job.message = "Disenchanting the selected item. Waiting for the cast and loot."
-    button:SetAttribute("type", "spell");button:SetAttribute("spell", SPELL)
+    -- An existing Disenchant cursor can take the selected bag target through
+    -- the secure handler on this click. Casting again would toggle it off.
+    if not disenchantCursor then
+        button:SetAttribute("type", "spell");button:SetAttribute("spell", SPELL)
+    end
     button:SetAttribute("target-bag", row.bag);button:SetAttribute("target-slot", row.slot)
 end
 

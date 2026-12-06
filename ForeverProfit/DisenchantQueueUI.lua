@@ -12,8 +12,9 @@ function FP.ShowDisenchantQueue()
         f = FP.Dialog("Disenchant bag items", 600, 630, true);FP.disenchantQueueFrame = f
         f.fpTitleIcon:SetTexture(FP.Icons.disenchant)
         FP.Label(f, "Select the items to destroy, then click once for each disenchant.\nThe game controls cast time and loot; no repeated casting is automated.", 20, -50, 560, nil, FP.Palette.muted)
-        f.status = FP.Label(f, "", 20, -94, 560, nil, FP.Palette.heading)
+        f.status = FP.Label(f, "", 20, -89, 398, nil, FP.Palette.heading)
         FP.Label(f, "ITEMS IN YOUR BAGS", 20, -121, 400, nil, FP.Palette.heading)
+        f.selectAll = FP.Button(f, "Select all", 430, -87, 150, FP.SelectAllDisenchantItems)
         f.selectPage = FP.Button(f, "Select page", 430, -115, 150, FP.SelectDisenchantPage)
         f.rows = {}
         for i = 1, PAGE_SIZE do
@@ -89,6 +90,7 @@ function FP.RefreshDisenchantQueueUI()
     end
     f.empty:SetText(#rows == 0 and (job.complete and "No eligible disenchantable items in your bags." or "Loading bag item data...") or "")
     f.previous:SetEnabled(f.page > 1);f.nextPage:SetEnabled(f.page < pages)
+    f.selectAll:SetEnabled(not job.pending and #rows > 0)
     f.selectPage:SetEnabled(not job.pending and #rows > 0)
     f.pageText:SetText(#rows .. " bag stacks / page " .. f.page .. " of " .. pages)
     f.summary:SetText("Selected: " .. (job.remaining or 0) .. " remaining / completed: " .. job.done)

@@ -22,7 +22,8 @@ function DisenchantDealsFixture(rows)
 end
 local function only() local rows=FP.DisenchantDealRows();near(#rows,1);return rows[1] end
 local function listing(cost,quantity,link)
-    return {buyoutAmount=cost,quantity=quantity or 1,itemLink=link or 'item:90001',containsOwnerItem=false,containsAccountItem=false}
+    return {itemKey=key(90001,20),buyoutAmount=cost,quantity=quantity or 1,itemLink=link or 'item:90001',
+        containsOwnerItem=false,containsAccountItem=false}
 end
 
 test('DE full scan finds unrelated equipment using weighted yields and the auction cut',function()
@@ -78,6 +79,20 @@ test('DE legacy cached rows wait for valuation and projections follow material a
     near(only().averageProfit,163.25);near(only().profit100,16325)
 end)
 
+test('a yield update discards cached profit and revalues the same checked gear price',function()
+    local s=DisenchantDealsFixture();local facts=FACTS[90001]
+    facts.class,facts.level,facts.equip=2,23,'INVTYPE_WEAPON'
+    s.finish()
+    local row=only();local identity=row.identity
+    local db=FP.market.disenchantDeals;local group=db.groups[identity]
+    db.yieldVersion=nil;group.materialIDs={10998};row.averageProfit=9999
+    near(#FP.DisenchantDealRows(),0)
+    assert(db.groups[identity]==group and not group.materialIDs)
+    FP.DisenchantDealsTick()
+    row=only();near(row.unit,300);near(row.averageProfit,270);near(s.requests,1)
+    near(db.groups[identity].materialIDs[2],10939)
+end)
+
 test('DE per-item settings do not reuse aggregate minimums and survive initialization',function()
     DisenchantDealsFixture();FP.db.settings.disenchantDealMinProfit=10000
     FP.db.settings.disenchantDealMinUnitProfit=nil;FP.db.settings.disenchantDealSort=nil;FP.Init()
@@ -86,6 +101,12 @@ test('DE per-item settings do not reuse aggregate minimums and survive initializ
     near(FP.db.settings.disenchantDealMinUnitProfit,50);assert(FP.db.settings.disenchantDealSort=='cost')
     FP.db.settings.disenchantDealMinUnitProfit=0/0;FP.db.settings.disenchantDealSort={};FP.Init()
     near(FP.db.settings.disenchantDealMinUnitProfit,0);assert(FP.db.settings.disenchantDealSort=='profit')
+    FP.db.settings.disenchantWheelMinReturn=nil;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,25)
+    FP.db.settings.disenchantWheelMinReturn=0;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,0)
+    FP.db.settings.disenchantWheelMinReturn=math.huge;FP.Init()
+    near(FP.db.settings.disenchantWheelMinReturn,25)
 end)
 
 test('DE deals exclude bid-only equal net value and losses',function()
@@ -167,10 +188,22 @@ test('cancelled full DE scans preserve the last completed snapshot',function()
     FP.market.lastFullRequest=nil;ForeverProfitAccountDB.auctionScan=nil;s.finish();near(#FP.DisenchantDealRows(),0)
 end)
 
-test('DE rechecks prioritize equipment before material prices and work during full-scan cooldown',function()
+test('DE rechecks refresh only old material prices first and work during full-scan cooldown',function()
+    DisenchantDealsFixture().finish();assert(FP.FullScanWait()>0)
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    FP.SharedObservation(FP.KeyString(key(10978))).at=NOW-540
+    assert(FP.RecheckDisenchantDeals())
+    local targets=FP.scanner.job.targets;near(#targets,2)
+    near(targets[1].itemID,10940);near(targets[2].itemID,90001)
+    FP.CancelScan()
+end)
+
+test('DE material reuse respects a shorter configured maximum age',function()
     DisenchantDealsFixture().finish();assert(FP.FullScanWait()>0);assert(FP.RecheckDisenchantDeals())
-    local targets=FP.scanner.job.targets;near(#targets,4)
-    near(targets[1].itemID,90001);near(targets[2].itemID,10939);near(targets[3].itemID,10940);near(targets[4].itemID,10978)
+    near(#FP.scanner.job.targets,1);FP.CancelScan()
+    FP.db.settings.maxAge=120
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-121
+    assert(FP.RecheckDisenchantDeals());near(#FP.scanner.job.targets,2);near(FP.scanner.job.targets[1].itemID,10940)
     FP.CancelScan()
 end)
 

@@ -2,8 +2,10 @@ local saved = {}
 for _,name in ipairs({'C_Container','ItemLocation','C_SpellBook','C_CVar','C_TooltipInfo','ITEM_DISENCHANT_NOT_DISENCHANTABLE',
     'InCombatLockdown','IsPlayerSpell','IsSpellKnown','UnitCastingInfo','UnitChannelInfo','SpellIsTargeting',
     'SpellCanTargetItem','SpellCanTargetItemID','CastSpellByID','CastSpellByName','RegisterStateDriver','GetCVarBool',
-    'SecureButton_GetModifiedAttribute','SecureButton_GetModifiedUnit','SecureButton_GetAttribute'}) do saved[name]={value=_G[name]} end
-local oldGUID,oldLink,oldLevel,oldCooldown=C_Item.GetItemGUID,C_Item.GetItemLink,C_Item.GetDetailedItemLevelInfo,C_Spell.GetSpellCooldown
+    'SecureButton_GetModifiedAttribute','SecureButton_GetModifiedUnit','SecureButton_GetAttribute',
+    'UseAction','GetActionInfo'}) do saved[name]={value=_G[name]} end
+local oldGUID,oldLink,oldLevel,oldCooldown,oldCurrent=C_Item.GetItemGUID,C_Item.GetItemLink,C_Item.GetDetailedItemLevelInfo,
+    C_Spell.GetSpellCooldown,C_Spell.IsCurrentSpell
 
 function DisenchantQueueFixture()
     InCombatLockdown=function() return false end
@@ -33,6 +35,7 @@ function DisenchantQueueFixture()
     UnitCastingInfo=function() return s.casting and 'Disenchant' end
     UnitChannelInfo=function() return s.channel and 'Channel' end
     C_Spell.GetSpellCooldown=function() return s.cooldown end
+    C_Spell.IsCurrentSpell=function(id) return s.disenchantCursor==true and id==13262 end
     SpellIsTargeting=function() return s.cursor==true end
     SpellCanTargetItem=SpellIsTargeting;SpellCanTargetItemID=function() return false end
     C_CVar={GetCVarBool=function(name) return name=='autoLootDefault' and s.auto end,
@@ -230,6 +233,37 @@ test('select page rejects replaced slots and reads bags once for the whole selec
     near(job.selected.boots.remaining,1)
 end)
 
+test('select all queues eligible reviewed items across pages without casting',function()
+    local s,job,f=DisenchantQueueFixture()
+    for i=3,9 do s.item(i,90001,'copy-'..i) end
+    s.item(10,90003,'ineligible');s.event('BAG_UPDATE_DELAYED')
+    Click(f.nextPage);near(f.page,2);near(#job.rows,9)
+    local all,page=FP.FrameBounds(f.selectAll),FP.FrameBounds(f.selectPage)
+    assert(all.y+all.h<page.y)
+    s.item(3,90001,'replacement')
+    Click(f.selectAll)
+    near(job.remaining,8);near(s.casts,0)
+    assert(job.selected.tunic and job.selected.boots and not job.selected.replacement and not job.selected.ineligible)
+    s.click();assert(not f.selectAll.enabled and not f.selectPage.enabled)
+end)
+
+test('the Disenchant hotbar opens the queue and its secure next click can use that spell cursor',function()
+    local s,_,f=DisenchantQueueFixture()
+    FP.CloseDisenchantQueue()
+    UseAction=function(slot) if slot==3 then s.cursor,s.disenchantCursor=true,true end end
+    GetActionInfo=function(slot) return "spell",slot==3 and 13262 or 125 end
+    FP.HookDisenchantActionBar();FP.HookDisenchantActionBar()
+    UseAction(4);assert(not f:IsShown())
+    s.combat=true;UseAction(3);assert(not f:IsShown())
+    s.combat=false;UseAction(3);assert(f:IsShown())
+    near(s.casts,0);near(s.targets,0)
+    s.select('tunic');assert(f.cast.enabled)
+    s.disenchantCursor=false;s.tick();assert(not f.cast.enabled)
+    s.disenchantCursor=true;s.tick();assert(f.cast.enabled)
+    s.click();near(s.casts,0);near(s.targets,1);assert(s.used=='tunic')
+end)
+
 FP.CloseDisenchantQueue()
 for name,entry in pairs(saved) do _G[name]=entry.value end
-C_Item.GetItemGUID,C_Item.GetItemLink,C_Item.GetDetailedItemLevelInfo,C_Spell.GetSpellCooldown=oldGUID,oldLink,oldLevel,oldCooldown
+C_Item.GetItemGUID,C_Item.GetItemLink,C_Item.GetDetailedItemLevelInfo,C_Spell.GetSpellCooldown,C_Spell.IsCurrentSpell=
+    oldGUID,oldLink,oldLevel,oldCooldown,oldCurrent

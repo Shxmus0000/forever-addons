@@ -1,4 +1,4 @@
-# Forever Profit 0.48.0
+# Forever Profit 0.58.1
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -9,6 +9,98 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.58.1
+
+The Disenchanting panel drops the **Recover gear** button. **Scan equipment** still checks a batch of missing gear automatically.
+
+## Changes in 0.58.0
+
+Quick Scan keeps deals ranked by expected profit. It briefly yields the next auction request when the top deal is ready or when you scroll on a verified deal. Scroll to buy the verified top row, and Quick Scan resumes after the buyout.
+
+Use the Disenchant spell on your action bar to open **Disenchant bag items**. **Select all** queues eligible items across every page. **Select page** queues the items on the current page. Each **Disenchant next** click handles one item.
+
+## Changes in 0.57.0
+
+With **Scroll buys one** enabled, **Min return %** filters deals by expected profit after the AH cut as a percentage of their buyout. It starts at 25%, and 0 clears the return filter. The table shows the estimated return, and the wheel checks the floor again before buying. Deals that meet the minimum profit, return and price filters still rank by expected profit per item.
+
+## Changes in 0.56.6
+
+During an equipment scan, scroll buying uses recent complete material quotes and checks leads from partial material prices in the background. Those unpriced leads stay out of the buying table until checked. **Scroll buys one** works across the whole table, including blank space. A scroll reuses the current exact buyout check and submits one item. If WoW reports that the auction is gone, the buyer checks the remaining deals for the next scroll.
+
+## Changes in 0.56.5
+
+**Scroll buys one** puts the highest-profit verified deal first among items that match your filters. When the button says **Ready: scroll to buy**, one scroll down buys one at the displayed price. A background check on another deal yields to that scroll. After a confirmed purchase, the addon reuses the live result for another auction at the same price when the client still shows a different auction ID. If WoW requires manual confirmation, the button shows **Click WoW Buyout**.
+
+## Changes in 0.56.4
+
+With **Scroll buys one** enabled, a full scan checks each newly promoted top deal in the background while it continues reading the snapshot. It limits the pace of checks and reuses a matching live quote. A failed price check leaves the snapshot running. Scroll down on the table to buy one item at the displayed price once the deal is verified.
+
+## Changes in 0.56.3
+
+Quick Scan leaves gear out of its shortlist when a required material price is missing or older than the ten-minute freshness limit. It retries briefly for item data already loading and checks any newly identified enchanting materials before ranking the gear. The equipment snapshot also waits for a recent material quote before showing a new deal. Disenchant purchases require an exact item key in the current auction results, and an item link must agree with that key when one is present.
+
+## Changes in 0.56.2
+
+Use **Profitable only** in Buy to hide losses and unpriced gear. The checkbox label is clickable and reuses estimates already calculated. The **Est. DE profit** column sorts independently and uses the displayed browse price. Open an item to see its exact buyout. Large result lists check in short batches, and later pages and saved filters continue working as results arrive.
+
+The automatic equipment scan refreshes needed material prices before choosing which items to verify. Exact buyout checks use only the matching item variant. The **Scan equipment** button reads the wider auction snapshot.
+
+## Changes in 0.56.1
+
+Green weapons at item levels 21–30 now value Greater Magic Essence. Green armor at item levels 21–25 uses the updated shard and essence estimates. Item-level 16–20 blues have varied drops in Forever, so they stay out of the Disenchanting buy table until there is a reliable yield model. Existing auction prices are reused when profit is recalculated.
+
+## Changes in 0.56.0
+
+Open **Disenchanting** to start the quick equipment scan automatically. Scroll the regular **Buy** tab to save visible equipment for up to 30 minutes. Return to **Disenchanting** to check promising listings against your price cap and profit filters. Opening an equipment listing also lets the addon use that exact buyout result. Verified deals appear in the same table for scroll buying. If you used the regular **Buy** search first, the addon works from those saved results and leaves your search intact. **Stop** pauses automatic checks until the next auction house visit.
+
+## Changes in 0.55.0
+
+**Quick scan** on the Disenchanting tab browses up to eight pages of weapons and armor, ranks promising variants within your filters, and checks up to 16 exact buyouts. It refreshes needed material prices first and shows confirmed deals as they arrive. Quick scan works during the full-scan cooldown. **Scan equipment** still reads the full auction snapshot for broad coverage.
+
+## Changes in 0.54.0
+
+Recovered gear is saved across reloads and scans. When a new snapshot is missing an exact variant, the table can reuse its last checked price for up to 30 minutes, capped by **Maximum price age**. Saved prices are labeled and each buyout still needs an exact live check. A new snapshot's identified listings take precedence.
+
+**Recover gear** skips recently checked item types unless a new snapshot shows a cheaper offer or new stock for a previously empty item. The queue remembers attempted items when a scan is interrupted or replaced.
+
+## Changes in 0.53.0
+
+**Scan equipment** now remembers which item types were missing exact auction data. While the **Disenchanting** panel is open, it follows up on up to 32 item types using live auction searches. **Recover gear** checks the rest and adds confirmed variants to the table as they are priced. Recovery can be stopped and resumed. Purchase checks get priority, and each buyout still requires its own exact listing and your input.
+
+Run a new **Scan equipment** after upgrading to collect the missing item types. The scan summary preserves the original snapshot's unresolved count.
+
+## Changes in 0.52.0
+
+On **Disenchanting**, **Max cost (g)** updates the table as you type. Equipment scans check cheaper listings first and can price listings under your cap while the rest of the snapshot is being read. They keep pricing eligible gear above the cap so the table can respond when you raise it. The table shows the best deal found so far until the scan finishes.
+
+Keep buying from the table during the scan. Scroll buying gives the selected deal an exact price check alongside the equipment scan or a background recheck. Each buyout still needs your input and checks the displayed price before submitting.
+
+## Changes in 0.51.0
+
+**Scan equipment** prices enchanting materials first from WoW's auction snapshot, then ranks weapons and armour locally as their data arrives. The scanner skips unrelated auction links and advances both reading and valuation in short frame-by-frame batches. The full snapshot still uses WoW's auction cooldown.
+
+Rechecks and the Disenchanting buyer reuse checked material prices for up to 10 minutes, capped by your **Maximum price age** setting. Recheck refreshes missing or older materials before reviewing equipment. Purchase actions still verify the exact auction and displayed buyout.
+
+## Changes in 0.50.0
+
+On the Auction House **Disenchanting** tab, enable **Scroll buys one**. Scroll down over the table or **Scroll to buy top** to buy one item from the top-ranked deal. Wheel mode ranks affordable single-item offers by expected profit per item and honors the minimum profit and maximum cost filters.
+
+After a confirmed buyout, the next scroll can buy another verified copy at the same price. When the price or availability changes, the addon checks that item and reranks the table. It reuses recent material prices and checks the displayed cost and value before every purchase. WoW can still require its own confirmation click.
+
+## Changes in 0.49.0
+
+On the Auction House **Disenchanting** tab, enter a **Max cost (g)** per item. `0.25` means 25 silver. The table and addon buy helper use that limit alongside the minimum estimated profit. **Recheck matches** checks known deals within the cap and can reuse recent material prices. **Scan equipment** discovers new matches and skips unnecessary item-link reads for unrelated listings.
+
+Removed the Flips panel and shortcut. Fully exit and restart WoW after updating so it reads the revised manifest.
+
+## Changes in 0.45.0
+
+Open **Wishlist** with `/fprofit wishlist`, or use the star beside **Scan item** on an auction listing. Add the items you want and enter a **Cap (g)** per item. For example, `0.50` sets a 50 silver cap. Press Enter to save it, or clear the field and press Enter to remove the cap.
+
+Click **Scan targets** to check only the items with caps. Recent prices within your cap turn green. Click **Buy deal** or hover over it and scroll down to review the live buyout. When the helper needs a fresh search, wait for its Buy button to enable, then click or scroll down over it. Accept the quantity and total in WoW's purchase confirmation.
+
+The cap applies to each commodity price band and to the per-item price of whole auctions. The helper buys up to your saved quantity and may offer fewer items if the cap, whole-stack sizes, or your gold limit what fits.
 
 ## Changes in 0.44.0
 
@@ -662,9 +754,11 @@ Disenchanting values are available from **built-in yield estimates**, with **no 
 
 The displayed proceeds deduct your configured AH cut and exclude failed deposits on the materials. Character bonuses are excluded and actual drops vary. Greens use average material quantities, with separate armor/weapon probabilities. Blues use shards and include a small crystal chance at higher levels. Epic quantities are uncertain, so the displayed amount is explicitly a **conservative one-shard/crystal estimate**, not a measured average. Some unusual items and low-level blues lack a supported yield; they remain unresolved rather than receiving a guessed loot table. Non-equipment, low-quality gear, shirts, tabards and items the client marks as not disenchantable are excluded.
 
-Built-in data was implemented independently from the published [Forever disenchant guide](https://www.wow-professions.com/forever/disenchanting-guide) and [Forever Mastery's item-level analysis and methodology](https://forevermastery.com/en/tools/disenchant). The model uses range midpoints; greens use 75%/20%/5% for dominant material/other material/shard, or 80%/20% in the first band without shards. For high-level blues it assumes a 0.5% crystal replacement chance. These are base-yield estimates, not a query of the live server's loot rolls. No code, data file or runtime dependency from another addon is included.
+The built-in model uses range midpoints. Most greens use 75%/20%/5% for dominant material, other material and shard. Greens in the first band use 80%/20%. Green armor at item levels 21–25 uses 75%/15%/10%. High-level blues use an estimated 0.5% crystal chance. All calculations run within Forever Profit. [Forever disenchant guide](https://www.wow-professions.com/forever/disenchanting-guide) · [Forever Mastery methodology](https://forevermastery.com/en/tools/disenchant)
 
-Disenchant **advice** still requires a known enchanter on the same realm/faction, complete fresh material prices, and a built-in estimate above both vendor and first-sale AH proceeds. Log in on an enchanter with Forever Profit enabled to register that capability. Values remain visible without one. Recorded disenchants are preserved as supplemental evidence; they do not replace the built-in model. Where no built-in yield exists, even one observation can show a clearly labelled observed average, but that fallback cannot trigger Disenchant advice. Recording requires a successful cast, exactly one item removed and all observed loot received. The addon does not cast or destroy items. Observations/capabilities, AH prices and assigned crafting plans remain shared within a region/realm/faction. Recipe ownership stays attached to its character.
+Player-recorded Forever drops inform the updates to green weapon materials and the uncertainty around low-level blue yields. [Forever loot observations](https://github.com/TankerALane/Tradebook/blob/main/Tradebook/Data/CommunityDisenchants.lua) · [Item-level bands](https://github.com/TankerALane/Tradebook/blob/main/Tradebook/Data/DisenchantBands.lua)
+
+Disenchant **advice** still requires a known enchanter on the same realm/faction, complete fresh material prices, and a built-in estimate above both vendor and first-sale AH proceeds. Log in on an enchanter with Forever Profit enabled to register that capability. Values remain visible without one. Individual records supplement the built-in model. Where a model is unavailable, the tooltip can show a labelled average from local samples. The buy table and selling advice require a built-in yield estimate. Recording requires a successful cast, exactly one item removed and all observed loot received. Observations/capabilities, AH prices and assigned crafting plans remain shared within a region/realm/faction. Recipe ownership stays attached to its character.
 
 ## Filling data gaps automatically
 

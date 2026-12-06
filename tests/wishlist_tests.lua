@@ -173,5 +173,72 @@ test('wishlist listing stars fit in the existing strip and controls attach only 
     assert(127+c:GetWidth()<450)
 end)
 
+test('wishlist caps save exact copper, survive quantity edits and can be cleared',function()
+    local f=WishlistFixture(); local k=key(101)
+    assert(FP.SaveWishlistItem(k,3)); assert(not f.rows[1].buy:IsEnabled())
+    f.rows[1].cap:SetText('0.0501'); f.rows[1].cap:GetScript('OnEnterPressed')()
+    near(FP.WishlistEntry(k).maxUnitPrice,501); assert(f.rows[1].buy:IsEnabled())
+    FP.Init(); assert(FP.SaveWishlistItem(k,2)); near(FP.WishlistEntry(k).maxUnitPrice,501)
+    for _,invalid in ipairs({'0','-0.1','0.00001','1e4','12g','100000001'}) do
+        assert(not FP.SaveWishlistItem(k,7,nil,invalid)); near(FP.WishlistEntry(k).quantity,2)
+        near(FP.WishlistEntry(k).maxUnitPrice,501)
+    end
+    assert(FP.SaveWishlistItem(k,2,nil,'')); assert(not FP.WishlistEntry(k).maxUnitPrice and not f.rows[1].buy:IsEnabled())
+end)
+
+test('scan targets uses capped exact variants and highlights recent matching prices only',function()
+    local f=WishlistFixture(); local k=key(100,20,7)
+    assert(FP.SaveWishlistItem(k,1,nil,'0.05')); assert(FP.SaveWishlistItem(key(101),3))
+    Click(f.scanTargets); local job=FP.scanner.job
+    near(#job.targets,1); assert(FP.KeyString(job.targets[1].key)==FP.KeyString(k)); FP.CancelScan()
+    local quote=FP.NewObservation(k); FP.AddListing(quote,500,1); FP.SaveObservation(FP.FinishObservation(quote))
+    FP.RefreshWishlistUI(); has(f.rows[1].status:GetText(),'Scanned within cap')
+    FP.market.quotes[FP.KeyString(k)].at=NOW-121
+    FP.RefreshWishlistUI(); has(f.rows[1].status:GetText(),'Scan to check your cap')
+end)
+
+test('scrolling a wishlist deal and its helper only opens the native confirmation',function()
+    local s=AuctionBuyFixture(); FP.db.wishlist={}; FP.lastBuySearch=nil
+    FP.db.settings.chainBuyConfirmations=true
+    FP.Navigate('wishlist',nil,true); local f=FP.wishlistFrame; f.search:SetText(''); f.page=1
+    assert(FP.SaveWishlistItem(s.key,3,nil,'0.07'))
+    local row=f.rows[1]; local wheel=row.buy:GetScript('OnMouseWheel')
+    wheel(row.buy,1); assert(not FP.dealBuy)
+    wheel(row.buy,-1); s.responses()
+    local job, helper=FP.dealBuy,FP.dealBuyFrame
+    assert(job.phase=='ready' and helper.buy.mouseWheel); near(job.plan.quantity,2); near(job.plan.cost,1300)
+    assert(not s.popup); near(#s.buys,0)
+    wheel(row.buy,-1); assert(FP.dealBuy==job and not s.popup)
+    helper.buy:GetScript('OnMouseWheel')(helper.buy,-1)
+    near(s.popup.data.buyout,600); near(#s.buys,0); s.accept(); s.ack(101); s.tick()
+    assert(not s.popup:IsShown()); near(#s.buys,1)
+    s.listings[1].buyoutAmount=701
+    helper.buy:GetScript('OnMouseWheel')(helper.buy,-1)
+    assert(job.phase=='paused' and not s.popup:IsShown()); near(#s.buys,1)
+    helper:Hide(); FP.db.settings.chainBuyConfirmations=false
+end)
+
+test('a recent complete search opens a capped whole-stack buyout on the first scroll',function()
+    local s=AuctionBuyFixture(); local k=s.key
+    s.listings={{auctionID=101,itemKey=k,quantity=3,buyoutAmount=1799,containsOwnerItem=false,containsAccountItem=false},
+        {auctionID=102,itemKey=k,quantity=1,buyoutAmount=601,containsOwnerItem=false,containsAccountItem=false}}
+    FP.db.wishlist={}; FP.Navigate('wishlist',nil,true); local f=FP.wishlistFrame; f.search:SetText(''); f.page=1
+    assert(FP.SaveWishlistItem(k,4,nil,'0.06')); FP.SearchEvent(k,false)
+    local row=f.rows[1]; row.buy:GetScript('OnMouseWheel')(row.buy,-1)
+    near(#s.counts,0); near(#s.buys,0); near(FP.dealBuy.plan.quantity,3)
+    assert(s.popup:IsShown()); near(s.popup.data.auctionID,101); near(s.popup.data.buyout,1799)
+    FP.dealBuyFrame:Hide()
+end)
+
+test('capped commodity buying stops at the first price band above the cap',function()
+    local s=VendorBuyFixture(true); FP.lastBuySearch=nil
+    assert(FP.StartCappedAuctionBuy({key=s.key,quantity=5,maxUnitPrice=100})); s.responses()
+    local job=FP.dealBuy
+    assert(job.commodity and job.phase=='ready'); near(job.plan.quantity,2); near(job.plan.cost,200)
+    Click(FP.dealBuyFrame.buy); near(s.commodityPopup.quantity,2); near(#s.buys,0)
+    s.quote(101,202); assert(job.phase=='paused' and not s.commodityPopup:IsShown()); near(#s.buys,0)
+    FP.dealBuyFrame:Hide()
+end)
+
 GetCursorInfo,ClearCursor=originalCursor,originalClear; C_TooltipInfo=originalTooltip
-FP.db.wishlist={}; FP.scanner.job=nil; if FP.frame then FP.frame:Hide() end
+FP.db.wishlist={}; FP.scanner.job=nil; FP.dealBuy=nil; if FP.frame then FP.frame:Hide() end

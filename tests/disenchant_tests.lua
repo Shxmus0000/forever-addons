@@ -56,6 +56,37 @@ test('yield bands use the item variant level rather than required or character l
     k.itemLevel=61;near(FP.DisenchantOutcomes(k).outcomes[2].average,.4)
 end)
 
+test('Forever green weapons price Greater Magic Essence across both contested bands',function()
+    local k=fixture(2,2,20)
+    for _, level in ipairs({20,21,25,26,30}) do
+        k.itemLevel=level
+        near(FP.DisenchantOutcomes(k).outcomes[2].itemID,10939)
+    end
+    k.itemLevel=31;near(FP.DisenchantOutcomes(k).outcomes[2].itemID,11134)
+    FACTS[100].class=4;k.itemLevel=25
+    local armor=FP.DisenchantOutcomes(k).outcomes
+    near(armor[2].itemID,10998);near(armor[2].chance,.15);near(armor[3].chance,.10)
+    k.itemLevel=26;near(FP.DisenchantOutcomes(k).outcomes[2].itemID,11082)
+end)
+
+test('uncertain low blue yields do not become buy recommendations from a small local sample',function()
+    local k=fixture(3,4,16);material(10978,1000);enchanter()
+    for _, class in ipairs({2,4}) do
+        FACTS[100].class=class
+        for _, level in ipairs({16,20}) do
+            k.itemLevel=level
+            local estimate,reason,eligible=FP.DisenchantEstimate(k)
+            assert(not estimate and eligible and reason:find('reliable average',1,true))
+        end
+    end
+    ForeverProfitAccountDB.markets[FP.marketKey].outcomes[FP.KeyString(k)]={count=1,materials={[10978]=1}}
+    assert(FP.DisenchantEstimate(k).source=='Observed')
+    assert(not FP.DisenchantDealEstimate(k))
+    assert(not FP.AuctionDisenchantResult({itemKey=k,minPrice=1,totalQuantity=1},{},{}))
+    k.itemLevel=21;near(FP.DisenchantOutcomes(k).outcomes[1].itemID,10978)
+    C_SpellBook=nil
+end)
+
 test('rare gear prices its shard and high level rare gear includes the crystal chance',function()
     local k=fixture(3,4,30);material(11084,500)
     local value=FP.DisenchantEstimate(k);near(#value.outcomes,1);near(value.net,475)

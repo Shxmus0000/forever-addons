@@ -38,7 +38,7 @@ function FP.ConfirmShoppingPurchase(id, quantity, intent)
     character.purchases = character.purchases or {}
     if remaining > 0 then character.purchases[id] = {quantity = FP.IncomingPurchase(id, character) + remaining, at = time()} end
     FP.shoppingMessage = "Purchase confirmed: " .. quantity .. "x " .. FP.ItemName(id) .. "."
-    FP.NoteScanPurchase(id)
+    FP.NoteScanPurchase(id, intent)
     FP.InvalidateVendorDeals(id)
     FP.InvalidateDisenchantDeals(id)
     return true

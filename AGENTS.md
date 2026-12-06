@@ -13,6 +13,27 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | Forever Profit | Auction data, shopping, selling and crafting profitability | `python tests/run_tests.py` |
 | Forever Set Builder | Gear, enchants, talent plans, item scores and the live talent guide | `python tests/run_set_builder_tests.py` |
 
+## Inspect and scope changes
+
+- Read the affected TOC, implementation, analogous feature, tests and relevant CI before editing. Identify the smallest change that meets the request and the compatibility risks across callers. Briefly state the scope and verification plan before proceeding.
+- Keep unrelated fixes, renames, dependency updates and formatting out of the diff. Respect existing uncommitted work. Use clear control flow and explain client quirks where they affect correctness.
+
+## Preserve addon boundaries and compatibility
+
+- Reuse the addon's existing models, helpers and error handling. Keep calculations, client API calls, saved data and UI rendering in their established modules. In Forever Profit, follow `Scanner.lua` for price scans, `Market.lua` for auction keys and observations, and `Purchases.lua` for purchase tracking.
+- Preserve Lua 5.1 compatibility, the affected addon's TOC interface and load order, SavedVariables, and slash commands. Handle existing saved data and consumers explicitly when a change requires a new format or behavior.
+- Keep price units, quantities, timestamps and exact item variants intact. Distinguish missing, stale, partial, invalid and valid-zero data. Label estimates and their assumptions. Successful reads establish the read capability only. Verify write and purchase capabilities separately.
+
+## External actions and verification
+
+- Validate client API responses and user input at the boundary. Respect client throttles, protected actions and ownership checks. Keep requests bounded and cancellable. Retry only appropriate failures and preserve action ownership so retries or duplicate events cannot repeat a purchase, listing or other side effect. Count a transaction as complete only after matching confirmation evidence.
+- Run the affected regression commands above. Cover meaningful failures and compatibility boundaries when changing behavior, including incomplete responses, older SavedVariables, or duplicate events where relevant. Use synthetic fixtures and keep credentials and private data out of source, tests and logs.
+- Review the final diff against the request. Report checks that passed, failed or could not run. Describe offline Lua checks, installed-file verification and live WoW verification according to the evidence each provides.
+
+## Commit and publishing scope
+
+Use the user's verified GitHub identity as the commit author. Follow the task's current publication instructions. Keep local-only work in the checkout and use the publishing steps below for authorized releases.
+
 ## Add a new addon to the suite
 
 This is the standing workflow for every future addon. When setting up its dedicated chat, include its scope, its integrations and the shared-change and release instructions below in the opening brief. A concept chat can use these instructions for future development while the design is being discussed.

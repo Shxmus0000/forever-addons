@@ -184,6 +184,7 @@ lua.execute((ROOT / "addons/tests/tooltip_style_skill_tests.lua").read_text(enco
 lua.execute((ROOT / "addons/tests/deal_rescan_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/live_deals_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/live_buy_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/disenchant_browse_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/potential_payout_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/combined_payout_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/auction_navigation_tests.lua").read_text(encoding="utf-8"))

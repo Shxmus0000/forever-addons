@@ -23,10 +23,10 @@ function ConcurrentDealBuyFixture(mode, cold, focused)
     function s.respond()
         for _=1,24 do
             local scan=FP.ActiveSearchScan()
-            if not scan or scan.purpose~='dealBuy' then break end
+            if not scan or scan.purpose~='dealBuy' and not scan.wheelCheck then break end
             if scan.current and scan.sent then
                 local k=scan.current.key
-                local commodity=k.itemID~=90001 or s.commodity==true
+                local commodity=C_AuctionHouse.GetItemKeyInfo(k).isCommodity
                 FP.SearchEvent(commodity and k.itemID or k,commodity)
             end
             s.tick(.7)
@@ -86,6 +86,246 @@ test('focused equipment scans continue their reading and material pass while buy
     assert(s.background.equipmentOnly and FP.scanner.job==s.background)
     s.buy();s.ack(101);s.finishScan();assert(buy.phase=='complete')
     assert(FP.market.disenchantDeals.equipmentOnly);s.cleanup()
+end)
+
+test('the displayed top can be checked and bought with one scroll while the equipment scan advances',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    s.listings[2].buyoutAmount=200
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and s.background.phase=='materials')
+    local checked=s.background.cursor
+    s.respond();near(#s.counts,1);near(#s.buys,0)
+    assert(check.completed and s.background.cursor>checked and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101);near(s.buys[1].price,200)
+    checked=s.background.cursor;s.tick();assert(s.background.cursor>checked and FP.scanner.job==s.background)
+    s.ack(101);near(FP.dealBuy.done,1)
+    s.tick();near(#s.counts,1);assert(not FP.DisenchantWheelWaiting() and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,2);near(s.buys[2].id,102);near(s.buys[2].price,200)
+    s.ack(102)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('an unfinished check of a better preview leaves the highest verified deal ready to scroll buy',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FACTS[90002]={name='Unverified better armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    s.rows[2401]={id=90002,buyout=130}
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick();s.respond()
+    for _=1,18 do if FP.scanner.purchaseJob then break end;s.tick(.5) end
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelPreparation==FP.KeyString(key(90002,20)))
+    assert(f.rows[1].data.itemID==90001 and f.buyTop.enabled and f.buyTop:GetText()=='Ready: scroll to buy')
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101)
+    assert(FP.scanner.job==s.background and FP.scanner.purchaseJob~=check)
+    s.ack(101);s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('partial material prices can schedule a check but never flash as a wheel deal',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',true,true)
+    local settings=FP.db.settings
+    local minimum=settings.disenchantDealMinUnitProfit
+    settings.disenchantDealMinUnitProfit=300
+    settings.disenchantWheelBuy=true
+    s.rows[1].buyout=100000
+    s.rows[1801]={id=10940,quantity=100,buyout=10000}
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    local preview=FP.DisenchantDealRows('',300,true,nil,true)[1]
+    assert(preview and preview.averageProfit>300 and FP.DisenchantWheelMaterialPreview(preview))
+    assert(f.wheelArea.mouseWheel and not f.rows[1].data and not f.topDeal)
+    local scroll=f.wheelArea:GetScript('OnMouseWheel')
+    for _=1,5 do scroll(f.wheelArea,-1) end
+    near(#s.buys,0)
+    s.respond();assert(s.background.phase=='materials')
+    assert(not f.rows[1].data and not f.topDeal)
+    scroll(f.wheelArea,-1);near(#s.buys,0)
+    s.cleanup();settings.disenchantWheelBuy=false;settings.disenchantDealMinUnitProfit=minimum
+end)
+
+test('complete material quotes beat partial snapshot prices and scroll works over a blank part of the table',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FP.db.settings.disenchantWheelBuy=true
+    s.rows[1].buyout=100000
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    assert(s.background.phase=='materials' and f.rows[1].data.cachedMaterials)
+    near(f.rows[1].data.averageProfit,139.625)
+    s.respond();near(#s.counts,1);near(#s.buys,0)
+    assert(f.buyTop:GetText()=='Ready: scroll to buy' and f.wheelArea.mouseWheel and not f.rows[2].data)
+    local scroll=f.wheelArea:GetScript('OnMouseWheel')
+    s.ready=false
+    scroll(f.wheelArea,-1);near(#s.buys,0);near(#s.counts,1)
+    s.ready=true
+    FP.DealBuyTick();near(#s.buys,0)
+    for _=1,5 do scroll(f.wheelArea,-1) end
+    near(#s.buys,1);near(s.buys[1].id,101);near(s.buys[1].price,200)
+    s.ack(101);assert(FP.dealBuy.phase=='complete')
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
+end)
+
+test('a better deal found later is verified before the first scroll while the scan keeps reading',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FACTS[90002]={name='Better armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    s.rows[2401]={id=90002,buyout=130}
+    s.otherListings={{itemKey=key(90002,20),itemLink='item:90002',auctionID=201,quantity=1,
+        buyoutAmount=130,containsOwnerItem=false,containsAccountItem=false}}
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick();s.respond()
+    near(#s.counts,1);near(s.counts[1],90001)
+    for _=1,18 do if FP.scanner.purchaseJob then break end;s.tick(.5) end
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and check.targets[1].itemID==90002)
+    local cursor=s.background.cursor
+    s.respond();near(#s.counts,2);near(s.counts[2],90002);near(#s.buys,0)
+    assert(check.completed and s.background.cursor>cursor and f.topDeal.itemID==90002 and f.buyTop.enabled)
+    s.tick(2);near(#s.counts,2)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,201);near(s.buys[1].price,130)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('failed top-deal prechecks release the search lane and keep the snapshot running',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',true,true)
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    FP.Navigate('deals','disenchant')
+    s.begin();s.tick()
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and #check.targets==4)
+    local cursor=s.background.cursor
+    local send=C_AuctionHouse.SendSearchQuery
+    C_AuctionHouse.SendSearchQuery=function() error('mock server rejection') end
+    FP.ScanRequestError()
+    for _=1,14 do if not FP.scanner.purchaseJob then break end;s.tick(2) end
+    C_AuctionHouse.SendSearchQuery=send;FP.lastError=nil
+    assert(check.failures==3 and not FP.scanner.purchaseJob and FP.scanner.job==s.background)
+    s.tick(2);assert(not FP.scanner.purchaseJob and s.background.cursor>cursor)
+    near(#s.buys,0)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('a wheel price check can take priority over a background recheck without replacing it',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant')
+    -- Make the cached 300c gear deal qualify at the default 25% return floor.
+    save(10940,200);FP.DisenchantDealsTick()
+    FP.db.settings.disenchantWheelBuy=false;FP.lastBuySearch=nil;FP.recentDisenchantQuotes={}
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(FP.RecheckDisenchantDeals(s.identity));local background=FP.scanner.job
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and FP.scanner.job==background)
+    s.respond();assert(check.completed and FP.scanner.job==background)
+    near(#s.buys,0)
+    s.tick(2);assert(background.current and background.sent)
+    FP.SearchEvent(s.key,false);s.tick();assert(background.completed)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
+end)
+
+test('automatic missing gear recovery restores exact variants and yields to a wheel buy',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant')
+    local missing={[90001]={unit=100,rows=3},[90002]={unit=300,rows=1}}
+    FP.market.disenchantDeals.missingEquipment=missing
+    FP.db.settings.disenchantWheelBuy=false;FP.lastBuySearch=nil;FP.recentDisenchantQuotes={}
+    local lookup, count, sell, sample=C_AuctionHouse.GetItemSearchResultInfo,C_AuctionHouse.GetNumItemSearchResults,
+        C_AuctionHouse.SendSellSearchQuery,C_AuctionHouse.GetItemKeySampleLink
+    local exact=key(90001,20,3)
+    local second={itemKey=exact,auctionID=221,buyoutAmount=225,quantity=1,containsOwnerItem=false,containsAccountItem=false}
+    local third={itemKey=key(90001),itemLink='item:90001:0:0:0:0:0:7',auctionID=223,buyoutAmount=230,
+        quantity=1,containsOwnerItem=false,containsAccountItem=false}
+    local own={itemKey=s.key,auctionID=222,buyoutAmount=1,quantity=1,containsOwnerItem=true,containsAccountItem=true}
+    local broad={s.listings[1],s.listings[1],second,own,third}
+    C_AuctionHouse.GetItemSearchResultInfo=function(k,i) if (k.itemLevel or 0)==0 then return broad[i] end;return lookup(k,i) end
+    C_AuctionHouse.GetNumItemSearchResults=function(k) if (k.itemLevel or 0)==0 then return #broad end;return count(k) end
+    C_AuctionHouse.GetItemKeySampleLink=function(k) if k.itemSuffix==3 then return 'item:90001:0:0:0:0:0:3' end end
+    local requested
+    C_AuctionHouse.SendSellSearchQuery=function(k,_,separate) assert(separate);requested=k end
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(not f.recover)
+    FP.scanner.recoverGear=FP.market.disenchantDeals;s.tick()
+    local background=FP.scanner.job
+    assert(background and background.purpose=='gearRecovery' and requested.itemID==90001 and requested.itemLevel==0)
+    s.full=false;FP.SearchEvent(requested,false)
+    assert(background.more=='item' and missing[90001] and not FP.market.disenchantDeals.rows[FP.KeyString(exact)])
+    s.full=true;FP.SearchEvent(requested,false);FP.DisenchantDealsTick();FP.RefreshVendorDealsUI()
+    local db=FP.market.disenchantDeals
+    assert(not missing[90001] and missing[90002] and not FP.lastBuySearch)
+    near(db.gearRecovery[90001].at,NOW);near(db.gearRecovery[90001].unit,1)
+    near(db.rows[s.identity].unit,200);near(db.rows[s.identity].unitAvailable,1)
+    near(db.rows[FP.KeyString(exact)].unit,225)
+    near(db.rows[FP.KeyString(key(90001,20,7))].unit,230)
+    assert(FP.BeginDisenchantSearch(exact).recovered)
+    near(#s.buys,0)
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local purchase=FP.scanner.purchaseJob
+    assert(purchase and purchase.wheelCheck and FP.scanner.job==background)
+    s.respond();assert(purchase.completed and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101);s.ack(101)
+    assert(FP.scanner.job==background)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
+    C_AuctionHouse.GetItemSearchResultInfo,C_AuctionHouse.GetNumItemSearchResults=lookup,count
+    C_AuctionHouse.SendSellSearchQuery,C_AuctionHouse.GetItemKeySampleLink=sell,sample
 end)
 
 test('closing a live purchase price check cancels only its search and keeps the snapshot',function()

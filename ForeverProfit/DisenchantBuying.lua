@@ -1,6 +1,6 @@
 local _, FP = ...
 local QUOTE_AGE, ACK_TIMEOUT = 30, 12
-local liveRows
+local liveRows, manualWheelVisit
 FP.dealBuyLimit = 200
 
 local function integer(value) return FP.Positive(value) and value == math.floor(value) end
@@ -44,16 +44,18 @@ local function update(job, message)
         job.nextConfirmation = nil
         FP.ReleasePurchaseScanHold()
     end
-    if FP.RefreshDealBuyUI then FP.RefreshDealBuyUI() end
+    if job.inline and message then FP.scanner.message = message
+    elseif FP.RefreshDealBuyUI then FP.RefreshDealBuyUI() end
     if job.checkout then FP.RefreshWorkflowUI() end
     if FP.RefreshAuctionBuyControls then FP.RefreshAuctionBuyControls() end
     if (job.phase == "complete" or job.phase == "stopped") and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
+    if job.mode == "item" and job.maxUnitPrice and (job.phase == "complete" or job.phase == "stopped") then FP.RefreshWishlistUI() end
 end
 FP.UpdateDealBuy = update
 
 -- Individual auctions are indivisible. Choose the greatest affordable quantity
 -- up to the request, then the cheapest combination of whole auctions for it.
-function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow)
+function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow, maxUnitPrice)
     local plan = {items = {}, quantity = 0, cost = 0, profit = 0, requested = quantity}
     if not FP.DealBuyQuantity(quantity) then return plan end
     local identity, candidates, seen = FP.KeyString(key), {}, {}
@@ -66,6 +68,7 @@ function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow)
         local value = valueForRow and valueForRow(row)
         local eligible = unit and integer(row.quantity) and row.quantity <= quantity and
             integer(row.buyoutAmount) and row.buyoutAmount <= gold and
+            (not maxUnitPrice or unit <= maxUnitPrice) and
             (not valueForRow or (FP.Positive(value) and row.buyoutAmount < value * row.quantity)) and
             row.containsOwnerItem == false and row.containsAccountItem == false and
             (not row.itemKey or FP.KeyString(row.itemKey) == identity) and not (excluded and excluded[row.auctionID])
@@ -128,24 +131,29 @@ function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow)
     return plan
 end
 
-function FP.DealPurchasePlan(rows, key, net, quantity, gold, excluded, valueForRow)
+function FP.DealPurchasePlan(rows, key, net, quantity, gold, excluded, valueForRow, maxUnitPrice)
     return FP.ItemPurchasePlan(FP.Positive(net) and rows or {}, key, quantity, gold, excluded,
-        valueForRow or function() return net end)
+        valueForRow or function() return net end, maxUnitPrice)
 end
 
-function FP.WantsDealBuyResults(key)
+function FP.WantsDealBuyResults(key, commodity)
     if not FP.DealBuyBusy() then return false end
     local job, identity = FP.dealBuy, FP.KeyString(key)
-    if (job.mode == "vendor" or job.checkout) and FP.KeyString(FP.AuctionKey(job.key)) == identity then
+    local keyType
+    local cappedItem = job.mode == "item" and job.maxUnitPrice
+    if cappedItem then keyType = commodity end
+    if (job.mode == "vendor" or job.checkout or cappedItem) and
+        FP.KeyString(FP.AuctionKey(job.key, keyType)) == identity then
         job.key, job.identity = FP.Copy(key), identity
     end
     return job.identity == identity
 end
 
 function FP.CaptureDealBuyResults(key, rows, commodity)
-    if not FP.WantsDealBuyResults(key) then return end
+    if not FP.WantsDealBuyResults(key, commodity) then return end
     local job = FP.dealBuy
-    if (job.mode == "vendor" or job.checkout) and type(commodity) == "boolean" then job.commodity = commodity end
+    if (job.mode == "vendor" or job.checkout or (job.mode == "item" and job.maxUnitPrice)) and
+        type(commodity) == "boolean" then job.commodity = commodity end
     job.rows, job.quotedAt, job.dirty = rows, GetTime(), true
 end
 
@@ -156,7 +164,7 @@ local function estimate(job)
         if FP.Positive(facts.sellPrice) then return {net = facts.sellPrice, complete = true} end
         return nil, "Vendor value is still loading. Refresh prices before buying."
     end
-    local result, reason = FP.DisenchantEstimate(job.key, job.link, FP.DisenchantMarketPrice)
+    local result, reason = FP.DisenchantDealEstimate(job.key, job.link)
     if not result or not result.complete or not FP.Positive(result.net) then
         return nil, reason or "Refresh enchanting material prices before buying."
     end
@@ -167,19 +175,22 @@ local function replan(job)
     local result, reason = estimate(job)
     if not result then job.phase, job.plan = "paused", nil;update(job, reason);return false end
     job.materialsUntil = nil
+    local materialMaxAge = FP.DisenchantMaterialMaxAge()
     for _, outcome in ipairs(result.outcomes or {}) do
         local age = outcome.price and outcome.price.age
-        if not FP.Finite(age) or age < 0 or age > QUOTE_AGE then
+        if not FP.Finite(age) or FP.DisenchantMaterialNeedsCheck(outcome.itemID, outcome.price) then
             job.phase, job.plan = "paused", nil
             update(job, "Enchanting material prices need refreshing before buying.");return false
         end
-        job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + QUOTE_AGE - age)
+        job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + materialMaxAge - age)
     end
     job.estimate = result
+    local quantity = job.requested - job.done
+    local gold, cap = FP.Call(GetMoney), job.maxUnitPrice
     if job.mode == "item" and job.commodity then
-        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney))
+        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, quantity, gold, cap)
     elseif job.mode == "item" then
-        job.plan = FP.ItemPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.attempted)
+        job.plan = FP.ItemPurchasePlan(job.rows, job.key, quantity, gold, job.attempted, nil, cap)
     elseif job.commodity then
         job.plan = FP.CommodityDealPurchasePlan(job.rows, job.key, result.net, job.requested - job.done, FP.Call(GetMoney))
     else
@@ -189,20 +200,25 @@ local function replan(job)
             return facts.sellPrice
         end
         job.plan = FP.DealPurchasePlan(job.rows, job.key, result.net, job.requested - job.done,
-            FP.Call(GetMoney), job.attempted, job.mode == "vendor" and vendorValue or nil)
+            FP.Call(GetMoney), job.attempted, job.mode == "vendor" and vendorValue or nil, cap)
     end
     job.dirty = nil
     if job.plan.quantity == 0 then
-        job.phase = "paused";update(job, job.mode == "item" and
+        job.phase = "paused";update(job, job.maxUnitPrice and
+            "No current buyouts fit your price cap, quantity and available gold. Refresh prices to check again." or job.mode == "item" and
             "No whole auctions fit your remaining quantity and available gold. Refresh prices, or close to change the quantity." or
             "No profitable whole auctions fit your remaining quantity and available gold. Refresh prices or close.")
     else
         job.phase = "ready"
-        update(job, job.plan.quantity < job.requested - job.done and
+        if job.maxUnitPrice then
+            local partial = job.plan.quantity < job.requested - job.done
+            update(job, partial and "Only part of your quantity fits your cap, available listings and gold." or
+                "Ready to review the buyout in WoW.")
+        else update(job, job.plan.quantity < job.requested - job.done and
             (job.mode == "item" and "Only part of your quantity fits the available whole auctions and your gold. No extra items will be bought." or
                 "Only part of your quantity fits the profitable auctions and available gold. Each Buy button shows its exact cost.") or
             (job.commodity and "Ready. Click Buy to review this quantity in WoW's purchase confirmation." or
-                "Ready. Click Buy, then accept WoW's buyout confirmation. The next auction is prepared after purchase."))
+                "Ready. Click Buy, then accept WoW's buyout confirmation. The next auction is prepared after purchase.")) end
     end
     return job.phase == "ready"
 end
@@ -214,6 +230,29 @@ function FP.DealBuyNativePopup(pending)
         if popup == pending.popup and popup:IsShown() and popup.itemID == pending.offer.itemKey.itemID and
             popup.quantity == pending.offer.quantity then return popup end
     elseif FP.ItemBuyoutPopup(pending.offer) == pending.popup and pending.popup.data == pending.popupData then return pending.popup end
+end
+
+-- Only callers handling the player's wheel input use this entry point. The
+-- same native button and exact pending offer must still be active.
+local function clickWheelBuyout(job)
+    local pending = job.pending
+    if not pending or pending.submitted or pending.wheelTried then return false end
+    if manualWheelVisit and manualWheelVisit.visit == job.visit and manualWheelVisit.market == job.market then
+        return false, "Click WoW's Buyout button to confirm this auction."
+    end
+    local popup = FP.DealBuyNativePopup(pending)
+    local button = popup and popup.GetButton1 and popup:GetButton1()
+    local aspect = Enum and Enum.ForbiddenAspect and Enum.ForbiddenAspect.ScriptedInput
+    if not button or not button:IsVisible() or not button:IsEnabled() or type(button.Click) ~= "function" or
+        FP.Call(button.HasAccessConstraints, button) or
+        (aspect and FP.Call(button.HasAnyForbiddenAspects, button, aspect)) then
+        return false, "WoW requires a click on its purchase confirmation for this offer."
+    end
+    pending.wheelTried = true
+    local done = job.done
+    local ok = pcall(button.Click, button, "LeftButton")
+    if ok and (pending.submitted or job.done ~= done) then return true end
+    return false, "WoW did not accept scroll buying. Use its purchase button if the confirmation is still open."
 end
 
 local function closeConfirmation(pending)
@@ -231,7 +270,8 @@ function FP.IsDealBuyRefresh(request, key)
     if request == "RefreshCommoditySearchResults" then key = {itemID = key} end
     if (request ~= "SendSearchQuery" and request ~= "RefreshCommoditySearchResults" and request ~= "RefreshItemSearchResults") or not job or
         FP.KeyString(FP.AuctionKey(key)) ~= job.identity then return false end
-    return job.pending ~= nil or job.closePopup ~= nil or job.refreshAfterPurchase or FP.KeyString(FP.closingDealBuy) == job.identity
+    return job.pending ~= nil or job.closePopup ~= nil or job.wheelReceipt ~= nil or job.refreshAfterPurchase or
+        FP.KeyString(FP.closingDealBuy) == job.identity
 end
 
 local function dismissUnsent(job)
@@ -256,7 +296,7 @@ function FP.StopDealBuy(message)
     closeConfirmation(job.pending)
     dismissUnsent(job)
     closeConfirmation(job.closePopup);job.closePopup = nil
-    job.phase, job.plan = "stopped", nil
+    job.phase, job.plan, job.wheelReceipt, job.wheelFollowScan = "stopped", nil, nil, nil
     FP.CancelDealBuyScan(job.scan)
     update(job, message or "Stopped. Confirmed purchases remain counted; no more buyouts will be sent.")
 end
@@ -265,8 +305,7 @@ local function materialTargets(job, force)
     local targets, ids = {}, job.mode == "disenchant" and FP.DisenchantMaterials(job.key, job.link) or {}
     table.sort(ids)
     for _, id in ipairs(ids) do
-        local price = FP.DisenchantMarketPrice(id)
-        if force or not price or price.stale or price.age < 0 or price.age > QUOTE_AGE then
+        if force or FP.DisenchantMaterialNeedsCheck(id) then
             targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)}
         end
     end
@@ -295,40 +334,56 @@ function FP.RefreshDealBuy(forceMaterials)
     update(job);return true
 end
 
+local function wheelPreparation()
+    local scan = FP.scanner.purchaseJob
+    return scan and scan.wheelPreparation and scan
+end
+
+local function recentRows(job, recent, readDuringPreparation, afterPurchase)
+    if not recent or recent.market ~= FP.market or recent.visit ~= FP.cancelVisit or recent.identity ~= job.identity or
+        recent.commodity ~= job.commodity or GetTime() < recent.at or GetTime() - recent.at > QUOTE_AGE then return false end
+    local observation = FP.SharedObservation(job.identity)
+    local valid = observation and (observation == recent.observation and observation.complete or
+        job.mode == "disenchant" and observation == (afterPurchase or recent.afterPurchase))
+    if not valid or #materialTargets(job) > 0 or
+        not (FP.ScanAllowsDealBuy() or readDuringPreparation and wheelPreparation()) then return false end
+    return liveRows(job)
+end
+
 local function prepareRecent(job)
     local recent = FP.lastBuySearch
-    if not recent or recent.market ~= FP.market or recent.visit ~= FP.cancelVisit or recent.identity ~= job.identity or
-        recent.commodity ~= job.commodity or GetTime() < recent.at or GetTime() - recent.at > QUOTE_AGE or
-        FP.SharedObservation(job.identity) ~= recent.observation or not recent.observation.complete or
-        not FP.ScanAllowsDealBuy() or #materialTargets(job) > 0 then return false end
-    local rows = liveRows(job)
+    local rows = recentRows(job, recent)
     if not rows then return false end
     job.rows, job.quotedAt = rows, recent.at
     return replan(job)
+end
+
+local function newBuyJob(group, quantity, mode, identity)
+    local attempts = FP.dealBuyAttempts
+    if not attempts or not current(attempts) then
+        attempts = {ids = {}, market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
+        FP.dealBuyAttempts = attempts
+    end
+    return {identity = identity, key = FP.Copy(group.key), link = group.link, name = group.name,
+        mode = mode, commodity = group.commodity == true, checkout = group.checkout, maxUnitPrice = group.maxUnitPrice,
+        requested = quantity, done = 0, spent = 0, phase = "paused", attempted = attempts.ids,
+        market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
 end
 
 local function startBuy(group, quantity, mode, identity, reviewNow)
     quantity = FP.DealBuyQuantity(quantity)
     if not quantity or not group or not FP.ahOpen or FP.Call(InCombatLockdown) or FP.CancelBatchBusy() then return false end
     local previous = FP.dealBuy
-    if previous and previous.phase == "stopped" and previous.commodity and previous.pending and
+    if previous and previous.phase == "stopped" and (previous.commodity or previous.inline) and previous.pending and
         previous.pending.submitted and current(previous) then
-        FP.ShowDealBuyUI();update(previous, "The previous commodity purchase is still unconfirmed. Check your mail before buying another batch.")
+        FP.ShowDealBuyUI();update(previous, "The previous purchase is still unconfirmed. Check your mail before buying another batch.")
         return false
     end
     if FP.DealBuyBusy() then FP.ShowDealBuyUI();return false end
     if not AuctionHouseFrame or type(AuctionHouseFrame.StartItemBuyout) ~= "function" or type(StaticPopup_FindVisible) ~= "function" then
         FP.ScannerStatus("The buyout confirmation is unavailable. Use Find on AH.");return false
     end
-    local attempts = FP.dealBuyAttempts
-    if not attempts or not current(attempts) then
-        attempts = {ids = {}, market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
-        FP.dealBuyAttempts = attempts
-    end
-    FP.dealBuy = {identity = identity, key = FP.Copy(group.key), link = group.link, name = group.name,
-        mode = mode, commodity = group.commodity == true, checkout = group.checkout,
-        requested = quantity, done = 0, spent = 0, phase = "paused", attempted = attempts.ids,
-        market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
+    FP.dealBuy = newBuyJob(group, quantity, mode, identity)
     FP.HoldScanForPurchase()
     FP.ShowDealBuyUI()
     if prepareRecent(FP.dealBuy) then
@@ -349,6 +404,10 @@ function FP.StartDealBuy(identity, quantity, mode, reviewNow)
     if mode == "disenchant" and group and FP.DisenchantEligibility(group.key, group.link) == false then
         FP.ScannerStatus("This item cannot be disenchanted."); return false
     end
+    if mode == "disenchant" and group then
+        group = {key = group.key, link = group.link, name = group.name,
+            maxUnitPrice = FP.db.settings.disenchantDealMaxUnitPrice}
+    end
     return startBuy(group, quantity, mode, identity, reviewNow)
 end
 
@@ -357,6 +416,15 @@ function FP.StartAuctionItemBuy(key, quantity, reviewNow)
     local info = identity and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
     if not info or info.isCommodity ~= false then return false end
     return startBuy({key = key, name = info.itemName or FP.ItemName(key.itemID)}, quantity, "item", identity, reviewNow)
+end
+
+function FP.StartCappedAuctionBuy(entry)
+    if not entry or not integer(entry.maxUnitPrice) then return false end
+    local key = FP.AuctionKey(entry.key)
+    if not key then return false end
+    local info = FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
+    return startBuy({key = key, link = entry.link, name = entry.name, maxUnitPrice = entry.maxUnitPrice,
+        commodity = info and info.isCommodity}, entry.quantity, "item", FP.KeyString(key), true)
 end
 
 function FP.StartPlanMaterialBuy(id, quantity, checkout)
@@ -380,9 +448,26 @@ liveRows = function(job)
     for index = 1, count do
         local row = FP.Call(job.commodity and api.GetCommoditySearchResultInfo or api.GetItemSearchResultInfo, identity, index)
         if not row then return nil end
+        if job.mode == "disenchant" and (not FP.KeyString(row.itemKey) or
+            not FP.ItemLinkMatchesAuctionKey(row.itemLink, row.itemKey)) then return nil end
         rows[#rows + 1] = row
     end
     return rows
+end
+
+local function openDealBuyout(job, offer, nextOffer)
+    job.pending, job.phase = {offer = offer, nextOffer = nextOffer}, "confirming"
+    if not job.inline then update(job, "Accept the buyout in WoW's confirmation, or cancel to return here.") end
+    local ok, popup, intent
+    if job.commodity then ok, popup, intent = FP.OpenCommodityDealBuy(job, offer)
+    else ok, popup, intent = FP.OpenItemBuyoutConfirmation(offer) end
+    if ok then
+        if job.pending then job.pending.popup, job.pending.popupData, job.pending.intent = popup, popup.data, intent end
+    else
+        job.pending, job.phase = nil, "paused"
+        update(job, tostring(popup or "The buyout confirmation did not open. Refresh prices and try again."))
+    end
+    return ok
 end
 
 -- This button opens the native confirmation. Only a player click on Blizzard's
@@ -410,23 +495,196 @@ function FP.BuyNextDealAuction()
     end
     job.nextConfirmation = nil
     local nextOffer
-    if not job.commodity then
+    if not job.commodity and (not job.maxUnitPrice or job.mode == "disenchant") then
         -- Grouped auctions expose a new auction ID after each receipt. Recheck
         -- those groups and only offer another copy at the same or lower price.
         nextOffer = fresh.grouped and FP.Copy(fresh) or job.plan.items[2] and FP.Copy(job.plan.items[2])
     end
-    job.pending, job.phase = {offer = fresh, nextOffer = nextOffer}, "confirming"
-    update(job, "Accept the buyout in WoW's confirmation, or cancel to return here.")
-    local ok, popup, intent
-    if job.commodity then ok, popup, intent = FP.OpenCommodityDealBuy(job, fresh)
-    else ok, popup, intent = FP.OpenItemBuyoutConfirmation(fresh) end
-    if ok then
-        if job.pending then job.pending.popup, job.pending.popupData, job.pending.intent = popup, popup.data, intent end
-    else
-        job.pending, job.phase = nil, "paused"
-        update(job, tostring(popup or "The buyout confirmation did not open. Refresh prices and try again."))
+    return openDealBuyout(job, fresh, nextOffer)
+end
+
+local function recheckWheelDeal(job, preparationIdentity)
+    if FP.scanner.purchaseJob or FP.DisenchantWheelWaiting() then return false end
+    local scan = FP.scanner.job
+    if FP.QuickDisenchantScanActive() and scan.current and not scan.external and scan.current.dealEquipment and
+        FP.KeyString(scan.current.key) == job.identity then return false end
+    local targets = materialTargets(job)
+    targets[#targets + 1] = {itemID = job.key.itemID, key = FP.Copy(job.key), link = job.link, dealEquipment = true}
+    return FP.StartTargetScan("disenchant deals", nil, {targets = targets, purpose = "disenchantDeals", wheelCheck = true,
+        wheelPreparation = preparationIdentity})
+end
+
+local function wheelQuote(identity)
+    local recent = FP.lastBuySearch
+    if recent and recent.identity == identity then return recent end
+    return FP.recentDisenchantQuotes and FP.recentDisenchantQuotes[identity]
+end
+
+function FP.DisenchantWheelWaiting()
+    local job, scan = FP.dealBuy, FP.ActiveSearchScan()
+    return (job and job.wheelReceipt ~= nil) or (scan and scan.wheelCheck == true)
+end
+
+function FP.SetDisenchantWheelMinReturn(value)
+    FP.db.settings.disenchantWheelMinReturn = value
+    local job = FP.dealBuy
+    local pending = job and job.inline and job.pending
+    if pending and not pending.submitted then
+        local cost = pending.offer.buyoutAmount
+        if FP.DisenchantReturnPercent(job.displayedNet - cost, cost) < value then
+            FP.StopDealBuy("That buyout no longer meets your minimum return.")
+        end
     end
-    return ok
+end
+
+local function wheelOffer(row, request)
+    if row.needsRecheck or not row.estimate or not FP.Positive(row.unit) then return end
+    local recent = wheelQuote(row.identity)
+    local rows = recentRows(request, recent, true)
+    local result = rows and estimate(request)
+    local minimum = FP.db.settings.disenchantDealMinUnitProfit or 0
+    if not result or result.net ~= row.estimate.net then return end
+    local profit = result.net - row.unit
+    if profit < minimum or FP.DisenchantReturnPercent(profit, row.unit) < FP.db.settings.disenchantWheelMinReturn then return end
+    local plan = FP.DealPurchasePlan(rows, row.key, result.net, 1, FP.Call(GetMoney), request.attempted, nil, request.maxUnitPrice)
+    local offer = plan.items[1]
+    if offer and offer.buyoutAmount == row.unit then return offer, recent end
+end
+
+local function wheelRequest(row)
+    local attempts = FP.dealBuyAttempts
+    return {identity = row.identity, key = row.key, link = row.link, mode = "disenchant", commodity = false,
+        maxUnitPrice = FP.db.settings.disenchantDealMaxUnitPrice, attempted = attempts and current(attempts) and attempts.ids}
+end
+
+function FP.DisenchantWheelRowReady(row)
+    return row and wheelOffer(row, wheelRequest(row)) ~= nil
+end
+
+function FP.DisenchantWheelInputWaiting()
+    local job = FP.dealBuy
+    return (job and job.wheelReceipt ~= nil) or FP.DisenchantWheelWaiting() and not wheelPreparation()
+end
+
+function FP.CheckDisenchantWheelTop(row, preparing)
+    if not row or not FP.db.settings.disenchantWheelBuy or not FP.ahOpen or FP.DealBuyBusy() or
+        FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
+    local request = wheelRequest(row)
+    if wheelOffer(row, request) then return true end
+    return recheckWheelDeal(request, preparing and row.identity or nil)
+end
+
+local function prepareScanWheelTop()
+    local scan = FP.scanner.job
+    if not scan or scan.kind ~= "full" or not scan.liveDeals or not FP.db.settings.disenchantWheelBuy or FP.DisenchantWheelWaiting() or
+        FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
+    local top, row = FP.VisibleDisenchantWheelTop()
+    if not row then return end
+    local now = GetTime()
+    if now < FP.scanner.nextRequest or (top and row ~= top and row.averageProfit <= top.averageProfit and
+        FP.DisenchantWheelRowReady(top)) then return end
+    -- A newly promoted variant can use the separate exact-search lane while the
+    -- snapshot keeps reading. Remember attempted prices so old preview rows
+    -- do not start another check every time their rank changes.
+    scan.wheelCheckedPrices = scan.wheelCheckedPrices or {}
+    local checked = scan.wheelCheckedPrices[row.identity]
+    if (checked and checked.unit == row.unit and now < checked.at + QUOTE_AGE) or
+        FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then return end
+    if FP.CheckDisenchantWheelTop(row, true) then scan.wheelCheckedPrices[row.identity] = {unit = row.unit, at = now} end
+end
+
+function FP.BuyDisenchantFromWheel(row)
+    if not row or not FP.db.settings.disenchantWheelBuy or not FP.ahOpen or FP.DealBuyBusy() or
+        FP.DisenchantWheelInputWaiting() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return false end
+    local previous = FP.dealBuy
+    if previous and previous.pending and previous.pending.submitted and current(previous) then return false end
+    local readyToSend = FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) == true
+    local quick = FP.QuickDisenchantScanActive()
+    if not readyToSend and not quick then return false end
+    if FP.Positive(row.unit) and (FP.Call(GetMoney) or 0) < row.unit then
+        FP.ScannerStatus("You do not have enough gold for this buyout."); return false
+    end
+    local cap = FP.db.settings.disenchantDealMaxUnitPrice
+    local job = newBuyJob({key = row.key, link = row.link, name = row.name, maxUnitPrice = cap}, 1, "disenchant", row.identity)
+    local offer, recent = wheelOffer(row, job)
+    if not offer then
+        if (row.unitPurchaseQuantity or 1) > 1 then
+            FP.ScannerStatus("This price requires a whole stack. Use Qty and Buy to review the stack.")
+        else recheckWheelDeal(job) end
+        return false
+    end
+    -- A scroll may arrive before an in-flight Quick Scan request releases the
+    -- AH. Yield its next request, and leave the buyout to a fresh player scroll.
+    if quick then FP.PrioritizeQuickDisenchantBuy() end
+    if not readyToSend then return false end
+    local preparation = wheelPreparation()
+    if preparation then
+        local scan = FP.scanner.job
+        if scan and scan.wheelCheckedPrices then scan.wheelCheckedPrices[preparation.wheelPreparation] = nil end
+        FP.scanner.purchaseJob = nil
+        FP.ReleasePurchaseScanHold()
+    end
+    if FP.dealBuyFrame and FP.dealBuyFrame:IsVisible() then FP.dealBuyFrame:Hide() end
+    job.quotedAt, job.inline, job.displayedNet = recent.at, true, row.estimate.net
+    job.wheelQuote = recent
+    FP.dealBuy = job
+    FP.HoldScanForPurchase()
+    if not openDealBuyout(job, offer) then
+        FP.StopDealBuy(job.message); return false
+    end
+    local bought, reason = clickWheelBuyout(job)
+    if not bought then
+        if job.pending then update(job, reason or "Use WoW's purchase confirmation.")
+        else FP.StopDealBuy(reason or job.message) end
+    end
+    FP.RefreshVendorDealsUI()
+    return bought
+end
+
+function FP.NoteWheelQuoteInvalidation(intent, previous, invalidated)
+    local job = FP.dealBuy
+    local quote = job and job.wheelQuote
+    local pending = job and job.pending
+    if not quote or not pending or pending.intent ~= intent then return end
+    -- Only our receipt may make this exact quote reusable after invalidation.
+    if previous == (quote.afterPurchase or quote.observation) then job.purchaseInvalidation = invalidated end
+end
+
+local function finishWheelReceipt(job)
+    local receipt = job.wheelReceipt
+    if not receipt then
+        local scan = job.wheelFollowScan
+        if not scan or FP.IsScanActive(scan) then return end
+        job.wheelFollowScan = nil
+        local _, candidate = FP.VisibleDisenchantWheelTop()
+        if scan.completed and scan.failures == 0 and candidate and candidate.identity ~= job.identity then
+            FP.CheckDisenchantWheelTop(candidate)
+        end
+        return
+    end
+    if FP.DealBuyNativePopup(receipt) then return end
+    job.wheelReceipt = nil
+    local quote = job.wheelQuote
+    local rows = recentRows(job, quote, false, job.purchaseInvalidation)
+    if rows then
+        local plan = FP.DealPurchasePlan(rows, job.key, job.displayedNet, 1, FP.Call(GetMoney), job.attempted, nil, job.maxUnitPrice)
+        local nextOffer = plan.items[1]
+        -- A grouped result can be reused only if the native cache exposes a
+        -- new auction ID. The planner always excludes the ID on the receipt.
+        if nextOffer and nextOffer.buyoutAmount == receipt.offer.buyoutAmount and
+            FP.RecordDisenchantWheelCopy(job.identity, quote.dealGroup, nextOffer.buyoutAmount) then
+            quote.afterPurchase = job.purchaseInvalidation or quote.afterPurchase
+            FP.recentDisenchantQuotes[job.identity] = quote
+            FP.RefreshVendorDealsUI()
+            return
+        end
+    end
+    local top = FP.VisibleDisenchantWheelTop()
+    if top and top.identity ~= job.identity and FP.DisenchantWheelRowReady(top) then return end
+    if top then
+        local started, scan = recheckWheelDeal(job)
+        if started then job.wheelFollowScan = scan end
+    end
 end
 
 function FP.DealBuySubmitted(auctionID, amount)
@@ -462,6 +720,7 @@ function FP.DealBuyEvent(event, id, action)
             job.pending = nil;job.done, job.spent = job.done + offer.quantity, job.spent + offer.buyoutAmount
             if job.phase == "stopped" then update(job, "Stopped. The last purchase was confirmed.")
             elseif job.done >= job.requested then
+                if job.inline then job.wheelReceipt = pending end
                 job.phase, job.plan = "complete", nil;update(job, "Quantity purchased. Collect your items from the mailbox.")
             elseif offer.grouped then
                 job.phase, job.plan, job.refreshAfterPurchase = "refreshing", nil, true
@@ -474,15 +733,21 @@ function FP.DealBuyEvent(event, id, action)
         elseif job.phase ~= "stopped" and (event == "AUCTION_HOUSE_SHOW_ERROR" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED") then
             pending.errorAt = GetTime()
             if pending.intent then pending.intent.errorAt = GetTime() end
+            local errors = Enum and Enum.AuctionHouseError
+            if job.inline and event == "AUCTION_HOUSE_SHOW_ERROR" and errors and errors.ItemNotFound and
+                id == errors.ItemNotFound and (pending.submitted or pending.wheelTried) then
+                pending.listingGone = true
+            end
             if pending.submitted then
                 job.phase = "paused";update(job, "The server reported a problem. Check the purchase before starting another batch.")
             end
         elseif job.phase ~= "stopped" and (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and
             id == "ForeverProfit" and tostring(action or ""):find("PlaceBid", 1, true) then
             if pending.intent then pending.intent.dismissed = true end
+            if job.inline then manualWheelVisit = {visit = job.visit, market = job.market} end
             -- Let the native OnClick finish before closing its spinner. A blocked
             -- call was never sent and must not leave a permanent pending purchase.
-            job.closePopup, job.pending, job.phase, job.plan = pending, nil, "paused", nil
+            job.closePopup, job.pending, job.phase, job.plan = pending, nil, job.inline and "stopped" or "paused", nil
             job.attempted[offer.auctionID] = nil
             update(job, "The client blocked the buyout; nothing was counted. Refresh prices to retry, or use Find on AH.")
         end
@@ -513,9 +778,28 @@ local function prepareNextConfirmation(job)
 end
 
 function FP.DealBuyTick()
+    prepareScanWheelTop()
     local job = FP.dealBuy
     if job and job.closePopup then closeConfirmation(job.closePopup);job.closePopup = nil end
-    if not job or job.phase == "stopped" or job.phase == "complete" then return end
+    if not job or job.phase == "stopped" then return end
+    if job.inline and job.pending and job.pending.listingGone then
+        local failed = job.pending
+        job.attempted[failed.offer.auctionID] = true
+        if FP.lastBuySearch == job.wheelQuote then FP.lastBuySearch = nil end
+        if FP.recentDisenchantQuotes and FP.recentDisenchantQuotes[job.identity] == job.wheelQuote then
+            FP.recentDisenchantQuotes[job.identity] = nil
+        end
+        closeConfirmation(failed)
+        job.pending = nil
+        FP.StopDealBuy("That auction is gone. Checking the best remaining deal.")
+        local top, candidate = FP.VisibleDisenchantWheelTop()
+        FP.CheckDisenchantWheelTop(top or candidate, true)
+        return
+    end
+    if job.phase == "complete" then
+        if (job.wheelReceipt or job.wheelFollowScan) and current(job) then finishWheelReceipt(job) end
+        return
+    end
     if not current(job) then FP.StopDealBuy("Auction house closed or character changed.");return end
     if job.refreshAfterPurchase and not FP.IsScanActive(job.scan) then
         local nextConfirmation = job.nextConfirmation
@@ -532,6 +816,7 @@ function FP.DealBuyTick()
         end
         if not FP.DealBuyNativePopup(pending) then
             dismissUnsent(job)
+            if job.inline then FP.StopDealBuy("Buyout cancelled."); return end
             if quoteExpired(job) then
                 job.phase = "paused";update(job, "Buyout cancelled. Refresh prices before buying again.")
             else replan(job);update(job, "Buyout cancelled. No purchase was submitted. You can choose Buy again.") end

@@ -132,6 +132,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.LedgerReconcile()
         FP.UpdateDisenchanter()
         FP.ScannerHooks(); FP.CreateLauncher(); FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.BagTooltipHooks()
+        FP.HookDisenchantActionBar()
         FP.RefreshProfessions(); FP.ScheduleDiscovery()
         FP.Say("Ready. Use the minimap coin or the Recipes and Shopping List tabs at the auction house.")
     elseif event == "TRADE_SKILL_SHOW" then
@@ -184,6 +185,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         queuePrices()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         FP.ahOpen = false
+        FP.scanner.autoGearVisit = nil
         FP.vendorDealFocus = nil
         FP.disenchantDealFocus = nil
         FP.pendingCompetition = nil
@@ -213,8 +215,13 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.ObserveAuctionBrowse()
         FP.ScanForegroundEvent("browse")
         FP.RecipeBrowseEvent(event, name)
+        FP.DisenchantBrowseEvent(event, name)
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-        if not FP.ScanForegroundEvent("error") and FP.scanner.job and FP.scanner.job.kind == "recipeBrowse" then FP.CancelScan("The recipe browse failed. Previous prices were kept.") end
+        local job = FP.scanner.job
+        if not FP.ScanForegroundEvent("error") and job and (job.kind == "recipeBrowse" or job.kind == "disenchantBrowse") then
+            FP.CancelScan(job.kind == "recipeBrowse" and "The recipe browse failed. Previous prices were kept." or
+                "Quick scan could not browse equipment. Previous deals were kept.")
+        end
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
         FP.SearchEvent(name, true)
     elseif event == "COMMODITY_SEARCH_RESULTS_RECEIVED" then
@@ -234,6 +241,10 @@ events:SetScript("OnUpdate", function(_, elapsed)
     -- between every slice or ready query. Other background work stays at 10 Hz.
     local scanning = FP.scanner.job ~= nil or FP.scanner.purchaseJob ~= nil
     if scanning then FP.ScanTick() end
+    local valuingEquipment = FP.DisenchantValuationActive()
+    if valuingEquipment then FP.DisenchantDealsTick() end
+    local processingBrowse = FP.AuctionSearchWorkPending()
+    if processingBrowse then FP.AuctionSearchTick() end
     FP.MailboxTick()
     FP.PriceMaintenanceTick()
     if tick >= 0.1 then
@@ -243,13 +254,13 @@ events:SetScript("OnUpdate", function(_, elapsed)
         FP.LedgerTick(); FP.RecipeItemTick()
         FP.PurchaseTick(); FP.CraftQueueTick(); FP.WorkflowTick(); FP.BagTooltipTick()
         FP.PayoutTick(); FP.CancelBatchTick(); FP.LayoutTick(); FP.VendorDealsTick()
-        FP.DisenchantDealsTick()
+        if not valuingEquipment then FP.DisenchantDealsTick() end
         FP.DealBuyTick()
         FP.PlanCheckoutTick()
         FP.DisenchantQueueTick()
         FP.EnchantQueueTick()
         FP.RefreshAuctionScanProgress()
-        FP.AuctionSearchTick()
+        if not processingBrowse then FP.AuctionSearchTick() end
         if FP.refreshPending then FP.Refresh() end
     end
     if redraw >= 5 then redraw = 0; FP.Refresh(true) end
