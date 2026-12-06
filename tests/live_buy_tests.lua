@@ -23,7 +23,7 @@ function ConcurrentDealBuyFixture(mode, cold, focused)
     function s.respond()
         for _=1,24 do
             local scan=FP.ActiveSearchScan()
-            if not scan or scan.purpose~='dealBuy' then break end
+            if not scan or scan.purpose~='dealBuy' and not scan.wheelCheck then break end
             if scan.current and scan.sent then
                 local k=scan.current.key
                 local commodity=k.itemID~=90001 or s.commodity==true
@@ -86,6 +86,50 @@ test('focused equipment scans continue their reading and material pass while buy
     assert(s.background.equipmentOnly and FP.scanner.job==s.background)
     s.buy();s.ack(101);s.finishScan();assert(buy.phase=='complete')
     assert(FP.market.disenchantDeals.equipmentOnly);s.cleanup()
+end)
+
+test('the displayed top can be checked and bought with one scroll while the equipment scan advances',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FP.db.settings.disenchantDealMaxUnitPrice=200
+    FP.db.settings.disenchantWheelBuy=true
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and s.background.phase=='materials')
+    local checked=s.background.cursor
+    s.respond();near(#s.counts,1);near(#s.buys,0)
+    assert(check.completed and s.background.cursor>checked and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101);near(s.buys[1].price,200)
+    checked=s.background.cursor;s.tick();assert(s.background.cursor>checked and FP.scanner.job==s.background)
+    s.ack(101);near(FP.dealBuy.done,1)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
+end)
+
+test('a wheel price check can take priority over a background recheck without replacing it',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant')
+    FP.db.settings.disenchantWheelBuy=false;FP.lastBuySearch=nil;FP.recentDisenchantQuotes={}
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(FP.RecheckDisenchantDeals(s.identity));local background=FP.scanner.job
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelCheck and FP.scanner.job==background)
+    s.respond();assert(check.completed and FP.scanner.job==background)
+    near(#s.buys,0)
+    s.tick(2);assert(background.current and background.sent)
+    FP.SearchEvent(s.key,false);s.tick();assert(background.completed)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
 end)
 
 test('closing a live purchase price check cancels only its search and keeps the snapshot',function()

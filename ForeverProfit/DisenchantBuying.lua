@@ -488,8 +488,7 @@ function FP.BuyNextDealAuction()
 end
 
 local function recheckWheelDeal(job)
-    local scan = FP.ActiveSearchScan()
-    if scan and scan.kind ~= "full" then return false end
+    if FP.scanner.purchaseJob or FP.DisenchantWheelWaiting() then return false end
     local targets = materialTargets(job)
     targets[#targets + 1] = {itemID = job.key.itemID, key = FP.Copy(job.key), link = job.link, dealEquipment = true}
     return FP.StartTargetScan("disenchant deals", nil, {targets = targets, purpose = "disenchantDeals", wheelCheck = true})
@@ -512,7 +511,21 @@ function FP.CheckDisenchantWheelTop(row)
     local recent = wheelQuote(row.identity)
     local request = {identity = row.identity, key = row.key, link = row.link, mode = "disenchant", commodity = false}
     if not row.needsRecheck and recentRows(request, recent) then return end
-    recheckWheelDeal(request)
+    return recheckWheelDeal(request)
+end
+
+local function prepareScanWheelTop()
+    local scan = FP.scanner.job
+    if not scan or not scan.equipmentOnly or not scan.liveDeals or FP.DisenchantWheelWaiting() then return end
+    -- Warm the first visible result for each cap once. Streaming rank changes
+    -- remain local; later checks belong to a scroll or a purchase receipt.
+    local cap = FP.db.settings.disenchantDealMaxUnitPrice or false
+    if scan.preparedWheelCap == cap then return end
+    local row = FP.VisibleDisenchantWheelTop()
+    if row and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and not FP.Call(InCombatLockdown) then
+        scan.preparedWheelCap = cap
+        FP.CheckDisenchantWheelTop(row)
+    end
 end
 
 function FP.BuyDisenchantFromWheel(row)
@@ -679,6 +692,7 @@ local function prepareNextConfirmation(job)
 end
 
 function FP.DealBuyTick()
+    prepareScanWheelTop()
     local job = FP.dealBuy
     if job and job.closePopup then closeConfirmation(job.closePopup);job.closePopup = nil end
     if not job or job.phase == "stopped" then return end

@@ -115,7 +115,7 @@ function FP.DealDisplayRows(kind)
     end
     -- A newer foreground check wins, including a checked-empty tombstone.
     for id, row in pairs(db and db.rows or {}) do
-        if (db.checked[id] or 0) > live.sequence then rows[id] = row end
+        if (db.checked[id] or 0) > live.sequence or (live.valued and not live.valued[id] and not rows[id]) then rows[id] = row end
     end
     return rows, live
 end

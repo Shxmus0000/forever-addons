@@ -283,6 +283,7 @@ function FP.BeginLiveDealScan(job)
         groups = scan.groups, byMaterial = {}, tasks = {}, queued = {}, head = 1, tail = 0,
         retry = {}, expires = {}, dirtyMaterials = {}, pricingRevision = 0,
         lastCut = FP.db.settings.cut, lastMaxAge = FP.db.settings.maxAge}
+    if job.equipmentOnly then live.disenchantDeals.valued = {} end
     scan.live = live
     live.materials = job.materials or FP.DisenchantScanMaterials()
 end
@@ -300,6 +301,13 @@ local function liveMaterialPrice(job, itemID)
     -- material price from the full snapshot just because it has no buyout.
     if FP.ObservationTime(shared) > job.at or (shared and job.concurrentPrices and job.concurrentPrices[id] == shared) then
         return FP.DisenchantMarketPrice(itemID)
+    end
+    if job.equipmentOnly and job.phase == "materials" then
+        local cached = FP.DisenchantMarketPrice(itemID)
+        if cached and not cached.stale and cached.age <= FP.DisenchantMaterialMaxAge() then
+            cached.cached = true
+            return cached
+        end
     end
     if observation and FP.Positive(observation.unit) then
         local age = time() - observation.at
@@ -374,6 +382,7 @@ local function liveTick(job)
             end
             local target = checked and committed or db
             target.rows[id] = row
+            if db.valued and not checked and not loading then db.valued[id] = true end
             target.unresolved[id] = loading and "Item data loading" or reason and reason:find("Scan missing", 1, true) and "Material prices needed" or nil
             if row and checked then
                 committed.watch[id] = {key = group.key, link = group.link, materialIDs = group.materialIDs, profit = row.averageProfit}
@@ -389,9 +398,17 @@ local function liveTick(job)
     end
     if db.head > db.tail then db.tasks, db.head, db.tail = {}, 1, 0 end
     if live.changed and now >= live.nextRefresh then
-        live.changed, live.nextRefresh = nil, now + .5
+        live.changed, live.nextRefresh = nil, now + (job.equipmentOnly and .15 or .5)
         if FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
     end
+end
+
+function FP.DisenchantValuationActive()
+    if FP.FullScanActive() then
+        local job = FP.scanner.job
+        return job and job.equipmentOnly and job.liveDeals ~= nil
+    end
+    return queue and queue.market == FP.market and queue.db.equipmentOnly and queue.head <= queue.tail
 end
 
 function FP.DisenchantDealsTick()
@@ -419,6 +436,7 @@ function FP.DisenchantDealsTick()
     end
     if not queue or queue.db ~= db or queue.market ~= FP.market or queue.head > queue.tail then return end
     local changed, now = false, GetTime()
+    local started = db.equipmentOnly and type(debugprofilestop) == "function" and debugprofilestop() or nil
     local stop = math.min(queue.tail, queue.head + 19)
     while queue.head <= stop do
         local task = queue.tasks[queue.head]; queue.tasks[queue.head] = nil; queue.head = queue.head + 1
@@ -443,9 +461,13 @@ function FP.DisenchantDealsTick()
             end
             if retry then queue.tail = queue.tail + 1; queue.tasks[queue.tail], queue.queued[task.id] = task, task end
         end
+        if started and debugprofilestop() - started >= 2 then break end
     end
     if queue.head > queue.tail then queue.tasks, queue.head, queue.tail = {}, 1, 0 end
-    if changed and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
+    if changed and FP.RefreshVendorDealsUI and (not db.equipmentOnly or queue.tail == 0 or now >= (queue.nextRefresh or 0)) then
+        queue.nextRefresh = now + .15
+        FP.RefreshVendorDealsUI()
+    end
 end
 
 function FP.DisenchantDealRows(search, minimum, affordable, cap, wheel)

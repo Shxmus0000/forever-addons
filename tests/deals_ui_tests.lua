@@ -170,7 +170,7 @@ test('the DE maximum gold cost persists across hosts and can be cleared', functi
     f.cap:SetText('0.02'); f.cap:GetScript('OnEnterPressed')(f.cap)
     near(FP.db.settings.disenchantDealMaxUnitPrice,200); assert(not f.current and f.recheck:GetText()=='Recheck matches')
     f.cap:SetText('2s'); f.cap:GetScript('OnEnterPressed')(f.cap)
-    near(FP.db.settings.disenchantDealMaxUnitPrice,200); assert(f.inputError)
+    near(FP.db.settings.disenchantDealMaxUnitPrice,200); assert(f.capError and not f.buy.enabled)
     FP.Navigate('deals','disenchant',true); local standalone=FP.frame.disenchantDeals
     assert(standalone.cap:GetText()=='0.02' and not standalone.current)
     standalone.cap:SetText(''); standalone.cap:GetScript('OnEnterPressed')(standalone.cap)

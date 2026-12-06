@@ -6,6 +6,7 @@ local REQUEST_GAP, SEARCH_TIMEOUT, FULL_COOLDOWN = 0.65, 20, 900
 local COOLDOWN_MARGIN, BACKGROUND_AFTER = 5, 120
 local OPEN_SETTLE, READY_SETTLE, READY_TIMEOUT, RESPONSE_NOTICE = 15, 1, 30, 30
 local READ_BUDGET_MS, READ_LIMIT, EQUIPMENT_READ_LIMIT = 2, 500, 1500
+local EARLY_EQUIPMENT_LIMIT = 25
 local METADATA_STALL, METADATA_TIMEOUT = 15, 120
 local function clock() return GetTime() end
 
@@ -183,7 +184,7 @@ function FP.ScanProgress(job, ended)
         local pending = #(job.pending or {})
         if job.nextPending then pending = math.max(0, pending - ((job.retryCursor or 1) - 1)) + #job.nextPending end
         done = math.max(0, (job.cursor or 0) - pending)
-        if job.equipmentRows then done = math.max(0, done - (#job.equipmentRows - job.equipmentCursor + 1)) end
+        if job.equipmentRows then done = math.max(0, done - #job.equipmentRows) end
         if job.phase == "loading" then suffix = " - loading item data" end
         if job.phase == "finalizing" then suffix = " - finalizing prices" end
         if job.phase == "materials" then suffix = " - pricing disenchant materials"
@@ -405,7 +406,7 @@ function FP.StartFullScan(options)
         keys = {}, keyPending = {}, itemRequested = {}}
     if type(options) == "table" and options.equipmentOnly then
         S.job.equipmentOnly, S.job.materials, S.job.itemKinds = true, FP.DisenchantScanMaterials(), {}
-        S.job.equipmentRows, S.job.equipmentCursor = {}, 1
+        S.job.equipmentRows, S.job.equipmentRead = {}, 0
     end
     notify("Full AH scan: preparing the auction house...")
     FP.ScanTick()
@@ -467,8 +468,7 @@ function FP.StartTargetScan(scope, recipeID, options)
     if FP.CancelBatchBusy and FP.CancelBatchBusy() then return false end
     if not FP.ahOpen then notify("Open the auction house before scanning."); return false end
     options = options or {}
-    local alongside = options.purpose == "dealBuy" and (S.job or S.lateFull) or
-        options.wheelCheck and (not S.job or S.job.kind == "full") and (S.job or S.lateFull)
+    local alongside = (options.purpose == "dealBuy" or options.wheelCheck) and (S.job or S.lateFull)
     if S.purchaseJob or S.job and not alongside or S.job and S.job.purpose == "dealBuy" then
         notify("A scan is already running. Cancel it first."); return false
     end
@@ -741,6 +741,32 @@ local function equipmentKind(job, itemID)
     return kind
 end
 
+-- Keep buffered equipment ordered by price per item. The reader can take
+-- matching listings first under any cap without sorting again on an edit.
+local function queueEquipment(rows, row)
+    local slot = #rows + 1
+    while slot > 1 do
+        local parent = math.floor(slot / 2)
+        if rows[parent].unit <= row.unit then break end
+        rows[slot], slot = rows[parent], parent
+    end
+    rows[slot] = row
+end
+
+local function takeEquipment(rows)
+    local first, last = rows[1], table.remove(rows)
+    local slot, size = 1, #rows
+    if size == 0 then return first end
+    while slot * 2 <= size do
+        local child = slot * 2
+        if child < size and rows[child + 1].unit < rows[child].unit then child = child + 1 end
+        if last.unit <= rows[child].unit then break end
+        rows[slot], slot = rows[child], child
+    end
+    rows[slot] = last
+    return first
+end
+
 local function replicateRow(job, index, buffered)
     local api = C_AuctionHouse
     local quantity, buyout, owner, fullName, itemID, hasAllInfo, link
@@ -766,8 +792,9 @@ local function replicateRow(job, index, buffered)
             if job.phase == "materials" and kind ~= "material" then
                 -- Keep only potentially eligible rows. Resolve their exact
                 -- links after the material pass without reading row info again.
-                job.equipmentRows[#job.equipmentRows + 1] = {index = index, itemID = itemID, link = link,
-                    buyout = buyout, quantity = quantity, owner = owner, fullName = fullName, hasAllInfo = hasAllInfo}
+                local unit = FP.Positive(buyout) and FP.Positive(quantity) and buyout / quantity or math.huge
+                queueEquipment(job.equipmentRows, {index = index, itemID = itemID, link = link, unit = unit,
+                    buyout = buyout, quantity = quantity, owner = owner, fullName = fullName, hasAllInfo = hasAllInfo})
                 return true
             end
         end
@@ -1009,6 +1036,18 @@ local function budgetUsed(start, processed)
     return start and processed % 25 == 0 and debugprofilestop() - start >= READ_BUDGET_MS
 end
 
+local function readEquipment(job, start, limit, cap)
+    local rows, processed = job.equipmentRows, 0
+    while rows[1] and rows[1].unit <= cap and processed < limit do
+        local row = takeEquipment(rows)
+        if not readFullRow(job, row.index, row) then job.pending[#job.pending + 1] = row.index end
+        processed = processed + 1
+        if budgetUsed(start, processed) then break end
+    end
+    job.equipmentRead = job.equipmentRead + processed
+    return processed
+end
+
 local function requestFull(job, now, api)
     if now - job.started >= READY_TIMEOUT then
         FP.CancelScan("AH stayed busy: full scan was not sent. No scan cooldown used; try again when searches finish.")
@@ -1107,16 +1146,16 @@ local function fullTick(job, now, api)
         local limit = start and (job.equipmentOnly and EQUIPMENT_READ_LIMIT or READ_LIMIT) or 200
         if job.phase == "reading" and job.equipmentOnly then
             local rows = job.equipmentRows
-            while job.equipmentCursor <= #rows and processed < limit do
-                local row = rows[job.equipmentCursor]
-                if not readFullRow(job, row.index, row) then job.pending[#job.pending + 1] = row.index end
-                job.equipmentCursor, processed = job.equipmentCursor + 1, processed + 1
-                if budgetUsed(start, processed) then break end
-            end
-            S.message = "Scanning weapons and armour: " .. (job.equipmentCursor - 1) .. " / " .. #rows .. " listings."
-            if job.equipmentCursor <= #rows then return end
+            readEquipment(job, start, limit, math.huge)
+            S.message = "Scanning weapons and armour: " .. job.equipmentRead .. " / " .. (job.equipmentRead + #rows) .. " listings."
+            if #rows > 0 then return end
             job.equipmentRows = nil
         else
+            local cap = job.equipmentOnly and FP.db.settings.disenchantDealMaxUnitPrice
+            if cap then
+                local checked = readEquipment(job, start, EARLY_EQUIPMENT_LIMIT, cap)
+                if checked > 0 and start and debugprofilestop() - start >= READ_BUDGET_MS then return end
+            end
             while job.cursor < job.count and processed < limit do
                 if not readFullRow(job, job.cursor) then job.pending[#job.pending + 1] = job.cursor end
                 job.cursor, processed = job.cursor + 1, processed + 1
@@ -1127,6 +1166,7 @@ local function fullTick(job, now, api)
             if job.cursor < job.count then return end
             if job.phase == "materials" then
                 job.phase, job.attempt.status = "reading", "reading equipment"
+                for itemID in pairs(job.materials) do FP.NotifyLiveDealPrice(job, itemID) end
                 return
             end
         end
@@ -1179,7 +1219,8 @@ local function targetTick(job, now, api)
             if S.purchaseJob == job then S.purchaseJob = nil else S.job = nil end
             if job.purpose == "listed" and FP.listed then FP.listed.nextCheck = clock() + 60 end
             job.message = string.format("Scan complete: %d items updated, %d unavailable. Earlier prices for failures were kept.", job.done, job.failures)
-            if not S.job and not S.lateFull then notify(job.message) end
+            if not S.job and not S.lateFull then notify(job.message)
+            elseif job.wheelCheck then FP.RefreshVendorDealsUI() end
             return
         end
         job.current = job.targets[job.index]

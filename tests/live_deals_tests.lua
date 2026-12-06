@@ -71,8 +71,33 @@ test('cold equipment scans price materials at the end of the snapshot before pub
     s.begin();s.step();near(#FP.DisenchantDealRows(),0)
     for _=1,4 do s.step() end
     assert(s.job.phase=='reading');near(#FP.DisenchantDealRows(),0)
-    s.step();assert(FP.scanner.job and s.job.equipmentCursor<=#s.job.equipmentRows)
+    s.step();assert(FP.scanner.job and #s.job.equipmentRows>0)
     near(FP.DisenchantDealRows()[1].averageProfit,139.625);s.complete()
+end)
+
+test('editing the cap reprioritizes buffered gear and refilters the same running snapshot',function()
+    NewAH();FP.ahAttached=nil
+    local s=LiveDealsFixture({{id=90001,buyout=110},{id=90002,buyout=230}},true)
+    FACTS[90002]={name='Second armor',quality=2,class=4,level=20,equip='INVTYPE_CHEST',gear=true}
+    FP.db.settings.disenchantDealMaxUnitPrice=150
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.step();s.step();FP.RefreshVendorDealsUI()
+    assert(s.job.phase=='materials' and f.rows[1].data.itemID==90001 and not f.rows[2].data)
+    f.cap:SetText('0.02');f.cap:GetScript('OnTextChanged')(f.cap,true)
+    near(FP.db.settings.disenchantDealMaxUnitPrice,200);near(#FP.DisenchantDealRows('',0,false,200),1)
+    f.cap:SetText('0.025');f.cap:GetScript('OnTextChanged')(f.cap,true)
+    near(FP.db.settings.disenchantDealMaxUnitPrice,250)
+    s.step();FP.RefreshVendorDealsUI()
+    assert(s.job.phase=='materials' and f.rows[2].data.itemID==90002)
+    f.cap:SetText('0.01');f.cap:GetScript('OnTextChanged')(f.cap,true)
+    assert(not f.rows[1].data and FP.scanner.job==s.job)
+    f.cap:SetText('1.');f.cap:GetScript('OnTextChanged')(f.cap,true)
+    assert(f.capError and not f.buy.enabled)
+    f.cap:SetText('0.025');f.cap:GetScript('OnTextChanged')(f.cap,true)
+    assert(f.rows[1].data and f.rows[2].data and f.buy.enabled)
+    s.complete();near(#FP.DisenchantDealRows(),2);near(s.requests,1)
+    FP.db.settings.disenchantDealMaxUnitPrice=nil;FP.RefreshVendorDealsUI()
 end)
 
 test('live disenchant rows require all material quotes and reject manual or expired prices',function()

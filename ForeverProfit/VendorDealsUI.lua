@@ -25,6 +25,7 @@ local function age(at)
 end
 
 local function buyTop(f)
+    if f.capError then return end
     if f.page ~= 1 then
         f.page, f.selected = 1, nil
     else FP.BuyDisenchantFromWheel(f.topDeal) end
@@ -110,22 +111,27 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.cap:SetText(FP.GoldCapText(f.appliedCap))
         local function applyCap(self)
             local ok, value = FP.ParseGoldCap(self:GetText())
-            if not ok then f.inputError = value; FP.RefreshVendorDealsUI(); return false end
+            f.capError = not ok and value or nil
+            if not ok then FP.RefreshVendorDealsUI(); return false end
             if FP.db.settings.disenchantDealMaxUnitPrice ~= value then
                 FP.db.settings.disenchantDealMaxUnitPrice = value
+                f.appliedCap, f.page, f.selected = value, 1, nil
                 if FP.dealBuy and FP.dealBuy.mode == "disenchant" and FP.DealBuyBusy() then
                     FP.StopDealBuy("The price cap changed. Review a new purchase.")
                 end
             end
-            f.inputError = nil
             FP.RefreshVendorDealsUI()
             return true
         end
+        f.cap:SetScript("OnEditFocusGained", function() f.capBeforeEdit = f.appliedCap end)
+        f.cap:SetScript("OnTextChanged", function(self, userInput) if userInput then applyCap(self) end end)
         f.cap:SetScript("OnEnterPressed", function(self) if applyCap(self) then self:ClearFocus() end end)
         f.cap:SetScript("OnEditFocusLost", applyCap)
-        f.cap:SetScript("OnEscapePressed", function(self) self:SetText(FP.GoldCapText(f.appliedCap)); self:ClearFocus() end)
+        f.cap:SetScript("OnEscapePressed", function(self)
+            self:SetText(FP.GoldCapText(f.capBeforeEdit)); applyCap(self); self:ClearFocus()
+        end)
         f.cap:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Maximum buyout per item", "Enter a cap in gold. 0.25 means 25 silver per item. Clear the field to include every price. The Buy helper and scroll buying check the cap again against current listings.")
+            FP.ShowHelpTooltip(self, "Maximum buyout per item", "The table updates as you type. The scan checks matching prices first. 0.25 means 25 silver per item. Clear the field to include every price.")
         end)
         f.cap:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.wheel = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
@@ -142,6 +148,12 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.wheel:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.buyTop = button("Scroll to buy top", 408, -141, 175, function() buyTop(f) end)
         FP.SetBuyWheelAction(f.buyTop, function() buyTop(f) end)
+        f.buyTop:SetScript("OnEnter", function(self)
+            local top = f.topDeal
+            if top then FP.ShowHelpTooltip(self, top.name, "Buyout " .. FP.Money(top.unit) .. " / Estimated profit " ..
+                FP.Money(top.averageProfit) .. " per item") end
+        end)
+        f.buyTop:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         f.buyTop:Hide()
     end
     f.affordable = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
@@ -270,7 +282,7 @@ local function refresh(f)
     end
     local cap = de and FP.db.settings.disenchantDealMaxUnitPrice or nil
     if f.cap and f.appliedCap ~= cap then
-        f.appliedCap = cap; f.cap:SetText(FP.GoldCapText(cap))
+        f.appliedCap, f.capError = cap, nil; f.cap:SetText(FP.GoldCapText(cap))
         f.page, f.selected = 1, nil
     end
     local wheel = de and FP.db.settings.disenchantWheelBuy == true
@@ -288,13 +300,15 @@ local function refresh(f)
     for _, number in pairs(live and live.missing or db and db.missing or {}) do missing = missing + number end
     local queued = 0
     if de then missing, queued = FP.DisenchantDealProgress() end
-    f.summary:SetText(wheel and (count .. " affordable single-item deals" .. (live and " so far" or "")) or
-        live and (FP.ColorText(count .. " found so far", "positive") .. " / Per-item estimates; scan still running.") or
+    local provisional = live or de and queued > 0
+    f.summary:SetText(wheel and (count .. " single-item deals" .. (provisional and " so far" or "") ..
+        (cap and (" / Max " .. FP.GoldCapText(cap) .. "g") or "")) or
+        provisional and (FP.ColorText(count .. " found so far", "positive") .. " / Per-item estimates.") or
         (count .. " item variants / Prices and " .. (de and "expected " or "") .. "profit are per item."))
     local sort = dealSorts[wheel and 1 or sortIndex(f.sortSetting)]
     f.sort:SetText("Sort: " .. (de and sort.deLabel or sort.label))
     local scanName = db and db.equipmentOnly and "Equipment scan" or "Full scan"
-    f.lastScan:SetText(live and FP.ColorText("Live results / scan in progress", "warning") or
+    f.lastScan:SetText(provisional and FP.ColorText(live and "Best found so far / scan in progress" or "Best found so far / valuing gear", "warning") or
         ((db and db.partial and FP.ColorText(scanName .. " (partial): ", "warning") or scanName .. ": ") .. age(db and db.fullAt)))
     local wait = FP.FullScanWait()
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
@@ -305,7 +319,7 @@ local function refresh(f)
         f.buyTop:SetShown(wheel)
         f.buyTop:SetText(waiting and "Checking top deal..." or busy and "Waiting for purchase..." or
             f.page > 1 and "Back to top deal" or "Scroll to buy top")
-        f.buyTop:SetEnabled(FP.ahOpen and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
+        f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
     end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
@@ -323,7 +337,7 @@ local function refresh(f)
     if db and db.partial and not running and not status:find("Full scan saved:", 1, true) then
         status = "Partial scan: " .. db.partial.rows .. " listings unresolved. " .. status
     end
-    f.status:SetText(f.inputError or status)
+    f.status:SetText(f.capError or f.inputError or status)
     local pageSize = f.pageSize
     local pages = math.max(1, math.ceil(count / pageSize))
     -- Follow the selected identity when new results change the sort order.
@@ -385,7 +399,7 @@ local function refresh(f)
             f.buyIdentity = row and row.identity;f.buyQuantity:SetText("1")
         end
         local quantity = FP.DealBuyQuantity(f.buyQuantity:GetText())
-        f.buy:SetEnabled(FP.ahOpen and not busy and not FP.Call(InCombatLockdown) and row ~= nil and quantity ~= nil)
+        f.buy:SetEnabled(FP.ahOpen and not f.capError and not busy and not FP.Call(InCombatLockdown) and row ~= nil and quantity ~= nil)
         if not quantity and row then f.status:SetText("Enter a whole buy quantity from 1 to " .. FP.dealBuyLimit .. ".") end
     end
 end
@@ -393,9 +407,13 @@ end
 function FP.VisibleDisenchantWheelTop()
     local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
     local embedded = host and host.disenchant
-    if embedded and embedded:IsVisible() then return embedded.topDeal end
+    if embedded and embedded:IsVisible() then
+        return not embedded.capError and not embedded.cap:HasFocus() and embedded.topDeal or nil
+    end
     local standalone = FP.frame and FP.frame.disenchantDeals
-    if standalone and standalone:IsVisible() then return standalone.topDeal end
+    if standalone and standalone:IsVisible() then
+        return not standalone.capError and not standalone.cap:HasFocus() and standalone.topDeal or nil
+    end
 end
 
 function FP.RefreshVendorDealsUI()
