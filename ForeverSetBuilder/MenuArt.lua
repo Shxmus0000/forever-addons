@@ -33,6 +33,7 @@ end
 local inventorySlots={"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands",
     "Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged"}
 function B.slotIcon(index)
+    if index==B.ammoBagSlot then return 134409 end
     if GetInventorySlotInfo then
         local _,texture=GetInventorySlotInfo(inventorySlots[index].."Slot")
         return texture

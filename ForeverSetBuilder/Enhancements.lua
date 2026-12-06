@@ -10,6 +10,7 @@ function B.enchantAllowed(enchant,item,ctx)
 end
 
 function B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)
+    if item.cls==11 then return {} end
     local w=equipmentWeights or B.equipmentWeights(item,slot,profile,B.scoreWeights(profile,mode,ctx.level,ctx),ctx.level,ctx.class)
     local options={}
     for _,e in ipairs(B.enchants) do

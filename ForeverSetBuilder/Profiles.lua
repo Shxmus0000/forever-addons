@@ -91,6 +91,7 @@ function B.canWear(item, ctx)
         if not known then return false end
     end
     local sub = item.sub or 0
+    if item.cls == 11 then return ctx.class=="HUNTER" and (sub==2 or sub==3) end
     if item.cls == 2 then
         if ctx.class=="HUNTER" and (item.slot==15 or item.slot==25 or item.slot==26) then
             return sub==2 or sub==3 or sub==18

@@ -66,7 +66,7 @@ end
 local function itemFromClient(id,link)
     local inv=C_Item.GetItemInventoryTypeByID(id)
     if not readable(inv) or inv==nil then return nil,true end
-    if not B.inventorySlots[inv] then return nil end
+    if inv==18 or not B.inventorySlots[inv] then return nil end
     local _,_,_,ilvl,level,_,_,_,_,_,_,cls,sub=C_Item.GetItemInfo(link)
     if not readable(ilvl,level,cls,sub) or not ilvl or not level or not cls or not sub then
         return nil,true
@@ -124,6 +124,10 @@ local function scoreText(id,link,slot,row,name)
     local best
     local slots=B.inventorySlots[item.slot]
     local ctx,profile=context.ctx,context.profile
+    if item.cls==11 then
+        if ctx.class~="HUNTER" then return end
+        slot=B.ammoBagSlot
+    end
     -- An equipped weapon has a known hand. Loose one-handers use their best legal hand.
     for _,candidate in ipairs(slots) do
         if (not slot or slot==candidate) and B.usableInSlot(item,candidate,ctx,profile) then

@@ -30,6 +30,8 @@ for class,profiles in pairs(B.profiles) do
                         if class=="HUNTER" and slot==18 then check(ranged[item.sub],"hunter ranged restriction") end
                         if slot==16 and profile[4]=="two" then check(item.slot==17,"two-handed build weapon") end
                         if slot==17 then check(ctx.dual and item.slot~=17 and item.slot~=21,"off-hand weapon eligibility") end
+                    elseif item.cls==11 then
+                        check(class=="HUNTER" and slot==B.ammoBagSlot,"hunter ammo bag eligibility")
                     elseif item.slot==28 then
                         check(({[7]="PALADIN",[8]="DRUID",[9]="SHAMAN"})[item.sub]==class,"wrong class relic")
                     elseif item.slot==14 then
@@ -58,6 +60,54 @@ for _,profile in ipairs(B.profiles.HUNTER) do
     check(set[18] and ranged[set[18].item.sub],"old throwing pin migration")
     for _,row in ipairs(B.options(lists,18,{})) do check(ranged[row.item.sub],"ranged alternatives") end
 end
+-- Branch the same plan through all three Hunter ranged weapon proficiencies.
+local ammoSlot=B.ammoBagSlot
+local bm=B.profiles.HUNTER[1]
+local bags=B.rankItems(hunter,bm,"PvP")
+local weaponsBySub={}
+for _,row in ipairs(bags[18]) do weaponsBySub[row.item.sub]=row.item.id end
+for sub,weapon in pairs(weaponsBySub) do
+    local gun=sub==3
+    local pins={[18]=weapon,[ammoSlot]=gun and 3605 or 3604}
+    local set,locked=B.buildSet(bags,pins)
+    local bag=set[ammoSlot]
+    check(bag.item.id==(gun and 3604 or 3605) and not locked[ammoSlot],"replace incompatible ammo pin")
+    check(bag.source.quest==58 and bag.source.level==18 and not bag.enchant,"Night Watch acquisition and eligibility")
+    check(bag.item.stats.rangedHaste==11 and bag.item.capacity==12,"Night Watch speed and capacity")
+    for _,row in ipairs(B.planOptions(bags,ammoSlot,locked,set)) do
+        check(row.item.sub==bag.item.sub,"compatible recommended ammo")
+    end
+    local _,_,pages=B.browseOptions(bags,ammoSlot,locked,1,set)
+    for page=1,pages do
+        local rows=B.browseOptions(bags,ammoSlot,locked,page,set)
+        for _,row in ipairs(rows) do check(row.item.sub==bag.item.sub,"compatible browsable ammo") end
+    end
+end
+check(weaponsBySub[2] and weaponsBySub[3] and weaponsBySub[18],"bow, gun and crossbow fixtures")
+local horde=B.targetContext({class="HUNTER",bit=4,race=2,faction="H",level=19},19)
+local other=B.rankItems(horde,bm,"PvP")
+local set=B.buildSet(other,{})
+local bag=set[ammoSlot]
+check(bag.source.quest~=58 and bag.item.stats.rangedHaste==10,"Horde cannot obtain the Night Watch rewards")
+for _,row in ipairs(other[ammoSlot]) do
+    if row.item.sub==bag.item.sub and row.score==bag.score then
+        check(row.item.capacity<=bag.item.capacity,"largest compatible bag wins at equal speed")
+    end
+end
+local set,locked=B.buildSet(bags,{[ammoSlot]=3605,[18]=weaponsBySub[2]})
+check(locked[ammoSlot] and locked[ammoSlot].item.id==3605,"compatible bag pin persists")
+local gunFound=false
+local _,_,weaponPages=B.browseOptions(bags,18,locked,1,set)
+for page=1,weaponPages do
+    for _,row in ipairs(B.browseOptions(bags,18,locked,page,set)) do
+        if row.item.sub==3 then gunFound=true end
+    end
+end
+check(gunFound,"quiver pin leaves guns available")
+local snapshot=B.snapshotSet({set=set,ctx=hunter,profile=bm,mode="PvP",state={}},"Hunter bag test")
+local savedBag=false
+for _,entry in ipairs(snapshot.pieces) do if entry.slot==ammoSlot and entry.id==3605 then savedBag=true end end
+check(savedBag and not snapshot.purchases[B.priceKey(3605)],"save quest quiver without an auction purchase")
 local venomstrike
 for _,item in ipairs(B.items) do if item.id==6469 then venomstrike=item;break end end
 for _,profile in ipairs(B.profiles.HUNTER) do
@@ -152,6 +202,34 @@ check(not wizard:IsShown() and panel.spec:GetText():match("Beast Mastery"),"gear
 for _,r in ipairs(panel.runWindow.info.set and {panel.runWindow.info.set[18]} or {}) do
     check(ranged[r.item.sub],"guided gear has a hunter weapon")
 end
+local plannedBag=panel.runWindow.info.set[B.ammoBagSlot]
+local bagButton,previousButton
+for _,button in ipairs(panel.children) do
+    if button.item and button.row then
+        if button.row==plannedBag then bagButton=button end
+        for slot,pick in pairs(panel.runWindow.info.set) do
+            if button.row==pick and panel.slot:GetText()==B.slotName[slot] then previousButton=button end
+        end
+    end
+end
+check(bagButton and bagButton:IsVisible(),"hunter has a visible ammo bag row")
+local getLink,getInstant=GetInventoryItemLink,C_Item.GetItemInfoInstant
+GetInventoryItemLink=function(_,index)
+    if index==20 then return "item:4496" end
+    if index==22 then return "item:5439" end
+end
+C_Item.GetItemInfoInstant=function(link) return nil,nil,nil,nil,nil,link=="item:5439" and 11 or 1 end
+Click(bagButton)
+check(panel.slot:GetText()=="Ammo bag" and panel.equippedButton.link=="item:5439","ammo bag equipped in the third bag slot")
+local details=false
+for _,card in ipairs(panel.children) do
+    if card.enchant and card.row and card.row.item==plannedBag.item then
+        details=card.enchant:GetText()==B.ammoBagDetails(plannedBag.item)
+    end
+end
+check(details,"ammo bag card shows speed, capacity and ammunition type")
+GetInventoryItemLink,C_Item.GetItemInfoInstant=getLink,getInstant
+Click(previousButton)
 Click(panel.setup)
 Click(wizard.steps[3])
 Click(wizard.talents.role)

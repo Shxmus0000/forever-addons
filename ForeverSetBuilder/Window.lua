@@ -109,6 +109,18 @@ local function showTip(owner,row,loaded)
     GameTooltip:Show()
 end
 
+local function equippedLink(slot)
+    if viewedClass or not GetInventoryItemLink then return end
+    if slot~=B.ammoBagSlot then return GetInventoryItemLink("player",slot) end
+    for bag=1,NUM_BAG_SLOTS or 4 do
+        local link=GetInventoryItemLink("player",19+bag)
+        if link and C_Item and C_Item.GetItemInfoInstant then
+            local _,_,_,_,_,classID=C_Item.GetItemInfoInstant(link)
+            if classID==11 then return link end
+        end
+    end
+end
+
 local function draw()
     set,locked=B.buildSet(lists,pins)
     if not viewedClass then
@@ -140,8 +152,10 @@ local function draw()
     B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
     panel.filter.menuIcon:SetTexture(B.menuIcons[ctx.filter:lower()] or B.menuIcons.browse)
+    if slot==B.ammoBagSlot and ctx.class~="HUNTER" then slot=18; page=1 end
     for _,index in ipairs(B.slots) do
         local b,row=buttons[index],set[index]
+        b:SetShown(index~=B.ammoBagSlot or ctx.class=="HUNTER")
         b.row=row
         b.icon:SetTexture(row and B.itemIcon(row.item.id,row.item.icon) or B.slotIcon(index))
         b.bg:SetColorTexture(unpack(colors[index==slot and "selected" or index%2==0 and "stripe" or "row"]))
@@ -155,7 +169,7 @@ local function draw()
     panel.release:SetEnabled(pins[slot]~=nil)
     panel.reset:SetEnabled(next(pins)~=nil)
     local opts,pages
-    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page)
+    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page,set)
     else opts=B.planOptions(lists,slot,locked,set) end
     panel.browse:SetText(browsing and "Recommended picks" or "Browse all items")
     panel.previous:SetShown(browsing); panel.next:SetShown(browsing)
@@ -166,7 +180,8 @@ local function draw()
         ("Plan %.1f pts (%.1f from set bonuses). Alternatives compare complete plans. Hover for score details and assumptions."):format(total,bonus))
     panel.empty:SetText("")
     if #opts==0 then
-        panel.empty:SetText(slot==17 and locked[16] and locked[16].item.slot==17
+        panel.empty:SetText(slot==B.ammoBagSlot and not set[18] and "Choose a ranged weapon to see compatible quivers or ammo pouches."
+            or slot==17 and locked[16] and locked[16].item.slot==17
             and "Your pinned two-handed weapon uses both hands. Unpin it to browse off-hands."
             or (browsing and "No sourced item qualifies for this slot at your level with the current plan."
                 or "No scored recommendation for this slot. Browse all items to review eligible effects."))
@@ -186,12 +201,12 @@ local function draw()
                 status~="" and "   •   " or "",status))
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
             card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
-            card.enchantIcon:SetTexture(row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
-            card.enchant:SetText(row.enchant and B.enchantLabel(row.enchant) or "No scored permanent enchant")
+            card.enchantIcon:SetTexture(item.capacity and item.icon or row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
+            card.enchant:SetText(B.ammoBagDetails(item) or (row.enchant and B.enchantLabel(row.enchant)) or "No scored permanent enchant")
             card:Show()
         else card:Hide() end
     end
-    local equipped=not viewedClass and GetInventoryItemLink and GetInventoryItemLink("player",slot)
+    local equipped=equippedLink(slot)
     panel.equippedButton.link=equipped
     panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped) or B.slotIcon(slot))
     panel.equipped:SetText(viewedClass and ("Planning gear for "..className) or ("Equipped   "..(equipped or "Empty")))

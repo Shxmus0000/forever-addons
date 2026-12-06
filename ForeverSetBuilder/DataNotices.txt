@@ -1,4 +1,4 @@
-Forever Set Builder 1.19.2 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.20.0 | English launch catalogue | 6 December 2026
 
 Item corrections in tools/set_item_updates_71309.json record verified changes
 to the 71037 input. The catalogue audit compared the five primary attributes,
@@ -16,6 +16,10 @@ https://www.wowhead.com/forever/item=22333
 https://www.wowhead.com/forever/item=22335
 https://www.wowhead.com/forever/item=273040
 https://forevertwinking.com/items/20438
+
+Quiver and ammo pouch speed comes from the Forever equip tooltip. Capacity
+comes from ItemSparse ContainerSlots, supplemented by the EverlookDB item
+export for Ribbly’s two bags and the Ban’ethil Quiver.
 
 Malignant Root uses the Alliance-only Rotheap Innards exchange, once per
 character, with a waypoint at Rethiel the Greenwarden in the Wetlands.

@@ -1,18 +1,28 @@
 local _, B = ...
 
-B.slots = {1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18}
+-- A plan has one ammo bag, regardless of which of the four bag slots holds it.
+B.ammoBagSlot = 20
+B.slots = {1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18,B.ammoBagSlot}
 B.slotName = {"Head","Neck","Shoulders","","Chest","Waist","Legs","Feet","Wrists","Hands",
-    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / relic"}
+    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / relic", [B.ammoBagSlot]="Ammo bag"}
 B.inventorySlots = {
     [1]={1},[2]={2},[3]={3},[5]={5},[20]={5},[6]={6},[7]={7},[8]={8},[9]={9},[10]={10},
     [11]={11,12},[12]={13,14},[13]={16,17},[14]={17},[15]={18},[16]={15},[17]={16},
-    [21]={16},[22]={17},[23]={17},[25]={18},[26]={18},[28]={18},
+    [21]={16},[22]={17},[23]={17},[18]={B.ammoBagSlot},[25]={18},[26]={18},[28]={18},
 }
+
+function B.ammoBagDetails(item)
+    if item.capacity then
+        return ("%d%% ranged attack speed • %d slots for %s"):format(
+            item.stats.rangedHaste,item.capacity,item.sub==3 and "bullets" or "arrows")
+    end
+end
 
 function B.rankBefore(a,b)
     local left,right=B.scoreOrder(a.score),B.scoreOrder(b.score)
     if left~=right then return left>right end
     local x,y = a.item,b.item
+    if x.capacity and y.capacity and x.capacity~=y.capacity then return x.capacity>y.capacity end
     if x.ilvl ~= y.ilvl then return x.ilvl>y.ilvl end
     if x.quality ~= y.quality then return x.quality>y.quality end
     return x.id<y.id
@@ -57,7 +67,13 @@ end
 
 -- A candidate keeps all eligible routes. A second copy of a one-time reward
 -- is only possible if another nonexclusive source exists.
+local ammoSubclass={[2]=2,[18]=2,[3]=3} -- Bow and crossbow use arrows, gun uses bullets.
 local function routeFor(row,slot,set)
+    if slot==B.ammoBagSlot then
+        local weapon=set[18] and set[18].item
+        if not weapon or weapon.cls~=2 then return end
+        if row.item.sub~=ammoSubclass[weapon.sub] then return end
+    end
     if slot==17 and set[16] and set[16].item.slot==17 then return end
     if slot==16 and row.item.slot==17 and set[17] then return end
     for _,other in pairs(set) do
@@ -182,25 +198,43 @@ end
 function B.buildSet(lists,pins,individualOnly)
     local set,locked = {},{}
     for _,slot in ipairs(B.slots) do
-        if pins[slot] then
+        if slot~=B.ammoBagSlot and pins[slot] then
             set[slot]=first(lists[slot],slot,set,pins[slot])
             locked[slot]=set[slot]
         end
     end
     weapons(lists,set)
     for _,slot in ipairs(B.slots) do
-        if slot~=16 and slot~=17 and not set[slot] then set[slot]=first(lists[slot],slot,set) end
+        if slot~=16 and slot~=17 and slot~=B.ammoBagSlot and not set[slot] then set[slot]=first(lists[slot],slot,set) end
     end
     if not individualOnly and lists.context and B.optimizeSet then set=B.optimizeSet(lists,set,locked) end
+    local bag=B.ammoBagSlot
+    if pins[bag] then locked[bag]=first(lists[bag],bag,set,pins[bag]) end
+    set[bag]=locked[bag] or first(lists[bag],bag,set)
     return set,locked
 end
 
 B.routeFor=routeFor
 B.selection=selection
 
-function B.options(lists,slot,locked)
-    local result,others = {},{}
-    for index,row in pairs(locked) do if index~=slot then others[index]=row end end
+function B.optionConstraints(lists,slot,locked,set)
+    local others={}
+    for index,row in pairs(locked) do
+        if index~=slot and (slot~=18 or index~=B.ammoBagSlot) then others[index]=row end
+    end
+    if slot==B.ammoBagSlot then
+        if not set then
+            local pins={}
+            for index,row in pairs(locked) do pins[index]=row.item.id end
+            set=B.buildSet(lists,pins)
+        end
+        others[18]=set[18]
+    end
+    return others
+end
+
+function B.options(lists,slot,locked,set)
+    local result,others = {},B.optionConstraints(lists,slot,locked,set)
     local byPair=slot==16 and not others[17]
     local maxOff=byPair and lists[17][1] and lists[17][1].score or 0
     for _,row in ipairs(lists[slot]) do

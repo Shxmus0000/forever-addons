@@ -104,6 +104,10 @@ function B.scoreWeights(profile,mode,level,ctx)
     w.parryPct=w.parry and w.parry*10 or .5
     w.blockPct=w.block and w.block*10 or 0
     w.attackHaste=(w.dps or 0)*.65*scale
+    if profileClasses[profile]=="HUNTER" then
+        local rangedDPS=profile[2]=="bow" and w.dps or .12
+        w.rangedHaste=rangedDPS*.65*scale
+    end
     w.spellHaste=(w.spellCrit or 0)*.8
     w.polyCleanse=mode=="PvP" and 20 or 0
     for primary,components in pairs(conversions) do
@@ -188,7 +192,7 @@ function B.itemScore(item,slot,profile,w,level,mode,roll,class)
 end
 
 local statNames={str="Strength",agi="Agility",sta="Stamina",int="Intellect",spi="Spirit",
-    ap="Attack power",meleeAP="Melee AP",rangedAP="Ranged AP",feralAP="Feral AP",
+    rangedHaste="Ranged attack speed (%)",ap="Attack power",meleeAP="Melee AP",rangedAP="Ranged AP",feralAP="Feral AP",
     hp="Health",mana="Mana",crit="Crit (%)",spellCrit="Spell crit (%)",armor="Armor",
     blockValue="Block value",spiritUtility="Spirit regen estimate",heal="Healing",spell="Spell damage",
     power="Spell power",mp5="Mana per 5 sec"}

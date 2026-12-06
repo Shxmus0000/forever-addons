@@ -2,6 +2,10 @@
 
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the purple helm beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the purple helm to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
+## Hunter quivers and ammo pouches
+
+The **Ammo bag** row follows your planned ranged weapon. Bows and crossbows use arrow quivers. Guns use bullet pouches. For your level, faction and sources, Set Builder ranks matching bags by ranged attack speed, then by capacity. Pick or pin an alternative by clicking the row. **Gear runs + costs** shows where to get it, and saving the set includes the bag.
+
 ## Group loot rolls
 
 When a missing piece of your selected set drops, the group roll window highlights **Need** and shows **Roll Need • Selected set**. Click the button to roll. If the game disables Need, the window shows **Set item • Need unavailable**.
@@ -104,7 +108,7 @@ Primary and secondary talent groups retain separate settings. A manually selecte
 
 ## Enchants and budgets
 
-The catalogue includes 167 permanent enchant options and 1,231 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
+The catalogue includes 167 permanent enchant options and 1,237 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
 
 Gear scores include the best eligible enchant. A manual enchant choice applies to that chosen piece. Items, suffixes, effects, set bonuses and enchants share stat units and level scaling. Movement speed and some procs use estimated weights. Crusader assumes continuous melee contact with approximately 23% uptime. Fiery Weapon and modeled direct weapon-damage procs assume one proc per minute. This rate is an explicit estimate, not a verified Forever proc rate. The tooltip labels such estimates.
 
@@ -156,7 +160,7 @@ The score estimates value for the selected activity. The tooltip breaks it into 
 
 ## Gear and sources
 
-The English launch catalogue bundles 8,468 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
+The English launch catalogue bundles 8,489 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
 
 At level 19, Alliance Hunters can plan one Malignant Root. Buy or loot one Rotheap Innards and exchange it with Rethiel the Greenwarden in the Wetlands. Gear runs can point you to him, and the saved shopping list includes the Innards until you acquire the ring.
 

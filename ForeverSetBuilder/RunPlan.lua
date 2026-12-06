@@ -127,6 +127,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             local done=state.done[gearKey]
             if done and suffix=="" then acquired[item.id]=(acquired[item.id] or 0)+1 end
             local detail=row.source.label
+            if item.capacity then detail=detail.."\n"..B.ammoBagDetails(item) end
             if item.gate then detail=detail.."\nRequires "..item.gate end
             if row.source.quest then detail=detail.."\nQuest #"..row.source.quest end
             for _,effect in ipairs(item.effects or {}) do
