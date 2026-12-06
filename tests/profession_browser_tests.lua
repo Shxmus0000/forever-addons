@@ -38,7 +38,17 @@ assert(found(enchanting, 25130, {target={Daggers=true}})) -- crafted weapon oil
 assert(found(B.FindBook("Leatherworking"), 3780, {target={Hands=true}}))
 assert(not found(B.FindBook("Leatherworking"), 3780, {target={Head=true}}))
 assert(found(B.FindBook("Engineering"), 3977, {target={Bows=true}}))
-assert(not found(enchanting, 20034, {maxRequired=60}))
+assert(found(enchanting, 20034, {maxRequired=19}))
+assert(found(enchanting, 20011, {target={Wrist=true}, minRequired=19, maxRequired=19}))
+assert(not found(enchanting, 1231128, {target={Weapons=true}, maxRequired=19}))
+assert(not found(enchanting, 1249019, {target={Neck=true}, maxRequired=19}))
+local eng = B.FindBook("Engineering")
+assert(found(eng, 3979, {target={Bows=true}, maxRequired=19, maxItem=24}))
+assert(not found(eng, 3979, {target={Bows=true}, maxRequired=19, maxItem=19}))
+assert(not found(enchanting, 25130, {target={Daggers=true}, minRequired=19, maxItem=24}))
+assert(found(B.FindBook("Leatherworking"), 10487, {target={Legs=true}, maxRequired=19, maxItem=25}))
+assert(not found(B.FindBook("Leatherworking"), 10487, {target={Legs=true}, maxRequired=19, maxItem=24}))
+assert(not found(enchanting, 20034, {minRequired=20, maxRequired=19}))
 assert(found(smith, 16729, {kind={Plate=true}, slot={Head=true}, quality={Epic=true},
     minRequired=56, maxRequired=56, minItem=61, maxItem=61}))
 assert(not found(smith, 16729, {minRequired=57}) and not found(smith, 16729, {maxItem=60}))
@@ -69,6 +79,26 @@ local shift = false
 IsShiftKeyDown = function() return shift end
 C_Item.GetItemNameByID = function(id) return B.items[id] end
 C_Item.GetItemIconByID = function(id) return id + 100000 end
+local worn, bags = {}, {{}}
+local function location(slot, bag)
+    return {IsEquipmentSlot=function() return bag==nil end, GetBagAndSlot=function() return bag,slot end,
+        item=function() return bag and bags[bag+1][slot] or (not bag and worn[slot]) end}
+end
+ItemLocation = {CreateFromEquipmentSlot=function(_,slot) return location(slot) end,
+    CreateFromBagAndSlot=function(_,bag,slot) return location(slot,bag) end}
+C_Container = {GetContainerNumSlots=function(bag) return #(bags[bag+1] or {}) end}
+C_Item.DoesItemExist = function(loc) return loc.item() ~= nil end
+C_Item.GetItemGUID = function(loc) return loc.item().guid end
+C_Item.GetItemID = function(loc) return loc.item().id end
+C_Item.GetItemLink = function(loc) return "item:" .. loc.item().id end
+C_Item.GetItemInfoInstant = function(id) return id,nil,nil,nil,nil,FACTS[id].class,FACTS[id].subclass end
+C_Item.GetItemInventoryType = function(loc) return loc.item().inv end
+C_Item.GetCurrentItemLevel = function(loc) return loc.item().level end
+C_Item.GetItemLocation = function(guid)
+    for slot, item in pairs(worn) do if item.guid == guid then return location(slot) end end
+    for slot, item in ipairs(bags[1]) do if item.guid == guid then return location(slot,0) end end
+end
+UnitLevel = function() return 19 end
 C_Spell.GetSpellTexture = function(id) return id + 200000 end
 Professions = {GetProfessionBackgroundAtlas=function(info) return "Profession-background-card-" .. info.professionName end}
 local createFrame = CreateFrame
@@ -206,6 +236,42 @@ assert(not filter.canReset and page.bounds.maxRequired:GetText()=="" and page.ne
 filter.menu["Crafted item type"].Plate.click()
 page.profession.options[333](); assert(B.db.profession==333)
 assert(not filter.canReset and not filter.menu["Crafted item type"].Plate)
+local bracers = {id=700001,guid="bracers-a",inv=9,level=24}
+local dagger = {id=700002,guid="dagger-b",inv=13,level=22}
+FACTS[bracers.id]={class=4,subclass=2,requiredLevel=18}
+FACTS[dagger.id]={class=2,subclass=15,requiredLevel=19}
+worn[9],bags[1][1]=bracers,dagger
+local nativeResults = {[20011]=true, [20008]=false, [20034]=true}
+C_TradeSkillUI.IsEnchantTargetValid=function(spell,guid)
+    assert(guid==bracers.guid or guid==dagger.guid)
+    return nativeResults[spell] or false
+end
+page.gear:GenerateMenu()
+local function pick(group)
+    local menu = page.gear.menu[group]
+    for name, option in pairs(menu) do if type(option) == "table" and option.click then option.click(); return end end
+    error("No gear in " .. group)
+end
+pick("Equipped")
+assert(page.levelLabel:GetText()=="Wearer level" and page.gear:GetText():find("Wrist"))
+assert(page.rows[1].recipe.id==20011 and not page.rows[2]:IsShown() and page.category:GetText():find("Game%-checked target"))
+bound("maxRequired","17"); assert(page.empty:IsShown())
+bound("maxRequired","19"); assert(page.rows[1].recipe.id==20011)
+bound("maxItem","23"); assert(page.empty:IsShown())
+bound("maxItem","24"); assert(page.rows[1].recipe.id==20011)
+worn[9]=nil
+events.dispatch(nil,"PLAYER_EQUIPMENT_CHANGED",9)
+assert(page.empty:IsShown() and page.empty:GetText():find("no longer"))
+bags[1][2]=bracers
+events.dispatch(nil,"BAG_UPDATE_DELAYED"); assert(page.rows[1].recipe.id==20011)
+-- Select the bag dagger from the previously opened menu. It has a different instance and weapon subclass.
+pick("Bags")
+page.search:SetText("Crusader"); page.search:GetScript("OnTextChanged")(page.search)
+assert(page.rows[1].recipe.id==20034 and not page.rows[2]:IsShown())
+nativeResults[20034]=false
+events.dispatch(nil,"TRADE_SKILL_LIST_UPDATE"); assert(page.empty:IsShown())
+filter.reset(); page.search:SetText(""); page.search:GetScript("OnTextChanged")(page.search)
+assert(not page.gear.canReset and page.gear:GetText()=="Choose an item to enchant")
 filter.menu["Enchant target"].Wrist.click()
 filter.menu["Enchant target"].Hands.click()
 assert(filter.menu["Enchant target"].Wrist.checked() and filter.menu["Enchant target"].Hands.checked())

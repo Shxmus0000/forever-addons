@@ -145,7 +145,13 @@ local function refreshDetails()
     local name = outputID and B.ItemName(outputID)
     panel.category:SetText(name and name ~= selected.name and (category .. "  ·  Creates " .. name) or category)
     local info = B.OutputInfo(selected.output, true)
-    if info and info.itemLevel then
+    if filters.gear then
+        local checked = panel.enchantContext.validated
+        local source = checked and checked[selected.id] and "Game-checked target" or "Catalogue match"
+        local ctx = panel.enchantContext
+        local wearer = ctx.low == ctx.high and tostring(ctx.high) or (ctx.low .. "–" .. ctx.high)
+        panel.category:SetText(category .. "\n" .. source .. " · Gear " .. ctx.gear.level .. " · Wearer " .. wearer)
+    elseif info and info.itemLevel then
         local level = info.requiredLevel > 0 and ("Required level " .. info.requiredLevel .. "  ·  ") or ""
         panel.category:SetText(panel.category:GetText() .. "\n" .. level .. "Item level " .. info.itemLevel)
     end
@@ -225,7 +231,7 @@ end
 
 local function search(keepSelection)
     if not book or panel.resetting then return end
-    results = B.Search(book, panel.search:GetText(), filters)
+    results, panel.enchantContext = B.Search(book, panel.search:GetText(), filters)
     local index = 1
     if keepSelection == true then
         for i, recipe in ipairs(results) do
@@ -235,7 +241,13 @@ local function search(keepSelection)
     first, selected = index - ((index - 1) % PAGE), results[index]
     local invalid = (filters.minRequired and filters.maxRequired and filters.minRequired > filters.maxRequired)
         or (filters.minItem and filters.maxItem and filters.minItem > filters.maxItem)
-    panel.empty:SetText(invalid and "Minimum level exceeds maximum." or "No matching recipes")
+    panel.empty:SetText(panel.enchantContext.message or (invalid and "Minimum level exceeds maximum.")
+        or (filters.gear and "No matching enchants for this item.") or "No matching recipes")
+    local targeting = filters.gear or filters.target
+    panel.levelLabel:SetText(targeting and "Wearer level" or "Required level")
+    panel.itemLevelLabel:SetText(targeting and "Gear ilvl" or "Item level")
+    panel.gear:SetText(filters.gear and filters.gear.label or "Choose an item to enchant")
+    panel.gear:ValidateResetState()
     local count = 0
     for _ in pairs(filters) do count = count + 1 end
     panel.filter:SetText(count == 0 and "Filters" or ("Filters (" .. count .. ")"))
@@ -260,12 +272,33 @@ local function selectBook(nextBook)
     B.db.profession = book.id
     local hasOutputs
     panel.options, hasOutputs = B.FilterOptions(book)
-    panel.levels:SetShown(hasOutputs)
+    local hasEnchants = #panel.options.target > 0
+    panel.levels:SetShown(hasOutputs or hasEnchants)
+    panel.gear:SetShown(hasEnchants)
+    panel.detailContent:ClearAllPoints()
+    panel.detailContent:SetPoint("TOPLEFT", 0, hasEnchants and -32 or 0)
+    panel.detailContent:SetPoint("BOTTOMRIGHT")
     if panel.search:GetText() ~= "" then panel.search:SetText("") end
     panel.profession:GenerateMenu()
     panel.filter:GenerateMenu()
     panel.formArt:SetAtlas(Professions.GetProfessionBackgroundAtlas({professionName=book.name}))
     search()
+end
+
+local function chooseGearMenu(_, menu)
+    menu:CreateRadio("Any item", function() return not filters.gear end, function() filters.gear = nil end)
+    local worn, bags = B.GearChoices()
+    local function addGroup(title, choices)
+        if #choices == 0 then return end
+        local group = menu:CreateButton(title)
+        if #choices > 16 then group:SetScrollMode(320) end
+        for _, choice in ipairs(choices) do
+            group:CreateRadio(choice.label, function(v) return filters.gear and filters.gear.guid == v.guid end,
+                function(v) filters.gear = v end, choice)
+        end
+    end
+    addGroup("Equipped", worn)
+    addGroup("Bags", bags)
 end
 
 local function page(delta)
@@ -362,10 +395,10 @@ local function createPage(frame)
     panel.levels:SetPoint("TOPLEFT", 289, -2)
     panel.levels:SetSize(352, 26)
     panel.bounds = {}
-    label(panel.levels, 1, -7, 85, "GameFontHighlightSmall"):SetText("Required level")
+    panel.levelLabel = label(panel.levels, 1, -7, 85, "GameFontHighlightSmall")
     levelBound("minRequired", 86, "Min")
     levelBound("maxRequired", 130, "Max")
-    label(panel.levels, 184, -7, 60, "GameFontHighlightSmall"):SetText("Item level")
+    panel.itemLevelLabel = label(panel.levels, 184, -7, 60, "GameFontHighlightSmall")
     levelBound("minItem", 248, "Min")
     levelBound("maxItem", 292, "Max")
 
@@ -403,10 +436,21 @@ local function createPage(frame)
     panel.counter = recipes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.counter:SetPoint("BOTTOM", 0, 13)
 
-    local details = CreateFrame("Frame", nil, panel)
-    details:SetPoint("TOPLEFT", recipes, "TOPRIGHT", 2, 0)
-    details:SetPoint("BOTTOMRIGHT", -3, 4)
-    panel.formArt = art(details, "BACKGROUND", "Professions-Recipe-Background")
+    local detailFrame = CreateFrame("Frame", nil, panel)
+    detailFrame:SetPoint("TOPLEFT", recipes, "TOPRIGHT", 2, 0)
+    detailFrame:SetPoint("BOTTOMRIGHT", -3, 4)
+    panel.formArt = art(detailFrame, "BACKGROUND", "Professions-Recipe-Background")
+    panel.gear = CreateFrame("DropdownButton", nil, detailFrame, "WowStyle1FilterDropdownTemplate")
+    panel.gear.resizeToText = false
+    panel.gear:SetPoint("TOPLEFT", 13, -6)
+    panel.gear:SetPoint("TOPRIGHT", -13, -6)
+    panel.gear:SetHeight(23)
+    panel.gear:SetDefaultCallback(function() filters.gear = nil; search() end)
+    panel.gear:SetIsDefaultCallback(function() return filters.gear == nil end)
+    panel.gear:SetUpdateCallback(function() search() end)
+    panel.gear:SetupMenu(chooseGearMenu)
+    local details = CreateFrame("Frame", nil, detailFrame)
+    panel.detailContent = details
     panel.empty = label(details, 19, -24, 230, "GameFontNormal")
     panel.empty:SetText("No matching recipes")
     panel.output = itemRow(details, 48, "GameFontNormalLarge")
@@ -563,7 +607,8 @@ local events = CreateFrame("Frame")
 local hookedAuctionHouse
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-for _, event in ipairs({"GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "TRADE_SKILL_LIST_UPDATE", "SPELLS_CHANGED", "SKILL_LINES_CHANGED"}) do
+for _, event in ipairs({"GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP",
+        "TRADE_SKILL_LIST_UPDATE", "SPELLS_CHANGED", "SKILL_LINES_CHANGED"}) do
     events:RegisterEvent(event)
 end
 local refreshQueued
@@ -571,11 +616,13 @@ events:SetScript("OnEvent", function(_, event, name, success)
     if event ~= "ADDON_LOADED" and event ~= "PLAYER_LOGIN" then
         local relevant
         if event == "GET_ITEM_INFO_RECEIVED" then
-            relevant = B.FilterItemLoaded(name, success)
+            relevant = B.FilterItemLoaded(name, success) or (success and filters.gear and filters.gear.id == name)
         elseif event == "BAG_UPDATE_DELAYED" then
-            relevant = filters.craftable
+            relevant = filters.craftable or filters.gear
+        elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP" then
+            relevant = filters.gear
         else
-            relevant = filters.learned ~= nil or filters.craftable or filters.skillUp
+            relevant = filters.learned ~= nil or filters.craftable or filters.skillUp or filters.gear
         end
         if relevant and panel and panel:IsVisible() and not refreshQueued then
             refreshQueued = true

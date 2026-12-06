@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 import csv
 import json
+import re
 from pathlib import Path
 
 
@@ -73,7 +74,9 @@ def filter_data(table, products, enchant_spells, aura_stats):
                     item_stats[item].add(stat)
 
     # The enchant's own equipment restrictions also apply to on-use items such as kits and scopes.
-    targets = {}
+    targets, rules = {}, {}
+    descriptions = {int(r["ID"]): r["Description_lang"] for r in table("Spell") if int(r["ID"]) in enchant_spells}
+    enchants = {int(r["ID"]): r for r in table("SpellItemEnchantment")}
     for r in table("SpellEquippedItems"):
         spell, cls, slots, subs = (int(r[k]) for k in
                                    ("SpellID", "EquippedItemClass", "EquippedItemInvTypes", "EquippedItemSubclass"))
@@ -98,8 +101,23 @@ def filter_data(table, products, enchant_spells, aura_stats):
                     labels.add(kind)
         if labels:
             targets[spell] = labels
+            enchant = enchants[enchant_spells[spell]]
+            rule = {"cls": cls, "slots": slots, "subs": subs}
+            for key, field in (("minLevel", "MinLevel"), ("maxLevel", "MaxLevel"), ("minItem", "ItemLevelMin"),
+                               ("maxItem", "ItemLevelMax"), ("skill", "RequiredSkillID"), ("rank", "RequiredSkillRank")):
+                if int(enchant[field]):
+                    rule[key] = int(enchant[field])
+            threshold = re.search(r"only usable on items level (\d+) and above", descriptions.get(spell, ""), re.I)
+            if threshold:
+                rule["minItem"] = max(rule.get("minItem", 0), int(threshold[1]))
+            # Forever's four personal Grand formulas require the wearer's own Enchanting 280.
+            if spell in (1231128, 1231139, 1232172, 1231164):
+                rule.update(skill=333, rank=280)
+            if spell in (1249019, 1249057, 1249058, 1249059, 1249060):
+                rule["neck"] = True
+            rules[spell] = rule
     enchant_stats = defaultdict(set)
-    for r in table("SpellItemEnchantment"):
+    for r in enchants.values():
         stats = enchant_stats[int(r["ID"])]
         for i in range(3):
             effect, arg = int(r[f"Effect_{i}"]), int(r[f"EffectArg_{i}"])
@@ -115,13 +133,17 @@ def filter_data(table, products, enchant_spells, aura_stats):
     use_spells = {int(r["ID"]): int(r["SpellID"]) for r in table("ItemEffect")
                   if r["TriggerType"] == "0" and int(r["SpellID"]) in targets}
     item_targets = defaultdict(set)
+    item_rules = {}
     for r in table("ItemXItemEffect"):
         item = int(r["ItemID"])
         spell = use_spells.get(int(r["ItemEffectID"]))
         if item in products and spell:
             item_targets[item].update(targets[spell])
             item_stats[item].update(spell_stats.get(spell, ()))
-    return outputs, targets, item_targets, spell_stats, item_stats
+            if item in item_rules and item_rules[item] != rules[spell]:
+                raise ValueError(f"Multiple enchant restrictions for item {item}")
+            item_rules[item] = rules[spell]
+    return outputs, targets, item_targets, spell_stats, item_stats, rules, item_rules
 
 
 def generate(source, output):
@@ -191,11 +213,21 @@ def generate(source, output):
             lines.append(f"    [{category}] = {quote(categories[category])},")
     recipes = {spell: recipe for book in books.values() for spell, recipe in book.items()}
     products = {r[2] for r in recipes.values() if r[2]}
-    outputs, targets, item_targets, spell_stats, item_stats = filter_data(table, products, enchant_spells, aura_stats)
+    outputs, targets, item_targets, spell_stats, item_stats, rules, item_rules = filter_data(table, products, enchant_spells, aura_stats)
     lines += ["}", "B.outputInfo = {"]
     for item, info in sorted(outputs.items()):
         fields = ", ".join(f"{k}={quote(v)}" for k, v in info.items())
         lines.append(f"    [{item}] = {{{fields}}},")
+    lines += ["}", "B.enchantRules = {"]
+    for spell, (name, category, product, _) in sorted(recipes.items()):
+        rule = rules.get(spell) or item_rules.get(product)
+        if rule:
+            rule = rule.copy()
+            # Oils and scopes use the applicator's required level as a floor on the target weapon.
+            if product and ("Scope" in name or "Oil" in name) and rule["cls"] == 2:
+                rule["weaponLevelFromOutput"] = True
+            fields = ", ".join(f"{k}={quote(v)}" for k, v in rule.items() if v)
+            lines.append(f"    [{spell}] = {{{fields}}},")
     for key, spells_table, items_table in (("enchantTargets", targets, item_targets), ("recipeStats", spell_stats, item_stats)):
         lines += ["}", f"B.{key} = {{"]
         for spell, (_, _, product, _) in sorted(recipes.items()):

@@ -89,16 +89,21 @@ local function overlaps(chosen, labels)
     return false
 end
 
-local function matches(recipe, f)
+local function matches(recipe, f, ctx)
     if f.category and not f.category[recipeCategory(recipe)] then return false end
     if not overlaps(f.target, B.enchantTargets[recipe.id]) or not overlaps(f.stat, B.recipeStats[recipe.id]) then return false end
-    local needsLevels = f.quality or f.minRequired or f.maxRequired or f.minItem or f.maxItem
-    local item = B.OutputInfo(recipe.output, needsLevels)
+    local bounds = f.minRequired or f.maxRequired or f.minItem or f.maxItem
+    local rule = B.enchantRules[recipe.id]
+    if f.gear and not rule then return false end
+    local enchant = rule and (f.gear or (bounds and (recipe.output == 0 or f.target)))
+    if enchant and not B.EnchantMatches(recipe, rule, f, ctx) then return false end
+    local outputLevels = bounds and not enchant
+    local item = B.OutputInfo(recipe.output, f.quality or outputLevels)
     if f.kind and not (item and f.kind[item.kind]) then return false end
     if f.slot and not (item and f.slot[item.slot]) then return false end
-    if needsLevels then
+    if f.quality and not (item and item.quality and f.quality[qualityName(item.quality)]) then return false end
+    if outputLevels then
         if not item or item.quality == nil then return false end
-        if f.quality and not f.quality[qualityName(item.quality)] then return false end
         if f.minRequired and item.requiredLevel < f.minRequired or f.maxRequired and item.requiredLevel > f.maxRequired
                 or f.minItem and item.itemLevel < f.minItem or f.maxItem and item.itemLevel > f.maxItem then return false end
     end
@@ -110,14 +115,16 @@ end
 
 function B.Search(book, text, filters)
     local result = {}
+    local ctx = B.EnchantContext(filters or {})
+    if ctx.message then return result, ctx end
     local query = (text or ""):lower():match("^%s*(.-)%s*$")
     for _, recipe in ipairs(book.recipes) do
         local itemName = B.items[recipe.output] or ""
         if (query == "" or recipe.name:lower():find(query, 1, true) or itemName:lower():find(query, 1, true)
                 or recipeCategory(recipe):lower():find(query, 1, true) or tostring(recipe.id) == query)
-                and (not filters or matches(recipe, filters)) then
+                and (not filters or matches(recipe, filters, ctx)) then
             result[#result + 1] = recipe
         end
     end
-    return result
+    return result, ctx
 end
