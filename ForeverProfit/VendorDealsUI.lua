@@ -92,14 +92,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         if de then FP.scanner.stopAutoGear = true end
         FP.CancelScan()
     end)
-    if de then
-        f.recover = button("Recover gear", 412, -58, 126, FP.RecoverMissingDisenchantGear)
-        f.recover:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Recover gear", "Checks missing gear that is new, cheaper, or due for a refresh. The addon can reuse recovered prices for up to 30 minutes. Buying takes priority, and you can stop and resume recovery.")
-        end)
-        f.recover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    end
-    f.lastScan = label("", de and 548 or 420, -65, width(de and 239 or 367), nil, muted)
+    f.lastScan = label("", 420, -65, width(367), nil, muted)
     f.status = label("", 12, -89, width(775), nil, muted); f.status:SetWordWrap(false)
     label("Find", 12, -121, 35)
     f.search = FP.Entry(body, 49, y(-114), de and 103 or 135)
@@ -410,7 +403,6 @@ local function refresh(f)
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
     f.recheck:SetEnabled(FP.ahOpen and not running and not busy and (de and FP.HasDisenchantRecheck() or not de and FP.HasVendorRecheck()))
     f.stop:SetEnabled(running or FP.FullScanPending())
-    if f.recover then f.recover:SetEnabled(FP.ahOpen and not running and not busy and FP.CanRecoverDisenchantGear()) end
     local status = FP.scanner.message
     if not FP.ahOpen then status = "Visit an auctioneer to scan or buy. These are cached opportunities."
     elseif not running and not db and not FP.scanner.fullFailure and not (de and (FP.scanner.quickGearUsed or FP.scanner.nativeBrowseUsed)) then

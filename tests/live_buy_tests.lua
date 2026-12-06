@@ -273,7 +273,7 @@ test('a wheel price check can take priority over a background recheck without re
     s.cleanup();FP.db.settings.disenchantWheelBuy=false
 end)
 
-test('missing gear recovery restores exact variants and yields to a wheel buy',function()
+test('automatic missing gear recovery restores exact variants and yields to a wheel buy',function()
     NewAH();FP.ahAttached=nil
     local s=ConcurrentDealBuyFixture('disenchant')
     local missing={[90001]={unit=100,rows=3},[90002]={unit=300,rows=1}}
@@ -301,7 +301,8 @@ test('missing gear recovery restores exact variants and yields to a wheel buy',f
     end
     FP.Navigate('deals','disenchant')
     local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
-    assert(f.recover.enabled);Click(f.recover);s.tick()
+    assert(not f.recover)
+    FP.scanner.recoverGear=FP.market.disenchantDeals;s.tick()
     local background=FP.scanner.job
     assert(background and background.purpose=='gearRecovery' and requested.itemID==90001 and requested.itemLevel==0)
     s.full=false;FP.SearchEvent(requested,false)
