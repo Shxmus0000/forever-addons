@@ -24,6 +24,10 @@ local function quoteExpired(job)
         job.materialsUntil and now > job.materialsUntil
 end
 
+function FP.DealBuyQuoteCurrent(job)
+    return current(job) and not quoteExpired(job)
+end
+
 -- Share the click handler's readiness checks with the visible button. A ready
 -- price plan does not mean the auction server can accept the next request yet.
 function FP.DealBuyReadiness(job)
@@ -66,7 +70,7 @@ function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow, m
         local value = valueForRow and valueForRow(row)
         local eligible = unit and integer(row.quantity) and row.quantity <= quantity and
             integer(row.buyoutAmount) and row.buyoutAmount <= gold and
-            (not maxUnitPrice or row.buyoutAmount <= maxUnitPrice * row.quantity) and
+            (not maxUnitPrice or unit <= maxUnitPrice) and
             (not valueForRow or (FP.Positive(value) and row.buyoutAmount < value * row.quantity)) and
             row.containsOwnerItem == false and row.containsAccountItem == false and
             (not row.itemKey or FP.KeyString(row.itemKey) == identity) and not (excluded and excluded[row.auctionID])
@@ -180,10 +184,22 @@ local function replan(job)
         job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + QUOTE_AGE - age)
     end
     job.estimate = result
+    local quantity = job.requested - job.done
+    local gold, cap = FP.Call(GetMoney), job.maxUnitPrice
+    if job.flip then
+        local flip = FP.FlipLiveEstimate(job)
+        if not flip then
+            job.phase, job.plan = "paused", nil
+            update(job, "Current listings no longer support this flip."); return false
+        end
+        quantity = math.min(quantity, flip.quantity)
+        gold, cap = math.min(FP.Finite(gold) and gold or 0, job.budget - job.spent), flip.unit
+        job.liveFlip = flip
+    end
     if job.mode == "item" and job.commodity then
-        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.maxUnitPrice)
+        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, quantity, gold, cap)
     elseif job.mode == "item" then
-        job.plan = FP.ItemPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.attempted, nil, job.maxUnitPrice)
+        job.plan = FP.ItemPurchasePlan(job.rows, job.key, quantity, gold, job.attempted, nil, cap)
     elseif job.commodity then
         job.plan = FP.CommodityDealPurchasePlan(job.rows, job.key, result.net, job.requested - job.done, FP.Call(GetMoney))
     else
@@ -196,6 +212,10 @@ local function replan(job)
             FP.Call(GetMoney), job.attempted, job.mode == "vendor" and vendorValue or nil)
     end
     job.dirty = nil
+    if job.flip and not FP.FlipPlanWorthBuying(job.plan, job.liveFlip) then
+        job.phase, job.plan = "paused", nil
+        update(job, "No purchases fit the remaining budget and profit threshold."); return false
+    end
     if job.plan.quantity == 0 then
         job.phase = "paused";update(job, job.maxUnitPrice and
             "No current buyouts fit your price cap, quantity and available gold. Refresh prices to check again." or job.mode == "item" and
@@ -319,9 +339,9 @@ local function startBuy(group, quantity, mode, identity, reviewNow)
     quantity = FP.DealBuyQuantity(quantity)
     if not quantity or not group or not FP.ahOpen or FP.Call(InCombatLockdown) or FP.CancelBatchBusy() then return false end
     local previous = FP.dealBuy
-    if previous and previous.phase == "stopped" and previous.commodity and previous.pending and
+    if previous and previous.phase == "stopped" and (previous.commodity or previous.flip) and previous.pending and
         previous.pending.submitted and current(previous) then
-        FP.ShowDealBuyUI();update(previous, "The previous commodity purchase is still unconfirmed. Check your mail before buying another batch.")
+        FP.ShowDealBuyUI();update(previous, "The previous purchase is still unconfirmed. Check your mail before buying another batch.")
         return false
     end
     if FP.DealBuyBusy() then FP.ShowDealBuyUI();return false end
@@ -335,6 +355,7 @@ local function startBuy(group, quantity, mode, identity, reviewNow)
     end
     FP.dealBuy = {identity = identity, key = FP.Copy(group.key), link = group.link, name = group.name,
         mode = mode, commodity = group.commodity == true, checkout = group.checkout, maxUnitPrice = group.maxUnitPrice,
+        flip = group.flip, budget = group.budget,
         requested = quantity, done = 0, spent = 0, phase = "paused", attempted = attempts.ids,
         market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
     FP.HoldScanForPurchase()
@@ -374,6 +395,17 @@ function FP.StartCappedAuctionBuy(entry)
     local info = FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
     return startBuy({key = key, link = entry.link, name = entry.name, maxUnitPrice = entry.maxUnitPrice,
         commodity = info and info.isCommodity}, entry.quantity, "item", FP.KeyString(key), true)
+end
+
+function FP.StartFlipAuctionBuy(candidate, budget, reviewNow)
+    if not FP.FlipSnapshotFresh(candidate.at) or not FP.Positive(budget) then return end
+    local key = FP.AuctionKey(candidate.key)
+    if not key then return end
+    local info = FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
+    local previous = FP.dealBuy
+    startBuy({key = key, name = FP.ItemName(key.itemID), maxUnitPrice = candidate.unit,
+        commodity = info and info.isCommodity, flip = candidate, budget = budget}, candidate.quantity, "item", FP.KeyString(key), reviewNow)
+    if FP.dealBuy ~= previous then return FP.dealBuy end
 end
 
 function FP.StartPlanMaterialBuy(id, quantity, checkout)
@@ -549,6 +581,7 @@ function FP.DealBuyTick()
         end
         if not FP.DealBuyNativePopup(pending) then
             dismissUnsent(job)
+            if job.flip then job.flipCancelled = true end
             if quoteExpired(job) then
                 job.phase = "paused";update(job, "Buyout cancelled. Refresh prices before buying again.")
             else replan(job);update(job, "Buyout cancelled. No purchase was submitted. You can choose Buy again.") end

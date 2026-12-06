@@ -1,4 +1,4 @@
-# Forever Profit 0.45.0
+# Forever Profit 0.46.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,14 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.46.0
+
+Open **Flips** with `/fprofit flips` and click **Scan market**. The full auction house snapshot looks for cheap buyouts without an item name or wishlist. Candidates have two higher price bands and are ranked by estimated profit on the cheapest band. Recent price history can lower the resale estimate. The default screen requires at least 5 silver estimated profit and a 20% return after the AH cut. Prices are asking prices and relisting costs are separate.
+
+Enter a total **Budget (g)** and click **Arm scroll buying**. Hover over the purchase strip and scroll down once per ready buyout. The queue checks the next item live, stays within the budget, and waits for the purchase receipt before advancing. A failed or blocked purchase uses WoW's native dialog when available. **Review** lets you check individual rows manually.
+
+Fully exit and restart WoW after installing so it loads the new modules. Market scans use the game's full-scan cooldown.
 
 ## Changes in 0.45.0
 

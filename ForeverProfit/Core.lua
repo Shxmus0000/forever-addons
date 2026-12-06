@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.45.0"
+FP.version = "0.46.0"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)
@@ -172,6 +172,7 @@ local function renderViews()
     if FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
     if FP.RefreshAuctionBuyControls then FP.RefreshAuctionBuyControls() end
     if FP.RefreshWishlistUI then FP.RefreshWishlistUI() end
+    if FP.RefreshFlipUI then FP.RefreshFlipUI() end
 end
 
 -- Display-only caches must expire before any price or cooldown used to build

@@ -12,8 +12,8 @@ end
 test('main navigation omits dedicated AH tabs and keeps one active view', function()
     fixture()
     assert(not FP.frame.tabs.stock and not FP.frame.tabs.shopping and not FP.frame.tabs.selling and not FP.frame.tabs.deals)
-    local count=0;for _ in pairs(FP.frame.tabs) do count=count+1 end;near(count,5)
-    for _, key in ipairs({'recipes','wishlist','history','professions','settings'}) do
+    local count=0;for _ in pairs(FP.frame.tabs) do count=count+1 end;near(count,6)
+    for _, key in ipairs({'recipes','wishlist','flips','history','professions','settings'}) do
         Click(FP.frame.tabs[key]); assert(FP.frame.section == key and FP.frame.tabs[key].selected)
         local visible = 0
         for _, view in ipairs(FP.frame.views) do if view:IsVisible() then visible = visible + 1 end end

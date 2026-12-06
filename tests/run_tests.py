@@ -197,6 +197,7 @@ lua.execute((ROOT / "addons/tests/auction_search_tests.lua").read_text(encoding=
 lua.execute((ROOT / "addons/tests/recipe_disenchant_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/recipe_sort_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/wishlist_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/flips_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/mailbox_performance_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/performance_audit_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/buy_speed_tests.lua").read_text(encoding="utf-8"))
