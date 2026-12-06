@@ -1,4 +1,4 @@
-# Forever Profit 0.57.0
+# Forever Profit 0.58.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,12 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.58.0
+
+Quick Scan keeps deals ranked by expected profit. It briefly yields the next auction request when the top deal is ready or when you scroll on a verified deal. Scroll to buy the verified top row, and Quick Scan resumes after the buyout.
+
+Use the Disenchant spell on your action bar to open **Disenchant bag items**. **Select all** queues eligible items across every page. **Select page** queues the items on the current page. Each **Disenchant next** click handles one item.
 
 ## Changes in 0.57.0
 

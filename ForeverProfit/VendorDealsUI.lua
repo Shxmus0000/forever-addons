@@ -364,7 +364,7 @@ local function refresh(f)
     local queued = 0
     if de then missing, queued = FP.DisenchantDealProgress() end
     local recovering = de and FP.scanner.job and FP.scanner.job.purpose == "gearRecovery"
-    local quick = de and FP.scanner.job and (FP.scanner.job.kind == "disenchantBrowse" or FP.scanner.job.quickGear)
+    local quick = de and FP.QuickDisenchantScanActive()
     local provisional = live or recovering or quick or de and queued > 0
     f.summary:SetText(wheel and (count .. " single-item deals" .. (provisional and " so far" or "") ..
         (cap and (" / Max " .. FP.GoldCapText(cap) .. "g") or "")) or
@@ -382,7 +382,9 @@ local function refresh(f)
     if de then
         local ready
         f.wheelCandidate = wheel and (rows[1] or preview) or nil
-        if wheel then
+        if wheel and quick then
+            ready = FP.DisenchantWheelRowReady(rows[1])
+        elseif wheel then
             for index, row in ipairs(rows) do
                 if FP.DisenchantWheelRowReady(row) then
                     ready = true

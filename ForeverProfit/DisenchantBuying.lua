@@ -503,6 +503,9 @@ end
 
 local function recheckWheelDeal(job, preparationIdentity)
     if FP.scanner.purchaseJob or FP.DisenchantWheelWaiting() then return false end
+    local scan = FP.scanner.job
+    if FP.QuickDisenchantScanActive() and scan.current and not scan.external and scan.current.dealEquipment and
+        FP.KeyString(scan.current.key) == job.identity then return false end
     local targets = materialTargets(job)
     targets[#targets + 1] = {itemID = job.key.itemID, key = FP.Copy(job.key), link = job.link, dealEquipment = true}
     return FP.StartTargetScan("disenchant deals", nil, {targets = targets, purpose = "disenchantDeals", wheelCheck = true,
@@ -593,9 +596,9 @@ function FP.BuyDisenchantFromWheel(row)
         FP.DisenchantWheelInputWaiting() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return false end
     local previous = FP.dealBuy
     if previous and previous.pending and previous.pending.submitted and current(previous) then return false end
-    -- Rapid scrolls while the server is busy should not rebuild the table or
-    -- walk the live search again. The next accepted scroll revalidates it.
-    if FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then return false end
+    local readyToSend = FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) == true
+    local quick = FP.QuickDisenchantScanActive()
+    if not readyToSend and not quick then return false end
     if FP.Positive(row.unit) and (FP.Call(GetMoney) or 0) < row.unit then
         FP.ScannerStatus("You do not have enough gold for this buyout."); return false
     end
@@ -608,6 +611,10 @@ function FP.BuyDisenchantFromWheel(row)
         else recheckWheelDeal(job) end
         return false
     end
+    -- A scroll may arrive before an in-flight Quick Scan request releases the
+    -- AH. Yield its next request, and leave the buyout to a fresh player scroll.
+    if quick then FP.PrioritizeQuickDisenchantBuy() end
+    if not readyToSend then return false end
     local preparation = wheelPreparation()
     if preparation then
         local scan = FP.scanner.job

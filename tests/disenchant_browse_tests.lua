@@ -88,6 +88,65 @@ test('Quick scan spends its exact searches on gear that meets the wheel return f
     FP.db.settings.disenchantWheelBuy=false;s.cleanup()
 end)
 
+test('Quick scan keeps the highest-profit row first when a lower-profit confirmed deal arrives',function()
+    local s=quickFixture()
+    FP.db.settings.disenchantWheelBuy=true
+    FACTS[90002]={name='Lower profit armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    s.otherListings={{auctionID=201,itemKey=key(90002,20),itemLink='item:90002',quantity=1,buyoutAmount=225,
+        containsOwnerItem=false,containsAccountItem=false}}
+    local cached=FP.NewDisenchantDealScan()
+    FP.CollectDisenchantDeal(cached,s.key,'item:90001',1,100,false)
+    FP.CommitDisenchantDeals(cached,s.identity);FP.DisenchantDealsTick()
+    FP.Navigate('deals','disenchant')
+    local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(FP.StartDisenchantBrowse());s.tick()
+    s.browseRows,s.browseFull={browseItem(90002,225)},true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick()
+    local scan=FP.scanner.job
+    assert(scan.quickGear and scan.sent)
+    FP.SearchEvent(key(90002,20),false)
+    near(pane.rows[1].data.itemID,90001);near(pane.rows[2].data.itemID,90002)
+    assert(pane.buyTop:GetText()=='Scroll to check price')
+    pane.wheelArea:GetScript('OnMouseWheel')(pane.wheelArea,-1)
+    local priority=FP.scanner.purchaseJob
+    assert(priority and priority.wheelCheck and priority.targets[1].itemID==90001)
+    assert(FP.scanner.job==scan);near(#s.buys,0)
+    FP.db.settings.disenchantWheelBuy=false;s.cleanup()
+end)
+
+test('a verified Quick Scan deal gets the next server opening for a scroll and the scan resumes after the receipt',function()
+    local s=quickFixture()
+    FP.db.settings.disenchantWheelBuy=true
+    s.listings[2].buyoutAmount=200
+    FACTS[90002]={name='More armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(FP.StartDisenchantBrowse());s.tick()
+    s.browseRows,s.browseFull={browseItem(90001,200),browseItem(90002,225)},true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick()
+    local scan=FP.scanner.job
+    near(#s.counts,1);near(s.counts[1],90001)
+    s.ready=false
+    FP.SearchEvent(s.key,false)
+    assert(pane.buyTop:GetText()=='Ready: scroll to buy' and scan.wheelPriorityUntil>CLOCK)
+    local scroll=pane.wheelArea:GetScript('OnMouseWheel')
+    scroll(pane.wheelArea,-1);near(#s.buys,0)
+    s.ready=true;s.tick(.7)
+    near(#s.counts,1);near(#s.buys,0);assert(FP.scanner.job==scan)
+    scroll(pane.wheelArea,-1);near(#s.buys,1);near(s.buys[1].id,101)
+    s.tick(1.1);near(#s.counts,1);assert(FP.scanner.job==scan)
+    s.ack(101);s.tick(1)
+    near(#s.counts,2);near(s.counts[2],90002);assert(FP.scanner.job==scan)
+    FP.db.settings.disenchantWheelBuy=false;s.cleanup()
+end)
+
 test('Quick scan retries cold item metadata before deciding which materials to price',function()
     local s=quickFixture()
     local facts=FACTS[90001]

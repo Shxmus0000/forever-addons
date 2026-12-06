@@ -36,6 +36,19 @@ function FP.ScanAllowsDealBuy()
     return not S.purchaseJob and (not S.job or S.job.purpose ~= "dealBuy")
 end
 
+function FP.QuickDisenchantScanActive()
+    local job = S.job
+    return job and (job.kind == "disenchantBrowse" or job.quickGear)
+end
+
+function FP.PrioritizeQuickDisenchantBuy()
+    if FP.QuickDisenchantScanActive() then
+        -- In-flight replies still arrive. Give player input a brief chance to
+        -- use the next available AH slot before issuing another browse request.
+        S.job.wheelPriorityUntil = clock() + 1
+    end
+end
+
 function FP.HoldScanForPurchase()
     local job = S.job
     if job and job.purpose ~= "dealBuy" and (job.kind ~= "full" or job.phase == "request") then
@@ -795,7 +808,14 @@ function FP.SearchEvent(itemKey, commodity)
             if unverified and unverified[job.purpose] then targetFailed(job, "Seller ownership data was incomplete; previous deals kept.")
             else
                 if (job.wheelCheck or job.quickGear) and job.current.dealEquipment then
-                    FP.RefreshCheckedDisenchantDeal(FP.KeyString(observation.itemKey))
+                    local identity = FP.KeyString(observation.itemKey)
+                    FP.RefreshCheckedDisenchantDeal(identity)
+                    if job.quickGear and FP.db.settings.disenchantWheelBuy then
+                        local top = FP.VisibleDisenchantWheelTop()
+                        if top and top.identity == identity and FP.DisenchantWheelRowReady(top) then
+                            FP.PrioritizeQuickDisenchantBuy()
+                        end
+                    end
                 end
                 advance(true)
             end
@@ -1444,6 +1464,7 @@ function FP.ScanTick()
         if FP.DealBuyBusy() then return end
         FP.ReleasePurchaseScanHold()
     end
+    if FP.db.settings.disenchantWheelBuy and job.wheelPriorityUntil and now < job.wheelPriorityUntil then return end
     if job.kind == "full" then
         if job.phase == "request" then
             if not resumeAfterSearch(job, now, api) then return end

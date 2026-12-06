@@ -132,6 +132,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.LedgerReconcile()
         FP.UpdateDisenchanter()
         FP.ScannerHooks(); FP.CreateLauncher(); FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.BagTooltipHooks()
+        FP.HookDisenchantActionBar()
         FP.RefreshProfessions(); FP.ScheduleDiscovery()
         FP.Say("Ready. Use the minimap coin or the Recipes and Shopping List tabs at the auction house.")
     elseif event == "TRADE_SKILL_SHOW" then
