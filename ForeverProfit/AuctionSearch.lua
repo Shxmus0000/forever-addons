@@ -1,6 +1,6 @@
 local _, FP = ...
 
-local help = "Shows estimated disenchant profit at the auction browse price, after the AH cut. " ..
+local help = "Profitable only hides losses and items with unknown yields or prices. The column estimates profit at the browse price after the AH cut. " ..
     "Only supported, disenchantable equipment with current material prices is included. " ..
     "Browse prices can be starting bids; open the item to confirm its buyout and quantity before buying. " ..
     "Yields are averages, and lost material deposits are not included."
@@ -55,26 +55,26 @@ end
 function ForeverProfitAuctionProfitCellMixin:OnLineEnter() end
 function ForeverProfitAuctionProfitCellMixin:OnLineLeave() end
 
-local function priceSignature(id)
-    local p = FP.DisenchantMarketPrice(id)
+local function priceSignature(p)
     return p and table.concat({p.at or 0, p.unit or 0, p.stale and "old" or "fresh"}, ":") or "missing"
 end
 
+local browseEstimateOptions = {mode = "cached", skipVendor = true}
 -- Browse prices are starting prices, not verified individual buyout quotes.
 -- Keep the native rows intact so selection, favourites and sorting still agree.
-function FP.AuctionDisenchantResult(row, materials, pendingItems)
+function FP.AuctionDisenchantResult(row, materials, pendingItems, getPrice)
     if type(row) ~= "table" or not FP.KeyString(row.itemKey) or
         not FP.Positive(row.totalQuantity) or not FP.Positive(row.minPrice) then return end
     local key = row.itemKey
-    local eligible = FP.DisenchantEligibility(key, nil, nil, "metadata")
-    if eligible == false then return end
-    local estimate, reason = FP.DisenchantDealEstimate(key)
+    local estimate, reason = FP.DisenchantDealEstimate(key, nil, getPrice, browseEstimateOptions)
     if not estimate then
         if reason == "Item data is loading." then pendingItems[key.itemID] = true; return nil, "data" end
         return
     end
-    for _, outcome in ipairs(estimate.outcomes) do
-        if materials[outcome.itemID] == nil then materials[outcome.itemID] = priceSignature(outcome.itemID) end
+    if materials then
+        for _, outcome in ipairs(estimate.outcomes) do
+            if materials[outcome.itemID] == nil then materials[outcome.itemID] = priceSignature(outcome.price) end
+        end
     end
     if not estimate.complete or not FP.Positive(estimate.net) then return nil, "prices" end
     return estimate.net - row.minPrice
@@ -82,8 +82,13 @@ end
 
 local function invalidate(s, newSearch)
     s.rows, s.values, s.materials, s.pendingItems = {}, {}, {}, {}
+    local prices = {}
+    s.getPrice = function(id)
+        if prices[id] == nil then prices[id] = FP.DisenchantMarketPrice(id) or false end
+        return prices[id] or nil
+    end
     s.cursor, s.needPrices, s.needData = 1, 0, 0
-    s.dirty, s.checkAt, s.lastDisplayed = true, nil, 0
+    s.dirty, s.checkAt, s.lastDisplayed, s.metadataChanged = true, nil, 0, nil
     s.cut, s.maxAge = FP.db.settings.cut, FP.db.settings.maxAge
     if newSearch then s.awaiting, s.failed, s.requestAt, s.retries = nil, nil, nil, 0 end
     s.list:DirtyScrollFrame()
@@ -138,11 +143,41 @@ local function updateHeaders(s)
     end
 end
 
+local function sortRows(s)
+    if not sorted() then return end
+    local descending = FP.db.settings.auctionDisenchantSort == "desc"
+    table.sort(s.rows, function(a, b)
+        local av, bv = s.values[a], s.values[b]
+        if av.profit ~= bv.profit then
+            if av.profit == nil then return false end
+            if bv.profit == nil then return true end
+            if descending then return av.profit > bv.profit end
+            return av.profit < bv.profit
+        end
+        return av.index < bv.index
+    end)
+end
+
+local function showRow(s, value)
+    return value.inRange and (not active(s) or FP.Positive(value.profit))
+end
+
+local function applyView(s)
+    s.rows = {}
+    for index = 1, math.min(s.cursor - 1, s.count()) do
+        local row = s.entry(index)
+        local value = s.values[row]
+        if value and showRow(s, value) then s.rows[#s.rows + 1] = row end
+    end
+    sortRows(s)
+    s.list:DirtyScrollFrame()
+end
+
 function FP.SetAuctionDisenchantSort(mode)
     if not FP.db then return end
     FP.db.settings.auctionDisenchantSort = (mode == "desc" or mode == "asc") and mode or nil
     local s = state(); if not s then return end
-    invalidate(s, true)
+    applyView(s)
     if s.browse.UpdateHeaders then s.browse:UpdateHeaders() else updateHeaders(s) end
     if s.searchBar and s.searchBar.UpdateClearFiltersButton then s.searchBar:UpdateClearFiltersButton() end
     if FP.RememberAuctionSearch then FP.RememberAuctionSearch() end
@@ -153,7 +188,7 @@ function FP.SetAuctionDisenchantProfit(value)
     if not FP.db then return end
     FP.db.settings.auctionDisenchantProfit = value == true
     local s = state(); if not s then return end
-    invalidate(s, true)
+    applyView(s)
     s.check:SetChecked(value == true)
     if s.searchBar and s.searchBar.UpdateClearFiltersButton then s.searchBar:UpdateClearFiltersButton() end
     clearIndicator(s)
@@ -181,7 +216,8 @@ local function status(s)
     elseif s.awaitingPreset then text = "Filters loaded. Press Search to update results."
     elseif not s.browse.searchStarted then text = "Run an auction search."
     else
-        local parts = {(active(s) or priceFiltered()) and FP.ColorText(#s.rows .. " matches", "positive") or (s.count() .. " results")}
+        local parts = {active(s) and FP.ColorText(#s.rows .. " profitable", "positive") or
+            priceFiltered() and ("Profit filter off / " .. #s.rows .. " in price range") or ("Profit filter off / " .. s.count() .. " results")}
         if sorted() then parts[#parts + 1] = FP.db.settings.auctionDisenchantSort == "asc" and "Lowest profit first" or "Highest profit first" end
         local unknown = s.needPrices + s.needData
         if unknown > 0 then parts[#parts + 1] = FP.ColorText(unknown .. " need checks", "warning") end
@@ -191,6 +227,11 @@ local function status(s)
         text = table.concat(parts, " / ")
     end
     if s.status:GetText() ~= text then s.status:SetText(text) end
+end
+
+function FP.AuctionSearchWorkPending()
+    local s = state()
+    return FP.ahOpen and s and s.dirty and not s.awaitingPreset and s.browse.searchStarted and s.browse:IsVisible()
 end
 
 function FP.AuctionSearchTick()
@@ -203,8 +244,10 @@ function FP.AuctionSearchTick()
     if not s.dirty and (not s.checkAt or now >= s.checkAt) then
         s.checkAt = now + 1
         local changed = s.cut ~= FP.db.settings.cut or s.maxAge ~= FP.db.settings.maxAge
-        for id, signature in pairs(s.materials) do if priceSignature(id) ~= signature then changed = true; break end end
-        if changed or (s.needData > 0 and (s.retries or 0) < 3) then
+        for id, signature in pairs(s.materials) do
+            if priceSignature(FP.DisenchantMarketPrice(id)) ~= signature then changed = true; break end
+        end
+        if changed or s.metadataChanged or (s.needData > 0 and (s.retries or 0) < 3) then
             s.retries = (s.retries or 0) + 1; invalidate(s)
         end
     end
@@ -215,10 +258,11 @@ function FP.AuctionSearchTick()
             local row = s.entry(s.cursor)
             local matches = priceMatches(row)
             local profit, missing
-            if matches then profit, missing = FP.AuctionDisenchantResult(row, s.materials, s.pendingItems) end
+            if matches then profit, missing = FP.AuctionDisenchantResult(row, s.materials, s.pendingItems, s.getPrice) end
             if row then
-                s.values[row] = {profit = profit, missing = missing, index = s.cursor}
-                if matches and (not active(s) or (profit and profit > 0)) then s.rows[#s.rows + 1] = row end
+                local value = {profit = profit, missing = missing, index = s.cursor, inRange = matches}
+                s.values[row] = value
+                if showRow(s, value) then s.rows[#s.rows + 1] = row end
             end
             if missing == "prices" then s.needPrices = s.needPrices + 1 end
             if missing == "data" then s.needData = s.needData + 1 end
@@ -227,20 +271,11 @@ function FP.AuctionSearchTick()
         end
         if s.cursor > count then s.dirty = false; s.checkAt = now + 1 end
         -- Sort once per completed result batch, not once per 20 valuations.
-        if sorted() and not s.dirty then
-            local descending = FP.db.settings.auctionDisenchantSort == "desc"
-            table.sort(s.rows, function(a, b)
-                local av, bv = s.values[a], s.values[b]
-                if av.profit ~= bv.profit then
-                    if av.profit == nil then return false end
-                    if bv.profit == nil then return true end
-                    if descending then return av.profit > bv.profit end
-                    return av.profit < bv.profit
-                end
-                return av.index < bv.index
-            end)
+        if not s.dirty then sortRows(s) end
+        if not s.dirty or now >= (s.nextListRefresh or 0) then
+            s.nextListRefresh = now + 0.15
+            s.list:DirtyScrollFrame()
         end
-        s.list:DirtyScrollFrame()
     end
     -- Native paging compares visible indices against the unfiltered row count.
     -- With zero matches its scroll callback never runs, so page here as well.
@@ -253,15 +288,17 @@ function FP.AuctionSearchTick()
         not FP.Call(InCombatLockdown) and FP.Call(C_AuctionHouse.IsThrottledMessageSystemReady) == true and
         type(C_AuctionHouse.RequestMoreBrowseResults) == "function" then
         s.awaiting, s.requestAt, s.requestCount = now, now + 1, count
-        local ok, result = pcall(C_AuctionHouse.RequestMoreBrowseResults)
-        if not ok or result == false then s.awaiting, s.failed = nil, true end
+        local ok = pcall(C_AuctionHouse.RequestMoreBrowseResults)
+        if not ok then s.awaiting, s.failed = nil, true end
     end
     status(s)
 end
 
 function FP.AuctionSearchFilterEvent(event, itemID)
     local s = state(); if not s then return end
-    if event == "GET_ITEM_INFO_RECEIVED" and s.pendingItems[itemID] then invalidate(s)
+    if event == "GET_ITEM_INFO_RECEIVED" and s.pendingItems[itemID] then
+        -- Finish the current pass before revisiting newly loaded rows.
+        s.metadataChanged, s.checkAt = true, 0
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then s.awaiting, s.failed = nil, true
     elseif event == "AUCTION_HOUSE_CLOSED" then
         invalidate(s, true); s.restorePending = true
@@ -289,10 +326,10 @@ local function attachColumn(s)
         local columns = builder:GetColumns()
         local tail = columns[#columns]
         if tail and not tail:GetHeaderFrame() then tail:SetDisplayUnderPreviousHeader(true) end
-        local column = builder:AddUnsortableFixedWidthColumn(s.browse, 0, 110, 6, 6, "DE profit", "ForeverProfitAuctionProfitCellTemplate", s)
+        local column = builder:AddUnsortableFixedWidthColumn(s.browse, 0, 110, 6, 6, "Est. DE profit", "ForeverProfitAuctionProfitCellTemplate", s)
         -- Reuse the native header's normal script, with a private sort owner.
         -- Its next pooled Init restores the normal owner; no script leaks.
-        column:GetHeaderFrame():Init(proxy, "DE profit", "disenchant")
+        column:GetHeaderFrame():Init(proxy, "Est. DE profit", "disenchant")
         local header = column:GetHeaderFrame()
         if not header.fpProfitHelp then
             header.fpProfitHelp = true
@@ -323,7 +360,8 @@ function FP.AttachAuctionSearchFilter()
     s.entry, s.count, s.full = list.getEntry, list.getNumEntries, list.hasFullResultsFunc or function() return true end
     s.check = CreateFrame("CheckButton", nil, s, "UICheckButtonTemplate")
     s.check:SetPoint("TOPLEFT", 0, 0); s.check:SetSize(24, 24)
-    FP.Label(s, "Disenchant profit", 26, -6, 120, nil, FP.Palette.heading)
+    s.check:SetHitRectInsets(0, -118, 0, 0)
+    FP.Label(s, "Profitable only", 26, -6, 120, nil, FP.Palette.heading)
     s.status = FP.Label(s, "", 2, -33, 440, "GameFontHighlightSmall", FP.Palette.muted)
     s.status:SetWordWrap(false)
     s.presets = FP.Button(s, "Saved filters", 454, -27, 114, function() FP.CommitAuctionSearchPrices(); FP.ShowAuctionSearchPresets() end)
@@ -387,6 +425,13 @@ function FP.AttachAuctionSearchFilter()
         if stalled then s.failed = true end
     end)
     hooksecurefunc(browse, "OnBrowseSearchStarted", function() s.awaitingPreset = nil; invalidate(s, true) end)
+    local function applyPendingSearch()
+        if s.awaitingPreset then s.awaitingPreset = nil; invalidate(s, true) end
+    end
+    if ah.SendBrowseQuery then
+        -- Blizzard can register its browse callback before the addon's hook.
+        hooksecurefunc(ah, "SendBrowseQuery", applyPendingSearch)
+    end
     hooksecurefunc(browse, "Reset", function() invalidate(s, true) end)
     browse:HookScript("OnShow", function() invalidate(s, true); clearIndicator(s); status(s) end)
     if browse.SetupTableBuilder then hooksecurefunc(browse, "SetupTableBuilder", function() attachColumn(s) end) end
@@ -398,7 +443,7 @@ function FP.AttachAuctionSearchFilter()
         if Menu and Menu.ModifyMenu then
             Menu.ModifyMenu("MENU_AUCTION_HOUSE_SEARCH_FILTER", function(owner, root)
                 if owner == dropdown then
-                    root:CreateCheckbox("Disenchant profit", function() return active(s) end,
+                    root:CreateCheckbox("Profitable disenchants only", function() return active(s) end,
                         function() FP.SetAuctionDisenchantProfit(not active(s)) end)
                 end
             end)
@@ -408,6 +453,7 @@ function FP.AttachAuctionSearchFilter()
             FP.SetAuctionDisenchantSort(nil); FP.SetAuctionDisenchantProfit(false)
         end) end
         if bar.UpdateClearFiltersButton then hooksecurefunc(bar, "UpdateClearFiltersButton", function() clearIndicator(s) end) end
+        if bar.StartFavoritesSearch then hooksecurefunc(bar, "StartFavoritesSearch", applyPendingSearch) end
         bar:HookScript("OnShow", function() clearIndicator(s) end)
     end
     if FP.AttachAuctionSearchPresets then FP.AttachAuctionSearchPresets(s) end

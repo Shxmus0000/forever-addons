@@ -237,6 +237,8 @@ events:SetScript("OnUpdate", function(_, elapsed)
     if scanning then FP.ScanTick() end
     local valuingEquipment = FP.DisenchantValuationActive()
     if valuingEquipment then FP.DisenchantDealsTick() end
+    local processingBrowse = FP.AuctionSearchWorkPending()
+    if processingBrowse then FP.AuctionSearchTick() end
     FP.MailboxTick()
     FP.PriceMaintenanceTick()
     if tick >= 0.1 then
@@ -252,7 +254,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
         FP.DisenchantQueueTick()
         FP.EnchantQueueTick()
         FP.RefreshAuctionScanProgress()
-        FP.AuctionSearchTick()
+        if not processingBrowse then FP.AuctionSearchTick() end
         if FP.refreshPending then FP.Refresh() end
     end
     if redraw >= 5 then redraw = 0; FP.Refresh(true) end

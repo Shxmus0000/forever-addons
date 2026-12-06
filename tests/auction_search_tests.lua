@@ -18,7 +18,8 @@ function AuctionSearchFixture(rows)
     ah.GetBrowseSortOrderState = function() return AuctionHouseSortOrderState.PrimarySorted end
     ah.GetDisplayMode = function() return ah.displayMode or AuctionHouseFrameDisplayMode.Buy end
     ah.SetBrowseSortOrder = function(_, sortOrder) data.nativeSort = sortOrder end
-    ah.SendBrowseQuery = function() data.queries = (data.queries or 0) + 1; browse:OnBrowseSearchStarted() end
+    local nativeBrowseStarted = browse.OnBrowseSearchStarted
+    ah.SendBrowseQuery = function() data.queries = (data.queries or 0) + 1; nativeBrowseStarted(browse) end
     ah.TriggerEvent = function() end; AuctionHouseFrameMixin.Event = AuctionHouseFrameMixin.Event or {}; AuctionHouseFrameMixin.Event.CategorySelected = 'CategorySelected'
     ah.GetCategoriesList = function() return ah.CategoriesList end
     AuctionCategories = {{name='Weapons', subCategories={{name='Swords',subCategories={{name='One-handed'}}}}}, {name='Armor',subCategories={{name='Leather'}}}}
@@ -39,7 +40,7 @@ function AuctionSearchFixture(rows)
     Menu = {ModifyMenu = function(tag, callback) data.menus[tag] = callback end}
     C_AuctionHouse.GetBrowseResults = function() return data.rows end
     C_AuctionHouse.HasFullBrowseResults = function() return data.full end
-    C_AuctionHouse.RequestMoreBrowseResults = function() data.requests = data.requests + 1 end
+    C_AuctionHouse.RequestMoreBrowseResults = function() data.requests = data.requests + 1; return data.pageReturn end
     C_AuctionHouse.IsThrottledMessageSystemReady = function() return data.ready end
     C_AuctionHouse.SupportsCopperValues = function() return true end
     C_AuctionHouse.GetFilterGroups = function() return {{filters={1,2,3}}} end
@@ -168,11 +169,53 @@ end)
 
 test('filtered browse automatically reaches a profitable later page even when the first page is empty', function()
     local s=AuctionSearchFixture({AuctionSearchRow(nil,99999)})
-    s.full=false; s.browse:UpdateBrowseResults(); s.finish(); near(s.requests,1)
+    s.full=false; s.pageReturn=false; s.browse:UpdateBrowseResults(); s.finish(); near(s.requests,1)
+    assert(s.filter.awaiting and not s.filter.failed)
     for _=1,10 do s.tick() end; near(s.requests,1)
     local match=AuctionSearchRow(nil,200); s.full=true; s.update({match},true); s.finish()
     near(s.list.getNumEntries(),1); assert(s.list.getEntry(1)==match); near(#s.browse.browseResults,2)
     near(s.requests,1); assert(s.list.hasFullResultsFunc())
+end)
+
+test('profitable-only click excludes losses even with the independent profit sort enabled', function()
+    local good,loss=AuctionSearchRow(nil,230),AuctionSearchRow(nil,480,20,2)
+    local s=AuctionSearchFixture({loss,good})
+    FP.SetAuctionDisenchantProfit(false);FP.SetAuctionDisenchantSort('desc');s.finish()
+    assert(TextOnly(s.filter.status:GetText()):find('Profit filter off',1,true))
+    assert(s.filter.check.hitRectInsets[2]<-100 and s.list.getEntry(2)==loss)
+    local value=s.filter.values[good]
+    s.filter.check:SetChecked(true);Click(s.filter.check)
+    assert(s.filter.values[good]==value and not s.filter.dirty)
+    near(s.list.getNumEntries(),1);assert(s.list.getEntry(1)==good)
+    assert(TextOnly(s.filter.status:GetText()):find('1 profitable',1,true))
+    s.filter.check:SetChecked(false);Click(s.filter.check);s.finish()
+    near(s.list.getNumEntries(),2);assert(s.list.getEntry(1)==good)
+end)
+
+test('native Search applies saved filters when the browse callback was registered before the addon hook', function()
+    local s=AuctionSearchFixture({AuctionSearchRow()})
+    assert(FP.ApplyAuctionSearch({query='Gear',filters={},disenchant=true}))
+    assert(s.filter.awaitingPreset and not s.queries)
+    s.ah:SendBrowseQuery();assert(not s.filter.awaitingPreset)
+    s.update({AuctionSearchRow(nil,200),AuctionSearchRow(nil,9999,20,2)});s.finish()
+    near(s.list.getNumEntries(),1);near(s.list.getEntry(1).minPrice,200)
+end)
+
+test('item metadata arriving during a large browse pass does not restart it', function()
+    local s=AuctionSearchFixture()
+    local rows={AuctionSearchRow(91002,50)}
+    for i=1,80 do rows[#rows+1]=AuctionSearchRow(nil,200,20,i) end
+    local info,instant=C_Item.GetItemInfo,C_Item.GetItemInfoInstant
+    C_Item.GetItemInfo=function(id) if id~=91002 then return info(id) end end
+    C_Item.GetItemInfoInstant=function(id) if id~=91002 and instant then return instant(id) end end
+    s.update(rows);s.tick()
+    assert(s.filter.pendingItems[91002] and FP.AuctionSearchWorkPending())
+    local cursor=s.filter.cursor
+    FACTS[91002]={name='Loaded armour',class=4,quality=2,level=20,equip='INVTYPE_CHEST'}
+    C_Item.GetItemInfo,C_Item.GetItemInfoInstant=info,instant
+    FP.AuctionSearchFilterEvent('GET_ITEM_INFO_RECEIVED',91002)
+    near(s.filter.cursor,cursor);s.finish();s.tick(2);s.finish()
+    near(s.list.getNumEntries(),81);assert(s.list.getEntry(1)==rows[1])
 end)
 
 test('browse paging respects throttling hidden pages active purchases and scan search ownership', function()

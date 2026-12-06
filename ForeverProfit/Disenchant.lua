@@ -350,7 +350,7 @@ function FP.DisenchantEstimate(key, link, getPrice, options)
     for _, outcome in ipairs(estimate.outcomes) do
         local price = (getPrice or FP.GetPrice)(outcome.itemID, nil, "output")
         outcome.price = price
-        outcome.vendor = FP.ItemFacts(outcome.itemID).sellPrice
+        if not (options and options.skipVendor) then outcome.vendor = FP.ItemFacts(outcome.itemID).sellPrice end
         if not price or price.stale or price.incomplete or not FP.Positive(price.unit) then missing[#missing + 1] = FP.ItemName(outcome.itemID)
         else
             total = total + outcome.average * price.unit

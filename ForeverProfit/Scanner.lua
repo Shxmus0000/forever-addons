@@ -364,7 +364,7 @@ local function resumeAfterSearch(job, now, api)
     elseif job.kind == "full" and job.phase == "request" then
         -- Foreground activity does not spend the full scan's readiness timeout.
         job.started, job.readySince = job.started + now - external.started, nil
-    elseif job.kind == "disenchantBrowse" then
+    elseif job.kind == "disenchantBrowse" and job.phase ~= "rank" then
         -- Another search can replace or interrupt the browse pages. Restart
         -- discovery from a clean query when the foreground releases the AH.
         FP.ResetDisenchantBrowse(job, now)
@@ -489,7 +489,8 @@ function FP.StartTargetScan(scope, recipeID, options)
     if not options.automatic and not alongside then FP.ResumeRecipeScan() end
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
         automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(),
-        wheelCheck = options.wheelCheck, quickGear = options.quickGear, autoGear = options.autoGear, market = options.market }
+        wheelCheck = options.wheelCheck, quickGear = options.quickGear, autoGear = options.autoGear, market = options.market,
+        resumeDisenchantBrowse = options.resumeDisenchantBrowse }
     if alongside then
         S.purchaseJob = job
         FP.HoldScanForPurchase()
@@ -1323,7 +1324,11 @@ local function targetTick(job, now, api)
         job.index = job.index + 1
         if job.index > #job.targets then
             job.completed = true
-            if S.purchaseJob == job then S.purchaseJob = nil else S.job = nil end
+            if S.purchaseJob == job then S.purchaseJob = nil else S.job = job.resumeDisenchantBrowse end
+            if job.resumeDisenchantBrowse then
+                notify("Ranking equipment with refreshed enchanting material prices.")
+                return
+            end
             if job.purpose == "listed" and FP.listed then FP.listed.nextCheck = clock() + 60 end
             if job.purpose == "gearRecovery" then
                 job.message = string.format("Gear recovery: %d item types checked, %d gear variants priced, %d checks failed.",

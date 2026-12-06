@@ -30,20 +30,22 @@ test('Quick scan works on full cooldown and only displays buyouts verified by ex
     for i, listing in ipairs(s.listings) do listing.buyoutAmount=270+i end
     s.otherListings={{auctionID=201,itemKey=key(90002,20),itemLink='item:90002',quantity=1,buyoutAmount=190,
         containsOwnerItem=false,containsAccountItem=false}}
-    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    local dust=FP.SharedObservation(FP.KeyString(key(10940)))
+    dust.at,dust.unit=NOW-601,1
     FP.BeginFullScanVisit()
     FP.Navigate('deals','disenchant')
     local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
     assert(not pane.quickScan and not pane.scan.enabled)
     s.tick()
     assert(s.query and s.query.itemClassFilters[1].classID==2 and s.query.itemClassFilters[2].classID==4)
-    s.browseRows={browseItem(90001,90)}
+    s.browseRows={browseItem(90001,150)}
     FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick();near(s.pages,1)
     s.browseFull=true
-    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED',{browseItem(90001,90),browseItem(90002,100),browseItem(90002,250)})
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED',{browseItem(90001,90),browseItem(90002,200),browseItem(90002,250)})
+    near(FP.scanner.job.rows[1].minPrice,90)
     s.tick()
     local scan=FP.scanner.job
-    near(#scan.targets,3);near(scan.targets[1].itemID,10940);near(#s.buys,0)
+    near(#scan.targets,1);near(scan.targets[1].itemID,10940);near(#s.buys,0)
     assert(not FP.SharedObservation(FP.KeyString(key(90002,20))))
     assert(not pane.rows[1].data)
     s.responses();FP.RefreshVendorDealsUI()
@@ -76,7 +78,8 @@ test('Automatic disenchant checks save visible native offers and confirm buyouts
     assert(not FP.SharedObservation(other));s.tick(5);near(#s.counts,0)
     -- A cached lead survives closing and reopening the AH in the same market.
     FP.BeginFullScanVisit()
-    FP.Navigate('deals','disenchant');s.tick();s.tick()
+    FP.Navigate('deals','disenchant');s.tick()
+    FP.HoldScanForPurchase();FP.ReleasePurchaseScanHold();s.tick()
     assert(FP.scanner.job.targets[1].browseLead==saved[s.identity])
     s.responses();FP.RefreshVendorDealsUI()
     local row=AuctionHouseFrame.ForeverProfitDeals.disenchant.rows[1].data

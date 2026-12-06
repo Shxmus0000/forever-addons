@@ -128,11 +128,11 @@ test('cached replies determine a missing listing type without accepting stale em
     assert(not S.job);near(refreshes,1);near(FP.VendorDealRows()[1].unit,55)
 end)
 
-test('a mismatched item cache cannot erase an existing DE deal as an empty search',function()
+test('a DE quote ignores cheaper variants and an unrelated cache cannot erase it',function()
     local s=DisenchantDealsFixture();s.finish();assert(FP.RecheckDisenchantDeals());tick()
     s.items(key(90001,20),{item(1,90002)});FP.DisenchantDealsTick()
     near(FP.DisenchantDealRows()[1].unit,300);assert(S.job.readRetry)
-    s.items(key(90001,20),{item(200)});FP.DisenchantDealsTick()
+    s.items(key(90001,20),{item(200),item(1,90002)});FP.DisenchantDealsTick()
     near(FP.DisenchantDealRows()[1].unit,200);FP.CancelScan()
 end)
 

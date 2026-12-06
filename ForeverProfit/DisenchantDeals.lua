@@ -261,8 +261,8 @@ function FP.DisenchantMarketPrice(id)
         stale = age < 0 or age > FP.db.settings.maxAge, at = observation.at}
 end
 
-function FP.DisenchantDealEstimate(key, link, getPrice)
-    local estimate, reason = FP.DisenchantEstimate(key, link, getPrice or FP.DisenchantMarketPrice)
+function FP.DisenchantDealEstimate(key, link, getPrice, options)
+    local estimate, reason = FP.DisenchantEstimate(key, link, getPrice or FP.DisenchantMarketPrice, options)
     if estimate and estimate.source == "Observed" then
         return nil, "Only limited disenchant observations are available for this item."
     end
