@@ -142,11 +142,18 @@ end)
 
 test('opening DE Buy refreshes old materials before equipment and never buys from the scan or timer',function()
     local s=DealBuyFixture()
-    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-31 end
+    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-601 end
     local job=s.start(3)
     assert(job.phase=='ready');near(#s.buys,0);near(#s.counts,4)
     near(s.counts[1],10939);near(s.counts[4],90001);near(job.plan.cost,750);near(job.plan.quantity,3)
     for _=1,5 do s.tick() end;near(#s.buys,0)
+end)
+
+test('DE Buy reuses nine-minute market materials while still requesting a live auction quote',function()
+    local s=DealBuyFixture()
+    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-540 end
+    local job=s.start(1)
+    assert(job.phase=='ready');near(#s.counts,1);near(s.counts[1],90001);near(#s.buys,0)
 end)
 
 test('DE buy requires a new click after each matching confirmation and stops at the requested quantity',function()
@@ -217,7 +224,7 @@ test('DE buying refuses partial result pages and loading rows until a complete s
 end)
 
 test('a failed DE material refresh cannot fall back to the previous cached profitable quote',function()
-    local s=DealBuyFixture();FP.SharedObservation(FP.KeyString(key(10939))).at=NOW-31
+    local s=DealBuyFixture();FP.SharedObservation(FP.KeyString(key(10939))).at=NOW-601
     assert(FP.StartDealBuy(s.identity,2))
     s.tick(21);s.responses();assert(FP.dealBuy.phase=='paused');near(#s.buys,0)
     assert(not FP.dealBuyFrame.buy.enabled)
@@ -429,7 +436,7 @@ end)
 
 test('turning on the DE wheel refreshes an old material before checking the top equipment',function()
     local s,f=wheelFixture()
-    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-31
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
     local queries=#s.counts
     f.wheel:SetChecked(true); Click(f.wheel)
     assert(FP.DisenchantWheelWaiting())

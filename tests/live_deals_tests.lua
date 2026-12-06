@@ -49,27 +49,35 @@ test('disenchant deals appear during reading with live material values and per-i
     s.complete();row=FP.DisenchantDealRows()[1];assert(not row.liveScan);near(row.averageProfit,139.625)
 end)
 
-test('equipment-first previews use current cached material quotes while the material pass waits',function()
+test('focused previews use the snapshot material prices before resolving equipment',function()
     local s=LiveDealsFixture(nil,true)
-    save(10940,100);save(10939,400);save(10978,1000)
-    s.begin();s.step();local row=FP.DisenchantDealRows()[1]
-    assert(s.job.phase=='reading' and row.cachedMaterials);near(row.averageProfit,139.625)
+    save(10940,200);save(10939,400);save(10978,1000)
+    for i=5,500 do s.rows[i]={id=90001,buyout=200} end
+    s.begin();s.step();assert(s.job.phase=='materials' and not next(s.job.disenchantDeals.groups))
+    for _=1,4 do s.step() end
+    assert(s.job.phase=='reading');s.step()
+    local row=FP.DisenchantDealRows()[1]
+    assert(row.liveScan and not row.cachedMaterials);near(row.averageProfit,139.625)
+    assert(FP.DisenchantMaterialNeedsCheck(10940) and not FP.DisenchantMaterialNeedsCheck(10939))
     assert(not FP.LiveDealDatabase('vendorDeals'));s.complete()
-    assert(not FP.DisenchantDealRows()[1].cachedMaterials)
+    near(FP.DisenchantDealRows()[1].averageProfit,139.625)
 end)
 
-test('cold equipment scans value deals as material batches arrive before the last batch',function()
+test('cold equipment scans price materials at the end of the snapshot before publishing live deals',function()
     local s=LiveDealsFixture(nil,true)
-    for i=601,1000 do s.rows[i]={id=10940,quantity=1,buyout=100} end
+    s.rows[1]={id=10940,buyout=0}
+    for i=5,500 do s.rows[i]={id=90001,buyout=200} end
+    s.rows[1000]={id=10940,buyout=100}
     s.begin();s.step();near(#FP.DisenchantDealRows(),0)
     for _=1,4 do s.step() end
-    assert(s.job.phase=='materials');near(#FP.DisenchantDealRows(),0)
-    s.step();assert(FP.scanner.job and s.job.materialCursor<=#s.job.materialRows)
-    near(#FP.DisenchantDealRows(),1);s.complete()
+    assert(s.job.phase=='reading');near(#FP.DisenchantDealRows(),0)
+    s.step();assert(FP.scanner.job and s.job.equipmentCursor<=#s.job.equipmentRows)
+    near(FP.DisenchantDealRows()[1].averageProfit,139.625);s.complete()
 end)
 
 test('live disenchant rows require all material quotes and reject manual or expired prices',function()
-    local s=LiveDealsFixture(nil,true)
+    local s=LiveDealsFixture()
+    for i=1,3 do s.rows[i]={id=80099,buyout=0} end
     save(10940,100);save(10939,400);save(10978,1000)
     NOW=NOW+3601;FP.SetOverride(10978,100000)
     s.begin();s.step();near(#FP.DisenchantDealRows(),0)
@@ -93,7 +101,7 @@ end)
 
 test('newer empty material checks suppress older full-scan DE estimates immediately',function()
     local s=LiveDealsFixture();s.begin();s.step();near(#FP.DisenchantDealRows(),1)
-    NOW=NOW+1;FP.SaveObservation(FP.FinishObservation(FP.NewObservation(key(10940))))
+    assert(NOW==s.job.at);FP.SaveObservation(FP.FinishObservation(FP.NewObservation(key(10940))))
     near(#FP.DisenchantDealRows(),0);FP.DisenchantDealsTick();near(#FP.DisenchantDealRows(),0)
     s.complete();near(#FP.DisenchantDealRows(),0)
 end)
@@ -198,10 +206,13 @@ test('completed scans hand visible live DE rows to final valuation without a bla
     FP.DisenchantDealsTick();row=FP.DisenchantDealRows()[1];assert(not row.updating)
 end)
 
-test('final missing material quotes never keep cached provisional profit',function()
+test('focused previews suppress cached profit when the snapshot is missing a material',function()
     local s=LiveDealsFixture(nil,true);s.rows[3]={id=80099,buyout=0}
+    for i=5,500 do s.rows[i]={id=90001,buyout=200} end
     save(10940,100);save(10939,400);save(10978,1000)
-    s.begin();s.step();near(#FP.DisenchantDealRows(),1);s.complete();near(#FP.DisenchantDealRows(),0)
+    s.begin();for _=1,6 do s.step() end
+    assert(s.job.phase=='reading' and next(s.job.disenchantDeals.groups))
+    near(#FP.DisenchantDealRows(),0);s.complete();near(#FP.DisenchantDealRows(),0)
 end)
 
 test('live filters and sorting work and selection follows an item across inserted pages',function()

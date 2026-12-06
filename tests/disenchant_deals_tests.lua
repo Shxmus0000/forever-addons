@@ -167,10 +167,22 @@ test('cancelled full DE scans preserve the last completed snapshot',function()
     FP.market.lastFullRequest=nil;ForeverProfitAccountDB.auctionScan=nil;s.finish();near(#FP.DisenchantDealRows(),0)
 end)
 
-test('DE rechecks prioritize equipment before material prices and work during full-scan cooldown',function()
+test('DE rechecks refresh only old material prices first and work during full-scan cooldown',function()
+    DisenchantDealsFixture().finish();assert(FP.FullScanWait()>0)
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    FP.SharedObservation(FP.KeyString(key(10978))).at=NOW-540
+    assert(FP.RecheckDisenchantDeals())
+    local targets=FP.scanner.job.targets;near(#targets,2)
+    near(targets[1].itemID,10940);near(targets[2].itemID,90001)
+    FP.CancelScan()
+end)
+
+test('DE material reuse respects a shorter configured maximum age',function()
     DisenchantDealsFixture().finish();assert(FP.FullScanWait()>0);assert(FP.RecheckDisenchantDeals())
-    local targets=FP.scanner.job.targets;near(#targets,4)
-    near(targets[1].itemID,90001);near(targets[2].itemID,10939);near(targets[3].itemID,10940);near(targets[4].itemID,10978)
+    near(#FP.scanner.job.targets,1);FP.CancelScan()
+    FP.db.settings.maxAge=120
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-121
+    assert(FP.RecheckDisenchantDeals());near(#FP.scanner.job.targets,2);near(FP.scanner.job.targets[1].itemID,10940)
     FP.CancelScan()
 end)
 

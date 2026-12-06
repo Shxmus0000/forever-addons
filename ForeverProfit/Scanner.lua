@@ -5,7 +5,7 @@ FP.scanner = S
 local REQUEST_GAP, SEARCH_TIMEOUT, FULL_COOLDOWN = 0.65, 20, 900
 local COOLDOWN_MARGIN, BACKGROUND_AFTER = 5, 120
 local OPEN_SETTLE, READY_SETTLE, READY_TIMEOUT, RESPONSE_NOTICE = 15, 1, 30, 30
-local READ_BUDGET_MS, READ_LIMIT = 2, 500
+local READ_BUDGET_MS, READ_LIMIT, EQUIPMENT_READ_LIMIT = 2, 500, 1500
 local METADATA_STALL, METADATA_TIMEOUT = 15, 120
 local function clock() return GetTime() end
 
@@ -183,11 +183,11 @@ function FP.ScanProgress(job, ended)
         local pending = #(job.pending or {})
         if job.nextPending then pending = math.max(0, pending - ((job.retryCursor or 1) - 1)) + #job.nextPending end
         done = math.max(0, (job.cursor or 0) - pending)
-        if job.materialRows then done = math.max(0, done - (#job.materialRows - (job.materialCursor or 1) + 1)) end
+        if job.equipmentRows then done = math.max(0, done - (#job.equipmentRows - job.equipmentCursor + 1)) end
         if job.phase == "loading" then suffix = " - loading item data" end
         if job.phase == "finalizing" then suffix = " - finalizing prices" end
         if job.phase == "materials" then suffix = " - pricing disenchant materials"
-        elseif job.equipmentOnly and job.phase == "reading" then suffix = " - weapons and armour first" end
+        elseif job.equipmentOnly and job.phase == "reading" then suffix = " - scanning weapons and armour" end
     elseif job.kind == "recipeBrowse" and job.phase == "resolve" then
         total, done, unit = #(job.items or {}), (job.cursor or 1) - 1, "recipes checked"
         suffix = " - checking recipe data"
@@ -405,7 +405,7 @@ function FP.StartFullScan(options)
         keys = {}, keyPending = {}, itemRequested = {}}
     if type(options) == "table" and options.equipmentOnly then
         S.job.equipmentOnly, S.job.materials, S.job.itemKinds = true, FP.DisenchantScanMaterials(), {}
-        S.job.materialRows, S.job.materialCursor = {}, 1
+        S.job.equipmentRows, S.job.equipmentCursor = {}, 1
     end
     notify("Full AH scan: preparing the auction house...")
     FP.ScanTick()
@@ -724,7 +724,7 @@ local function requestFullItem(job, itemID)
     end
 end
 
-local function skipEquipmentRow(job, itemID, index)
+local function equipmentKind(job, itemID)
     local kind = job.itemKinds[itemID]
     if not kind then
         if job.materials[itemID] then kind = "material"
@@ -738,32 +738,44 @@ local function skipEquipmentRow(job, itemID, index)
         end
         job.itemKinds[itemID] = kind
     end
-    if kind == "material" and job.phase == "reading" then
-        job.materialRows[#job.materialRows + 1] = index
-        return true
-    end
-    return kind == "skip"
+    return kind
 end
 
-local function replicateRow(job, index)
+local function replicateRow(job, index, buffered)
     local api = C_AuctionHouse
-    local ok, _, _, quantity, _, _, _, _, _, _, buyout, _, _, _, owner, fullName, status, itemID, hasAllInfo =
-        pcall(api.GetReplicateItemInfo, index)
-    if not ok then return false, nil, "row unavailable" end
-    -- hasAllInfo also covers optional display data. Prices do not need a name,
-    -- texture or seller name, and bid-only/sold/own rows need no item metadata.
-    if buyout == 0 or (status and status ~= 0) then return true end
-    if job.player and (owner == job.player or fullName == job.fullPlayer) then return true end
-    local hasID = FP.Positive(itemID)
-    -- The server item ID is sufficient to skip an unrelated category. Fetch
-    -- the exact auction link only for relevant rows or to recover a missing ID.
-    if job.equipmentOnly and hasID and itemID == math.floor(itemID) and skipEquipmentRow(job, itemID, index) then return true end
-    local link = FP.Call(api.GetReplicateItemLink, index)
+    local quantity, buyout, owner, fullName, itemID, hasAllInfo, link
+    if buffered then
+        if equipmentKind(job, buffered.itemID) == "skip" then return true end
+        quantity, buyout, owner, fullName, itemID, hasAllInfo, link = buffered.quantity, buffered.buyout,
+            buffered.owner, buffered.fullName, buffered.itemID, buffered.hasAllInfo, buffered.link
+    else
+        local ok, status, _
+        ok, _, _, quantity, _, _, _, _, _, _, buyout, _, _, _, owner, fullName, status, itemID, hasAllInfo =
+            pcall(api.GetReplicateItemInfo, index)
+        if not ok then return false, nil, "row unavailable" end
+        if buyout == 0 or (status and status ~= 0) or (job.player and (owner == job.player or fullName == job.fullPlayer)) then return true end
+        -- Only a missing server ID needs an auction link during classification.
+        if not FP.Positive(itemID) then
+            link = FP.Call(api.GetReplicateItemLink, index)
+            itemID = tonumber((link or ""):match("item:(%d+)"))
+            if not itemID then return false, nil, "item ID unavailable" end
+        end
+        if job.equipmentOnly and itemID == math.floor(itemID) then
+            local kind = equipmentKind(job, itemID)
+            if kind == "skip" then return true end
+            if job.phase == "materials" and kind ~= "material" then
+                -- Keep only potentially eligible rows. Resolve their exact
+                -- links after the material pass without reading row info again.
+                job.equipmentRows[#job.equipmentRows + 1] = {index = index, itemID = itemID, link = link,
+                    buyout = buyout, quantity = quantity, owner = owner, fullName = fullName, hasAllInfo = hasAllInfo}
+                return true
+            end
+        end
+    end
+    link = link or FP.Call(api.GetReplicateItemLink, index)
     local linkID = tonumber((link or ""):match("item:(%d+)"))
-    if not hasID then itemID = linkID end
     if not FP.Positive(itemID) or itemID ~= math.floor(itemID) then return false, nil, "item ID unavailable" end
     if linkID and linkID ~= itemID then return false, nil, "item identity mismatch" end
-    if job.equipmentOnly and not hasID and skipEquipmentRow(job, itemID, index) then return true end
     if not FP.Positive(quantity) or quantity ~= math.floor(quantity) or not FP.Positive(buyout) then
         return false, itemID, "price or quantity unavailable"
     end
@@ -803,8 +815,8 @@ local function replicateRow(job, index)
     return true
 end
 
-local function readFullRow(job, index)
-    local ok, itemID, reason = replicateRow(job, index)
+local function readFullRow(job, index, buffered)
+    local ok, itemID, reason = replicateRow(job, index, buffered)
     if ok then
         if job.unresolved[index] then job.lastProgress = clock() end
         job.unresolved[index] = nil
@@ -978,15 +990,15 @@ function FP.ReplicateEvent()
     if job.phase ~= "waiting" then return end
     local count = FP.Call(C_AuctionHouse.GetNumReplicateItems)
     if not FP.Finite(count) or count < 0 or count ~= math.floor(count) then FP.CancelScan("No snapshot returned. Previous prices kept."); return end
-    job.count, job.cursor, job.phase = count, 0, "reading"
+    job.count, job.cursor, job.phase = count, 0, job.equipmentOnly and "materials" or "reading"
     FP.BeginLiveDealScan(job)
     -- Reading is finite and frame-budgeted. A wall-clock limit discards useful
     -- progress on large markets, low FPS or after the client was minimized.
     job.deadline, job.passive = nil, nil
-    job.attempt.status, job.attempt.count, job.attempt.received = "reading", count, time()
+    job.attempt.status, job.attempt.count, job.attempt.received = job.phase, count, time()
     job.attempt.responseDelay = clock() - job.sentAt
     job.attempt.reason = nil
-    notify("Reading " .. count .. " auction listings...")
+    notify((job.equipmentOnly and "Pricing disenchant materials from " or "Reading ") .. count .. " auction listings...")
 end
 
 local function budgetStart()
@@ -1092,27 +1104,37 @@ local function fullTick(job, now, api)
     if job.phase == "loading" and now < job.retryAt then return end
     if job.phase == "reading" or job.phase == "materials" then
         local start, processed = budgetStart(), 0
-        local limit = start and READ_LIMIT or 200
-        while processed < limit and (job.phase == "reading" and job.cursor < job.count or
-            job.phase == "materials" and job.materialCursor <= #job.materialRows) do
-            local index = job.phase == "materials" and job.materialRows[job.materialCursor] or job.cursor
-            if not readFullRow(job, index) then job.pending[#job.pending + 1] = index end
-            if job.phase == "materials" then job.materialCursor = job.materialCursor + 1 else job.cursor = job.cursor + 1 end
-            processed = processed + 1
-            if budgetUsed(start, processed) then break end
-        end
-        S.message = job.phase == "materials" and ("Pricing disenchant materials: " .. (job.materialCursor - 1) .. " / " .. #job.materialRows .. " listings.") or
-            ((job.equipmentOnly and "Scanning weapons and armour: " or "Reading full AH scan: ") .. job.cursor .. " / " .. job.count .. " listings.")
-        if job.phase == "reading" and job.cursor >= job.count and job.materialRows and #job.materialRows > 0 then
-            job.phase, job.attempt.status = "materials", "pricing disenchant materials"
-        elseif job.cursor >= job.count then
-            if job.phase == "materials" and job.materialCursor <= #job.materialRows then return end
-            if #job.pending == 0 then commitSnapshot(job)
-            else
-                job.phase, job.retryAt, job.deadline, job.lastProgress = "loading", now + 1, now + METADATA_TIMEOUT, now
-                job.attempt.status = "loading item data"
-                notify("Full AH received: loading item data for " .. #job.pending .. " listings...")
+        local limit = start and (job.equipmentOnly and EQUIPMENT_READ_LIMIT or READ_LIMIT) or 200
+        if job.phase == "reading" and job.equipmentOnly then
+            local rows = job.equipmentRows
+            while job.equipmentCursor <= #rows and processed < limit do
+                local row = rows[job.equipmentCursor]
+                if not readFullRow(job, row.index, row) then job.pending[#job.pending + 1] = row.index end
+                job.equipmentCursor, processed = job.equipmentCursor + 1, processed + 1
+                if budgetUsed(start, processed) then break end
             end
+            S.message = "Scanning weapons and armour: " .. (job.equipmentCursor - 1) .. " / " .. #rows .. " listings."
+            if job.equipmentCursor <= #rows then return end
+            job.equipmentRows = nil
+        else
+            while job.cursor < job.count and processed < limit do
+                if not readFullRow(job, job.cursor) then job.pending[#job.pending + 1] = job.cursor end
+                job.cursor, processed = job.cursor + 1, processed + 1
+                if budgetUsed(start, processed) then break end
+            end
+            local label = job.equipmentOnly and "Pricing disenchant materials: " or "Reading full AH scan: "
+            S.message = label .. job.cursor .. " / " .. job.count .. " listings."
+            if job.cursor < job.count then return end
+            if job.phase == "materials" then
+                job.phase, job.attempt.status = "reading", "reading equipment"
+                return
+            end
+        end
+        if #job.pending == 0 then commitSnapshot(job)
+        else
+            job.phase, job.retryAt, job.deadline, job.lastProgress = "loading", now + 1, now + METADATA_TIMEOUT, now
+            job.attempt.status = "loading item data"
+            notify("Full AH received: loading item data for " .. #job.pending .. " listings...")
         end
     elseif job.phase == "loading" and now >= job.retryAt then
         job.retryCursor, job.nextPending = job.retryCursor or 1, job.nextPending or {}

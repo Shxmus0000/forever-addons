@@ -101,7 +101,7 @@ test('a synchronous cached search replay is invalidated when its request returns
 end)
 
 test('fresh disenchant materials are reused while stale or incomplete materials alone are refreshed',function()
-    local s=DealBuyFixture();local q=FP.SharedObservation(FP.KeyString(key(10940)));q.at=NOW-31
+    local s=DealBuyFixture();local q=FP.SharedObservation(FP.KeyString(key(10940)));q.at=NOW-601
     q=FP.SharedObservation(FP.KeyString(key(10978)));q.complete=false
     assert(FP.StartDealBuy(s.identity,1));local scan=FP.dealBuy.scan
     near(#scan.targets,3);near(scan.targets[1].itemID,10940);near(scan.targets[2].itemID,10978);near(scan.targets[3].itemID,90001)
@@ -118,7 +118,7 @@ end)
 
 test('reused material prices expire the buy button before the newer item quote expires',function()
     local s=DealBuyFixture()
-    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-28 end
+    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-598 end
     recent(s);assert(FP.StartDealBuy(s.identity,1));assert(FP.dealBuy.phase=='ready')
     s.tick(3);assert(FP.dealBuy.phase=='paused' and not FP.dealBuyFrame.buy.enabled)
     assert(not FP.BuyNextDealAuction());near(#s.buys,0);stop()
@@ -126,7 +126,7 @@ end)
 
 test('materials that age out during a delayed item search must be rechecked before buying',function()
     local s=DealBuyFixture()
-    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-28 end
+    for _,id in ipairs({10939,10940,10978}) do FP.SharedObservation(FP.KeyString(key(id))).at=NOW-598 end
     assert(FP.StartDealBuy(s.identity,1));s.tick(3);s.responses()
     assert(FP.dealBuy.phase=='paused' and not FP.dealBuyFrame.buy.enabled);near(#s.buys,0);stop()
 end)

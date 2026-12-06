@@ -1,5 +1,10 @@
 local _, FP = ...
 local queue, initialized
+local MATERIAL_FRESH_SECONDS = 600
+
+function FP.DisenchantMaterialMaxAge()
+    return math.min(MATERIAL_FRESH_SECONDS, FP.db.settings.maxAge)
+end
 
 local function database()
     local db = FP.market and FP.market.disenchantDeals
@@ -70,14 +75,15 @@ function FP.CollectDisenchantDeal(scan, key, link, quantity, cost, uncertain, pu
         group.minimums, group.sequence = {}, scan.sequence
         scan.groups[identity] = group
     end
+    local unit = cost / quantity
+    local liveChanged = not group.unit or unit <= group.unit or (uncertain and not group.ownershipUncertain)
     group.link = group.link or link
     group.ownershipUncertain = group.ownershipUncertain or uncertain
-    local unit = cost / quantity
     FP.AddListing(group, unit, quantity)
     local minimum = unit * (purchaseQuantity or quantity)
     group.minimums[unit] = math.min(group.minimums[unit] or minimum, minimum)
     if scan.live and scan.live.purchasedItems and scan.live.purchasedItems[key.itemID] then group.needsRecheck = true end
-    if scan.live then FP.QueueLiveDisenchant(scan.live.disenchantDeals, identity) end
+    if scan.live and liveChanged then FP.QueueLiveDisenchant(scan.live.disenchantDeals, identity) end
 end
 
 function FP.CollectDisenchantReplicate(scan, key, link, quantity, cost, owner, fullName)
@@ -289,17 +295,32 @@ end
 local function liveMaterialPrice(job, itemID)
     local id = FP.KeyString({itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0})
     local observation = job.snapshot[id]
-    local cached = FP.DisenchantMarketPrice(itemID)
+    local shared = FP.SharedObservation(id)
     -- A newer empty/incomplete check is evidence too: never revive its old
     -- material price from the full snapshot just because it has no buyout.
-    if FP.ObservationTime(FP.SharedObservation(id)) > job.at then return cached end
+    if FP.ObservationTime(shared) > job.at or (shared and job.concurrentPrices and job.concurrentPrices[id] == shared) then
+        return FP.DisenchantMarketPrice(itemID)
+    end
     if observation and FP.Positive(observation.unit) then
         local age = time() - observation.at
         return {unit = observation.unit, at = observation.at, age = age, source = "Live scan (partial)",
             stale = age < 0 or age > FP.db.settings.maxAge, live = true}
     end
+    if job.equipmentOnly and job.materials[itemID] and job.phase ~= "materials" then return end
+    local cached = FP.DisenchantMarketPrice(itemID)
     if cached then cached.cached = true end
     return cached
+end
+
+function FP.DisenchantMaterialNeedsCheck(itemID, price)
+    price = price or FP.DisenchantMarketPrice(itemID)
+    if not price or price.stale or price.age > FP.DisenchantMaterialMaxAge() then return true end
+    local job = FP.scanner and FP.scanner.job
+    if job and job.equipmentOnly and job.liveDeals and job.phase ~= "materials" and job.materials[itemID] then
+        local scanned = liveMaterialPrice(job, itemID)
+        return not scanned or scanned.stale or scanned.unit ~= price.unit
+    end
+    return false
 end
 
 function FP.LiveDisenchantRowCurrent(row)
@@ -493,15 +514,19 @@ function FP.RecheckDisenchantDeals(identity, cap)
         return a.identity < b.identity
     end)
     local sorted = {}; for id in pairs(materials) do sorted[#sorted + 1] = id end; table.sort(sorted)
-    local reuseMaterials = cap and #targets > 0
+    local checks = {}
     for _, id in ipairs(sorted) do
-        local price = reuseMaterials and FP.DisenchantMarketPrice(id)
-        if not price or price.stale or not FP.SellingFresh(price.at) then
-            local key = FP.ItemKey(id); targets[#targets + 1] = {itemID = id, key = key, identity = FP.KeyString(key)}
+        if FP.DisenchantMaterialNeedsCheck(id) then
+            local key = FP.ItemKey(id); checks[#checks + 1] = {itemID = id, key = key, identity = FP.KeyString(key)}
         end
     end
-    if #targets == 0 then FP.ScannerStatus("Scan the full AH to find disenchantable items first."); return false end
-    return FP.StartTargetScan("disenchant deals", nil, {targets = targets, purpose = "disenchantDeals"})
+    for _, target in ipairs(targets) do checks[#checks + 1] = target end
+    if #checks == 0 then
+        FP.ScannerStatus(#sorted > 0 and "Material prices are current. Scan equipment to discover new deals." or
+            "Scan equipment to find disenchantable items first.")
+        return false
+    end
+    return FP.StartTargetScan("disenchant deals", nil, {targets = checks, purpose = "disenchantDeals"})
 end
 
 function FP.FindDisenchantDeal(identity)

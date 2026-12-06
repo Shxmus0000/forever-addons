@@ -71,17 +71,17 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     end)
     f.scan:SetScript("OnEnter", function(self)
         FP.ShowHelpTooltip(self, de and "Scan equipment" or "Scan full AH", de and
-            "Reads weapons and armour first, then their disenchant materials. Uses the full AH snapshot and its cooldown." or
+            "Prices disenchant materials first, then checks weapons and armour from the same auction snapshot." or
             "Checks all item types for buyouts below their vendor value.")
     end)
     f.scan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.recheck:SetScript("OnEnter", function(self)
         if de and FP.db.settings.disenchantDealMaxUnitPrice then
-            FP.ShowHelpTooltip(self, "Recheck matches", "Rechecks known items priced within your cap and reuses recent material quotes. Scan equipment to discover new listings.")
+            FP.ShowHelpTooltip(self, "Recheck matches", "Refreshes old material prices first, then rechecks known items within your cap. Reuses material prices for up to 10 minutes. Scan equipment to discover new listings.")
             return
         end
         FP.ShowHelpTooltip(self, "Recheck deals", "Refreshes known deals, including ones removed by an earlier check. Failed checks keep their previous prices. " ..
-            (de and "Equipment is checked first, followed by its material prices." or "Use a full scan to discover new items."))
+            (de and "Reuses material prices for up to 10 minutes and refreshes older prices before equipment." or "Use a full scan to discover new items."))
     end)
     f.recheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.stop = button("Stop", 322, -58, 80, function() FP.CancelScan() end)

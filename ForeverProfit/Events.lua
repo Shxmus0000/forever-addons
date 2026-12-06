@@ -229,6 +229,9 @@ events:SetScript("OnUpdate", function(_, elapsed)
     -- between every slice or ready query. Other background work stays at 10 Hz.
     local scanning = FP.scanner.job ~= nil or FP.scanner.purchaseJob ~= nil
     if scanning then FP.ScanTick() end
+    local full = FP.scanner.job
+    local valuingEquipment = full and full.equipmentOnly and full.liveDeals and full.phase ~= "materials"
+    if valuingEquipment then FP.DisenchantDealsTick() end
     FP.MailboxTick()
     FP.PriceMaintenanceTick()
     if tick >= 0.1 then
@@ -238,7 +241,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
         FP.LedgerTick(); FP.RecipeItemTick()
         FP.PurchaseTick(); FP.CraftQueueTick(); FP.WorkflowTick(); FP.BagTooltipTick()
         FP.PayoutTick(); FP.CancelBatchTick(); FP.LayoutTick(); FP.VendorDealsTick()
-        FP.DisenchantDealsTick()
+        if not valuingEquipment then FP.DisenchantDealsTick() end
         FP.DealBuyTick()
         FP.PlanCheckoutTick()
         FP.DisenchantQueueTick()

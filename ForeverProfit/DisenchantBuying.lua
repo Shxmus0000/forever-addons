@@ -174,13 +174,14 @@ local function replan(job)
     local result, reason = estimate(job)
     if not result then job.phase, job.plan = "paused", nil;update(job, reason);return false end
     job.materialsUntil = nil
+    local materialMaxAge = FP.DisenchantMaterialMaxAge()
     for _, outcome in ipairs(result.outcomes or {}) do
         local age = outcome.price and outcome.price.age
-        if not FP.Finite(age) or age < 0 or age > QUOTE_AGE then
+        if not FP.Finite(age) or FP.DisenchantMaterialNeedsCheck(outcome.itemID, outcome.price) then
             job.phase, job.plan = "paused", nil
             update(job, "Enchanting material prices need refreshing before buying.");return false
         end
-        job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + QUOTE_AGE - age)
+        job.materialsUntil = math.min(job.materialsUntil or math.huge, GetTime() + materialMaxAge - age)
     end
     job.estimate = result
     local quantity = job.requested - job.done
@@ -299,8 +300,7 @@ local function materialTargets(job, force)
     local targets, ids = {}, job.mode == "disenchant" and FP.DisenchantMaterials(job.key, job.link) or {}
     table.sort(ids)
     for _, id in ipairs(ids) do
-        local price = FP.DisenchantMarketPrice(id)
-        if force or not price or price.stale or price.age < 0 or price.age > QUOTE_AGE then
+        if force or FP.DisenchantMaterialNeedsCheck(id) then
             targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)}
         end
     end

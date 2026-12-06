@@ -642,8 +642,7 @@ function FP.DisenchantMaterials(key, link)
     return ids
 end
 
--- These are pricing dependencies, not disenchant candidates. A focused scan
--- reads weapons/armour first, then only the materials used by the yield models.
+-- A focused scan prices these yield dependencies before valuing equipment.
 function FP.DisenchantScanMaterials()
     local materials = {[20725] = true}
     for _, band in ipairs(bands) do
