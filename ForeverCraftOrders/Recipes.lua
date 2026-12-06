@@ -48,7 +48,7 @@ function O.ScanRecipes()
                 end
                 if complete then
                     O.db.recipes[id] = {id=id, item=item, name=info.name, profession=profession,
-                        mats=mats, yield=s.quantityMin}
+                        mats=mats, yield=s.quantityMin, fixedYield=s.quantityMin==s.quantityMax}
                 end
             end
         end

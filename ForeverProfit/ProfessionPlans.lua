@@ -5,6 +5,7 @@ local _, FP = ...
 local API = {WindowBackground = FP.WindowBackground, DialogHeading = FP.DialogHeading,
     Surface = FP.Surface, TabButton = FP.TabButton, Emphasize = FP.Emphasize}
 ForeverProfitPlansAPI = API
+API.AppendPrimaryItemPrices = FP.AppendPrimaryItemPrices
 
 -- Companion order cards use the same full-quantity reagent quote as the planner.
 function API.MaterialCost(itemID, quantity)

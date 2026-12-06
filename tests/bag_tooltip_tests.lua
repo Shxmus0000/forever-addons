@@ -81,7 +81,7 @@ end
 
 test('native bag tooltip shows craft cost, fee-adjusted profit with signs and percentages, and DE values',function()
     local _,tip=BagTooltipFixture();SHIFT=true;tip:SetBagItem(0,1);near(headers(tip),1)
-    assert(value(tip.lines,'AH sale price')=='10s 0c');assert(value(tip.lines,'Craft cost / item')=='3s 0c')
+    assert(value(tip.lines,'AH sale price')=='10s 0c');assert(value(tip.lines,'AH craft cost / item')=='3s 0c')
     assert(value(tip.lines,'Craft profit / AH first sale'):find('+216.7%',1,true))
     assert(value(tip.lines,'Profit after 1 failed listing(s)'):find('+215.0%',1,true))
     assert(value(tip.lines,'Craft profit / vendor'):find('-83.3%',1,true))
@@ -146,6 +146,19 @@ test('raw item profit uses complete recorded average cost without consuming ledg
     local before=FP.Copy(FP.LedgerDB().lots[200]);local d=details()
     assert(d.basis=='recorded');near(d.cost,300);near(d.result.ahRiskProfit,645)
     near(FP.LedgerDB().lots[200][1].quantity,before[1].quantity);near(FP.LedgerDB().lots[200][2].quantity,before[2].quantity)
+end)
+
+test('AH craft cost prices one full cast at auction depth and ignores other sources',function()
+    local r=BagTooltipFixture()
+    r.outputCount=2; r.reagents={{itemID=20,quantity=3}}
+    FP.market.overrides[20]={unit=1,at=NOW}
+    local quote=FP.NewObservation(key(20))
+    FP.AddListing(quote,100,1);FP.AddListing(quote,250,2);FP.SaveObservation(FP.FinishObservation(quote))
+    near(details().auctionCraft,300)
+    save(20,100,2)
+    assert(not details().auctionCraft and details().cost, 'insufficient AH depth cannot fall back to manual pricing')
+    save(20,100,3);NOW=NOW+FP.db.settings.maxAge+1
+    assert(not details().auctionCraft, 'old AH costs are omitted')
 end)
 
 test('unknown and partially known inventory costs never become free profit',function()
@@ -218,13 +231,15 @@ test('asynchronous item metadata replaces loading values without duplicate toolt
     assert(value(tip.lines,'Disenchant value after AH cut')=='5s 46c')
 end)
 
-test('default bag tooltip fits the item decision in eight lines with one item icon',function()
+test('default bag tooltip lists AH prices then icon-labelled disenchant materials with chances, yields and unit prices',function()
     local _,tip=BagTooltipFixture();tip:SetBagItem(0,1)
-    near(headers(tip),1);assert(#tip.lines<=8)
+    near(headers(tip),1);assert(#tip.lines<=10)
     assert(tip.lines[3].label:find("|T"..FP.ItemIcon(200),1,true))
-    assert(value(tip.lines,'Profit / AH first sale'):find('+216.7%',1,true))
+    assert(tip.lines[4].label=='AH sale price' and tip.lines[5].label=='AH craft cost / item')
     assert(value(tip.lines,'Disenchant value after AH cut')=='~5s 46c')
-    assert(not contains(tip.lines,'Deposit') and not contains(tip.lines,'Strange Dust'))
+    assert(tip.lines[7].label:find('|T',1,true) and contains(tip.lines,'Strange Dust 75% / 4-6x'))
+    assert(contains(tip.lines,'1s 0c each') and not contains(tip.lines,'Deposit'))
+    assert(not contains(tip.lines,'Vendor sale') and not contains(tip.lines,'Profit / AH first sale'))
     assert(not contains(tip.lines,'Expected profit / 100 DE'))
     assert(contains(tip.lines,'Hold Shift for full breakdown.'))
 end)
@@ -233,7 +248,7 @@ test('compact non-disenchantable items omit DE warnings, stack totals and the fu
     BagTooltipFixture();FACTS[200].class=0;FACTS[200].sell=100;save(200,nil);TEST_INV[0][1].stackCount=2
     local d=details();d.disenchant=nil;d.price=nil;d.result.vendorProfit=-145
     local rows=FP.BagTooltipLines(d)
-    assert(#rows<=8);assert(value(rows,'Profit / Vendor sale'):find('-1s 45c',1,true))
+    assert(#rows<=4);assert(not value(rows,'Profit / Vendor sale') and not value(rows,'Vendor sale'))
     assert(not value(rows,'AH sale price'));assert(not contains(rows,'Disenchant'))
     assert(not contains(rows,'Stack') and not contains(rows,'failed listing'))
 end)

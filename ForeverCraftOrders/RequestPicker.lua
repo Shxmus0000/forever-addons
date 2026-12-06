@@ -13,6 +13,49 @@ art.next = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up"
 art.remove = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 O.OrderIcons = art
 
+function O.ItemIcon(id)
+    local icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+    if not icon or icon == 0 then icon = select(10,C_Item.GetItemInfo(id)) end
+    return icon
+end
+
+local function orderRecipeCost(owner, id, price)
+    local recipe = owner.order and owner.order.item == id and owner.order.recipe or O.Known(id)
+    if not recipe or not recipe.fixedYield or not next(recipe.mats) then return end
+    local total = 0
+    for material, quantity in pairs(recipe.mats) do
+        local cost = price(material, quantity)
+        if not cost then return end
+        total = total + cost
+    end
+    return total / recipe.yield
+end
+
+function O.ShowItem(owner, id)
+    if not id then return end
+    local tip = UI.beginTooltip(owner)
+    if tip then
+        owner.foreverOrderAuctionCost = orderRecipeCost
+        tip:SetHyperlink("item:"..id)
+        tip:Show()
+    end
+end
+
+function O.BindItemHover(frame)
+    frame:SetScript("OnEnter",function(self) O.ShowItem(self,self.itemID) end)
+    frame:SetScript("OnLeave",UI.hideTooltip)
+    frame:HookScript("OnHide",UI.hideTooltip)
+end
+
+function O.SetHoverItem(frame, id)
+    if frame.itemID ~= id then
+        frame.itemID = id
+        if GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == frame and GameTooltip:IsShown() then
+            if id then O.ShowItem(frame,id) else UI.hideTooltip(frame) end
+        end
+    end
+end
+
 local professions = {
     {"Alchemy",171,"Trade_Alchemy"}, {"Blacksmithing",164,"Trade_BlackSmithing"},
     {"Cooking",185,"INV_Misc_Food_15"}, {"Enchanting",333,"Trade_Engraving"},
@@ -142,14 +185,7 @@ function O.CreateRequestPicker(parent, back, posted)
         local y = -46-(i-1)*26
         local result = O.OrderButton(browser,"",0,y,414,function(self) selectItem(self.entry) end,art.new)
         result:GetFontString():SetJustifyH("LEFT")
-        result:SetScript("OnEnter",function(self)
-            local tip = UI.beginTooltip(self)
-            if not tip or not self.entry then return end
-            tip:SetHyperlink("item:"..self.entry[1])
-            UI.tooltipBody(tip,"Click to set quantity and total COD.")
-            tip:Show()
-        end)
-        result:SetScript("OnLeave",UI.hideTooltip)
+        O.BindItemHover(result)
         result.source = label(browser,"",425,y-5,237)
         results[i] = result
     end
@@ -169,10 +205,11 @@ function O.CreateRequestPicker(parent, back, posted)
         resultPage = math.max(1,math.min(resultPage,pages))
         for i,b in ipairs(results) do
             local e = matches[(resultPage-1)*4+i]
+            O.SetHoverItem(b,e and e[1])
             b.entry = e; b:SetShown(e ~= nil); b.source:SetShown(e ~= nil)
             if e then
                 b:SetText(e[2]); b.source:SetText(sourceText(e[3]))
-                local texture = C_Item.GetItemIconByID and C_Item.GetItemIconByID(e[1])
+                local texture = O.ItemIcon(e[1])
                 b.menuIcon:SetTexture(texture and texture~=0 and texture or iconPath..profession[3])
                 local selected = false
                 for _,line in ipairs(draft) do if line.item == e[1] then selected=true; break end end
@@ -201,7 +238,10 @@ function O.CreateRequestPicker(parent, back, posted)
     end
     for i=1,3 do
         local row = section(root,5,-216-(i-1)*27,650,25)
-        row.title = label(row,"",1,-5,294,"GameFontHighlight")
+        row.itemHover = section(row,0,0,294,24)
+        row.itemHover:EnableMouse(true)
+        O.BindItemHover(row.itemHover)
+        row.title = label(row.itemHover,"",1,-4,294,"GameFontHighlight")
         row.qty = edit(row,"ForeverCraftOrdersQuantity"..i,317,0,66)
         row.gold = edit(row,"ForeverCraftOrdersGold"..i,411,0,95)
         bindField(row.qty,"qty"); bindField(row.gold,"gold")
@@ -233,10 +273,12 @@ function O.CreateRequestPicker(parent, back, posted)
         heading:SetText("Selected items ("..#draft..")")
         for i,row in ipairs(fields) do
             local line = draft[(draftPage-1)*3+i]
+            O.SetHoverItem(row.itemHover,line and line.item)
             row:SetShown(line ~= nil)
             row.qty.line,row.gold.line = line,line
             if line then
-                row.title:SetText(line.name); row.qty:SetText(line.qty); row.gold:SetText(line.gold)
+                row.title:SetText(UI.iconText(O.ItemIcon(line.item),line.name))
+                row.qty:SetText(line.qty); row.gold:SetText(line.gold)
             end
         end
         draftPrev:SetShown(pages>1); draftNext:SetShown(pages>1)

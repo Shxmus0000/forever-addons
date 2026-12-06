@@ -20,11 +20,23 @@ end
 local function recipeCandidates(itemID)
     local planning = FP.AccountPlanning()
     local cache = FP.tooltipRecipeIndex
-    if not cache or cache.recipes ~= FP.db.recipes or cache.revision ~= planning.revision or
+    if not cache or cache.recipes ~= FP.db.recipes or cache.catalog ~= FP.db.catalog or cache.revision ~= planning.revision or
         cache.alts ~= FP.db.settings.useAltCrafting then
-        cache = {recipes = FP.db.recipes, revision = planning.revision, alts = FP.db.settings.useAltCrafting, byItem = {}}
+        cache = {recipes = FP.db.recipes, catalog = FP.db.catalog, revision = planning.revision,
+            alts = FP.db.settings.useAltCrafting, byItem = {}, schematics = {}}
+        local function indexSchematic(r)
+            if r.outputID and FP.Positive(r.outputCount) and not r.costUnsupported and
+                (not r.unsupported or r.vendorEligible) and r.reagents and #r.reagents > 0 then
+                local list = cache.schematics[r.outputID] or {}
+                list[r.id or r] = r
+                cache.schematics[r.outputID] = list
+            end
+        end
+        for _, r in pairs(FP.db.catalog or {}) do indexSchematic(r) end
+        for _, r in pairs(FP.db.recipes) do indexSchematic(r) end
         for _, candidate in ipairs(FP.KnownCrafters()) do
             local r = candidate.recipe
+            if not candidate.current then indexSchematic(r) end
             if r.outputID and FP.Positive(r.outputCount) and (not r.unsupported or r.vendorEligible) then
                 cache.byItem[r.outputID] = cache.byItem[r.outputID] or {}
                 table.insert(cache.byItem[r.outputID], candidate)
@@ -32,10 +44,25 @@ local function recipeCandidates(itemID)
         end
         FP.tooltipRecipeIndex = cache
     end
-    return cache.byItem[itemID] or {}
+    return cache.byItem[itemID] or {}, cache.schematics[itemID] or {}
 end
 
-function FP.BagItemDetails(itemID, link, count, location, exactKey)
+local function auctionInputCost(id, quantity)
+    local price = FP.GetAuctionPrice(id)
+    if price and not price.stale and not price.incomplete then return FP.QuoteCost(price, quantity) end
+end
+
+local function auctionCraftCost(recipe)
+    local total = 0
+    for _, input in ipairs(recipe.reagents) do
+        local cost = auctionInputCost(input.itemID, input.quantity)
+        if not cost then return end
+        total = total + cost
+    end
+    return total / recipe.outputCount
+end
+
+function FP.BagItemDetails(itemID, link, count, location, exactKey, owner)
     local facts = FP.ItemFacts(link or itemID)
     local nativeKey = location and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyFromItem, location)
     if nativeKey then FP.RememberAuctionKey(nativeKey, nil, true) end
@@ -46,7 +73,15 @@ function FP.BagItemDetails(itemID, link, count, location, exactKey)
     local data = {itemID = itemID, link = link, count = count or 1, key = key, bound = bound,
         price = FP.GetAuctionPrice(itemID, link, key), vendor = facts.sellPrice, settings = settings}
     data.recorded, data.unknownCosts = recordedCost(itemID)
-    for _, candidate in ipairs(recipeCandidates(itemID)) do
+    local candidates, schematics = recipeCandidates(itemID)
+    for _, recipe in pairs(schematics) do
+        local cost = auctionCraftCost(recipe)
+        if cost and (not data.auctionCraft or cost < data.auctionCraft) then data.auctionCraft = cost end
+    end
+    if not data.auctionCraft and owner and type(owner.foreverOrderAuctionCost) == "function" then
+        data.auctionCraft = owner:foreverOrderAuctionCost(itemID, auctionInputCost)
+    end
+    for _, candidate in ipairs(candidates) do
         local recipe = FP.Copy(candidate.recipe)
         recipe.outputLink, recipe.ownerKey = link or recipe.outputLink, candidate.owner
         if bound then recipe.unsupported, recipe.vendorEligible, recipe.cannotAuction = "Bound item", true, true end
@@ -119,34 +154,38 @@ function FP.BagTooltipLines(data, expanded)
         for _, line in ipairs(FP.EssenceTooltipLines(data.essence, expanded)) do lines[#lines + 1] = line end
     end
     local result, units, settings = data.result, data.outputCount, data.settings
-    local estimate = FP.FirstSaleEstimate(result)
     local function perItem(value) return value and value / units end
     FP.TooltipSection(lines, FP.SuiteUI.iconText(FP.ItemIcon(data.itemID, data.link), "Forever Profit / per item", 18))
     if not expanded then
-        if not data.bound and data.price then
+        if not data.bound and data.price and not data.price.incomplete then
             row("AH sale price", FP.MoneyText(data.price.unit) .. (data.price.stale and " (old)" or ""))
         end
-        if estimate.route == "Vendor" and FP.Positive(data.vendor) then
-            row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
-        end
-        if data.cost ~= nil then
-            row(data.basis == "craft" and "Craft cost / item" or "Recorded cost / item", FP.CostText(data.cost))
-        end
-        if estimate.profit ~= nil then
-            row("Profit / " .. estimate.basis, FP.ProfitText(perItem(estimate.profit), data.cost))
-            if estimate.stale then note("Estimate uses old prices")
-            elseif result.thin or result.unknownDepth then note("Check material supply") end
-        end
-        disenchant()
-        if data.essence and data.essence.convert then
-            row("Better sale form", FP.ItemLabel(data.essence.outputID,
-                data.essence.outputCount .. "x " .. FP.ItemName(data.essence.outputID)) .. "  " .. FP.ProfitText(data.essence.gain))
+        if data.auctionCraft then row("AH craft cost / item", FP.CostText(data.auctionCraft)) end
+        local de = data.disenchant
+        if de and (not data.bound or FP.DisenchantSkillUp().known) then
+            if de.net then
+                row(de.floor and "Disenchant value (floor)" or "Disenchant value after AH cut",
+                    "~" .. FP.MoneyText(de.net, "estimate"))
+            else
+                row(de.floor and "Disenchant materials (minimum yield)" or "Disenchant materials")
+            end
+            for _, outcome in ipairs(de.outcomes) do
+                local yield = FP.DisenchantYieldText(outcome)
+                if not outcome.chance then yield = string.format("%.2fx avg / %s", outcome.average, yield) end
+                local price = outcome.price
+                if price and FP.Positive(price.unit) and not price.incomplete then
+                    yield = yield .. "  ·  " .. FP.MoneyText(price.unit) .. " each" .. (price.stale and " (old)" or "")
+                end
+                row(FP.ItemLabel(outcome.itemID), yield)
+            end
         end
         if #lines == 1 then return {} end
         lines[#lines + 1] = {detailsHint = true, label = "Hold Shift for full breakdown."}
         return lines
     end
+    local estimate = FP.FirstSaleEstimate(result)
     row("AH sale price", FP.MoneyText(data.price and data.price.unit) .. (data.bound and " (bound: cannot list)" or ""))
+    if data.auctionCraft then row("AH craft cost / item", FP.CostText(data.auctionCraft)) end
     note(quoteDescription(data.price))
     row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
     if data.count > 1 then
@@ -166,7 +205,7 @@ function FP.BagTooltipLines(data, expanded)
     if result.firstListingOnly then note("First-sale estimate only; a deposit quote is still needed.") end
     FP.TooltipSection(lines, "Costs & profit")
     if data.basis == "craft" then
-        row("Craft cost / item", FP.CostText(data.cost))
+        if data.cost ~= data.auctionCraft then row("Craft cost / item", FP.CostText(data.cost)) end
         if not data.candidate.current then note(data.candidate.recipe.name .. " / " .. FP.CrafterName(data.candidate.owner)) end
         if result.stale or result.thin or result.unknownDepth then note(FP.Status(result) .. ": crafting profit remains an estimate.") end
     elseif data.basis == "recorded" then
@@ -215,7 +254,8 @@ local function appendItem(tooltip, itemID, link, count, location, key, context)
     local oldFacts = FP.refreshFacts
     FP.refreshFacts = oldFacts or {}
     local ok, lines = pcall(function()
-        return FP.BagTooltipLines(FP.BagItemDetails(itemID, link, count, location, key), FP.Call(IsShiftKeyDown) == true)
+        local owner = FP.Call(tooltip.GetOwner, tooltip)
+        return FP.BagTooltipLines(FP.BagItemDetails(itemID, link, count, location, key, owner), FP.Call(IsShiftKeyDown) == true)
     end)
     FP.refreshFacts = oldFacts
     if ok then
@@ -285,6 +325,14 @@ local function tooltipFrames()
     return frames
 end
 
+function FP.AppendPrimaryItemPrices(tooltip, data)
+    if not canAdd(tooltip) then return end
+    local info = FP.Call(tooltip.GetProcessingTooltipInfo, tooltip)
+    if tooltip.fpBagHooks and info and info == FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip) and not info.append then
+        FP.AddItemTooltip(tooltip, data, info)
+    end
+end
+
 function FP.BagTooltipHooks()
     if not hooksecurefunc then return end
     for _, tooltip in ipairs(tooltipFrames()) do
@@ -324,14 +372,7 @@ function FP.BagTooltipHooks()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item ~= nil then
         if FP.bagTooltipProcessor then return end
         FP.bagTooltipProcessor = true
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(self, data)
-            if not canAdd(self) then return end
-            local info = FP.Call(self.GetProcessingTooltipInfo, self)
-            local primary = FP.Call(self.GetPrimaryTooltipInfo, self)
-            if info and info == primary and not info.append then
-                FP.AddItemTooltip(self, data, info)
-            end
-        end)
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, FP.AppendPrimaryItemPrices)
     end
 end
 

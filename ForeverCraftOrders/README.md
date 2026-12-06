@@ -27,3 +27,5 @@ Requests specify a base item and must fit into one parcel of up to 12 stacks. Th
 A failed or interrupted send goes to **Review delivery**. Check the draft, bags and delivery with the requester. Choose **I verified it was never sent** only after confirming the original parcel was never sent and clearing the draft. An ambiguous send is never retried automatically.
 
 Forever Profit 0.46.0 or later adds a material estimate using its fresh reagent quotes for the full order quantity. Remaining earnings are before postage. Missing or stale prices leave the estimate unavailable. Craft Orders also works standalone.
+
+Hover a crafted item in the catalogue, draft or order list, or hover an individual material in the order details. Forever Profit 0.47.0 adds its per-item AH sale price, AH craft cost and disenchant yields when available. Forever Set Builder 1.18.0 adds the gear score after pricing. Hold Shift for the breakdown. The COD shown on the order covers the whole delivery.

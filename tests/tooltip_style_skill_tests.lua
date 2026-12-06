@@ -79,7 +79,7 @@ test('profession holes and a non-first Enchanting slot still use the current bas
 end)
 
 test('skill changes update the open item tooltip without needing an AH scan or reload',function()
-    local tip=TooltipEnchantingFixture(19);tip:SetBagItem(0,1)
+    local tip=TooltipEnchantingFixture(19);SHIFT=true;tip:SetBagItem(0,1)
     assert(value(tip,'Enchanting skill-up')=='Likely (19/75)')
     GetProfessionInfo=function() return 'Enchanting',0,20,75,0,0,333 end
     FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick()
@@ -91,8 +91,9 @@ end)
 test('eligible items retain skill-up guidance when material prices are missing',function()
     local tip=TooltipEnchantingFixture(45)
     FP.market.quotes[FP.KeyString(key(10978))]=nil;FP.AccountPlanning().quotes[FP.KeyString(key(10978))]=nil
-    tip:SetBagItem(0,1);assert(value(tip,'Enchanting skill-up')=='Unlikely (45/75)')
-    assert(not value(tip,'Expected profit / 100 DE') and not value(tip,'Disenchant value after AH cut'))
+    tip:SetBagItem(0,1);assert(not value(tip,'Enchanting skill-up') and contains(tip,'Small Glimmering Shard'))
+    SHIFT=true;tip:SetBagItem(0,1);assert(value(tip,'Enchanting skill-up')=='Unlikely (45/75)')
+    assert(value(tip,'Disenchant value after AH cut')=='--')
 end)
 
 test('non-disenchantable items never acquire skill-up promises or material estimates',function()
@@ -107,7 +108,7 @@ test('an eligible item with no supported yield can show skill-up guidance withou
     local account=ForeverProfitAccountDB.markets[FP.marketKey];account.outcomes={}
     local data=FP.BagItemDetails(200,'item:200',1,nil,key(200,10))
     assert(not data.disenchant and data.disenchantEligible==true)
-    tip:ClearLines();FP.AppendTooltipLines(tip,FP.BagTooltipLines(data))
+    tip:ClearLines();FP.AppendTooltipLines(tip,FP.BagTooltipLines(data,true))
     assert(value(tip,'Enchanting skill-up')=='Likely (15/75)')
     assert(not value(tip,'Expected profit / 100 DE'))
 end)
@@ -120,7 +121,7 @@ test('custom help tooltips discard old item handlers and survive background pric
     assert(contains(tip,'Scan this item') and not contains(tip,'Expected profit'))
     FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick()
     assert(contains(tip,'Scan this item') and not contains(tip,'Expected profit'))
-    tip:SetBagItem(0,1);assert(value(tip,'Enchanting skill-up')=='Likely (10/75)')
+    SHIFT=true;tip:SetBagItem(0,1);assert(value(tip,'Enchanting skill-up')=='Likely (10/75)')
 end)
 
 test('deal tooltips share skill guidance and recheck eligibility before displaying cached returns',function()

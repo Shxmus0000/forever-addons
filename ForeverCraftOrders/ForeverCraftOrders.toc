@@ -3,7 +3,7 @@
 ## Notes: Request crafted goods, take jobs and deliver a verified parcel by mail. Open with /fco.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1855928
-## Version: 1.1.0
+## Version: 1.2.0
 ## OptionalDeps: ForeverProfit
 ## SavedVariablesPerCharacter: ForeverCraftOrdersDB
 ## IconTexture: Interface\Icons\INV_Letter_15

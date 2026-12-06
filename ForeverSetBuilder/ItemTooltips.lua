@@ -211,6 +211,8 @@ local function onItemTooltip(tooltip,data)
     if not name and readableTable(line) and readable(line.leftText) then name=line.leftText end
     local appended=readableTable(info) and readable(info.append) and info.append
     local row=not appended and B.tooltipPlanRow(tooltip,id)
+    local prices=ForeverProfitPlansAPI and ForeverProfitPlansAPI.AppendPrimaryItemPrices
+    if prices and not appended and readable(data.type) and data.type==Enum.TooltipDataType.Item then prices(tooltip,data) end
     if B.addItemScore(tooltip,id,link,slot,row,name) then refreshWhenLoaded(tooltip,data,id) end
     if row then B.addPlanDetails(tooltip,row,name or (tooltip.GetItem and tooltip:GetItem())) end
 end

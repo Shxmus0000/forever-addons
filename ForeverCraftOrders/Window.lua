@@ -34,18 +34,23 @@ local function run(fn,j)
     return showResult(result,err)
 end
 
+local function itemLink(id, quantity)
+    return "|Hitem:" .. id .. "|h" .. UI.iconText(O.ItemIcon(id),quantity .. " × " .. O.ItemName(id)) .. "|h"
+end
+
 local function details(r)
-    local lines = {r.qty .. " × " .. O.ItemName(r.item) .. "  ·  " .. O.Money(r.cod) .. " total COD  ·  Crafter supplies materials",
+    local lines = {itemLink(r.item,r.qty) .. "  ·  " .. O.Money(r.cod) .. " total COD  ·  Crafter supplies materials",
         "Requester: " .. r.owner .. (r.crafter and ("    Crafter: " .. r.crafter) or "")}
     local recipe = r.recipe or O.Known(r.item)
     if recipe then
         local mats, amounts = O.Materials(recipe,r.qty), {}
-        for id,n in pairs(mats) do amounts[#amounts+1] = n .. " × " .. O.ItemName(id) end
-        table.sort(amounts)
-        lines[#lines+1] = "Recipe: " .. recipe.name .. "    Materials: " .. table.concat(amounts,", ")
+        for id in pairs(mats) do amounts[#amounts+1] = id end
+        table.sort(amounts,function(a,b) return O.ItemName(a) < O.ItemName(b) end)
+        for i,id in ipairs(amounts) do amounts[i] = itemLink(id,mats[id]) end
+        if #amounts > 0 then lines[#lines+1] = "Materials: " .. table.concat(amounts,", ") end
         local cost = O.Estimate(mats)
         if cost then
-            lines[#lines+1] = O.Money(r.cod) .. " payment  ·  " .. O.Money(cost) .. " estimated materials  ·  "
+            lines[#lines+1] = O.Money(cost) .. " estimated materials  ·  "
                 .. O.Money(r.cod-cost) .. " left before postage"
         elseif ForeverProfitPlansAPI then lines[#lines+1] = "Material estimate unavailable for this quantity." end
     elseif tab == 1 then lines[#lines+1] = "Open your profession to record learned recipes and materials." end
@@ -100,10 +105,12 @@ function O.Draw()
     local seen
     for i,row in ipairs(panel.rows) do
         local r = rows[(page-1)*4+i]
-        row.order = r; row:SetShown(r ~= nil)
+        row.order = r
+        O.SetHoverItem(row,r and r.item)
+        row:SetShown(r ~= nil)
         if r then
             if selected == r then seen = true end
-            row:SetText(r.qty .. " × " .. O.ItemName(r.item) .. "   ·   " .. O.Money(r.cod) .. " total COD   ·   "
+            row:SetText(UI.iconText(O.ItemIcon(r.item),r.qty .. " × " .. O.ItemName(r.item)) .. "   ·   " .. O.Money(r.cod) .. " total COD   ·   "
                 .. r.owner .. "   ·   " .. (tab == 1 and (O.db.pending[r.key] and "Claim pending" or "Open") or progress(r)))
         end
     end
@@ -116,6 +123,8 @@ function O.Draw()
     panel.post:SetShown(tab==2); panel.refresh:SetShown(tab~=3); panel.filter:SetShown(tab==1)
     panel.refresh:SetText(tab==2 and "Sync status" or "Refresh orders")
     panel.filter:SetText("Recipes I know: " .. (O.db.knownOnly and "on" or "off"))
+    if panel.detailOwner.order ~= selected then UI.hideTooltip(panel.detailOwner) end
+    panel.detailOwner.order = selected
     panel.details:SetText(selected and details(selected) or "")
     panel.notice:SetText(O.notice or "")
     local r, text = selected
@@ -173,12 +182,23 @@ local function build()
         panel.rows[i] = button(board,"",16,-59-(i-1)*31,656,function(self)
             selected,verify,O.notice = self.order,nil,nil; O.Draw()
         end)
+        O.BindItemHover(panel.rows[i])
     end
     panel.empty = label(board,24,-76,625)
     panel.prev = button(board,"Previous",12,-191,96,function() page=page-1; O.Draw() end,art.previous)
     panel.page = label(board,119,-197,68)
     panel.next = button(board,"Next",180,-191,90,function() page=page+1; O.Draw() end,art.next)
-    panel.details = label(board,17,-233,650)
+    local detailOwner = CreateFrame("Frame",nil,board)
+    detailOwner:SetPoint("TOPLEFT",17,-233); detailOwner:SetSize(650,126)
+    detailOwner:EnableMouse(true)
+    detailOwner:SetHyperlinksEnabled(true)
+    detailOwner:SetScript("OnHyperlinkEnter",function(self,link)
+        O.ShowItem(self,tonumber(link:match("^item:(%d+)$")))
+    end)
+    detailOwner:SetScript("OnHyperlinkLeave",UI.hideTooltip)
+    detailOwner:SetScript("OnHide",UI.hideTooltip)
+    panel.detailOwner = detailOwner
+    panel.details = label(detailOwner,0,0,650)
     panel.action = button(board,"",14,-361,246,action,art.claim)
     panel.notice = label(board,16,-391,651,"GameFontNormalSmall")
     if UISpecialFrames then table.insert(UISpecialFrames,"ForeverCraftOrdersFrame") end

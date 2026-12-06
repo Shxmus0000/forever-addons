@@ -161,13 +161,19 @@ shopper.execute("""
     local bag=control('Linen Bag')
     GameTooltip={SetOwner=function(self,b) self.owner=b end, GetOwner=function(self) return self.owner end,
         SetHyperlink=function(self,link) self.link=link end, AddLine=function(self,text) self.hint=text end,
-        Show=function(self) self.visible=true end, Hide=function(self) self.visible=false end}
+        Show=function(self) self.visible=true end, Hide=function(self) self.visible=false end,
+        IsShown=function(self) return self.visible end}
     bag:GetScript('OnEnter')(bag)
-    assert(GameTooltip.visible and GameTooltip.link=='item:4238' and GameTooltip.hint:find('total COD'))
+    assert(GameTooltip.visible and GameTooltip.link=='item:4238' and not GameTooltip.hint)
     bag:GetScript('OnLeave')(bag); assert(not GameTooltip.visible)
     click('Vendor'); assert(control('Red Linen Bag') and not control('Linen Bag'))
+    assert(not GameTooltip.visible, 'recycling a hidden hover cannot reopen it')
     click('All'); click('Linen Bag'); click('Linen Bag')
     assert(displayed('Selected items (1)') and control('Linen Bag').selected)
+    local draftOwner=ForeverCraftOrdersQuantity1:GetParent().itemHover
+    draftOwner:GetScript('OnEnter')(draftOwner)
+    assert(GameTooltip:GetOwner()==draftOwner and GameTooltip.link=='item:4238')
+    draftOwner:GetScript('OnLeave')(draftOwner)
     typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold1,'12')
     click('Red Linen Bag'); typeIn(ForeverCraftOrdersGold2,'0.0001')
     click('Tailoring'); click('First Aid'); typeIn(ForeverCraftOrdersSearch,'Linen Bandage')
