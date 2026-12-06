@@ -62,7 +62,7 @@ end
 
 local function runGroup(source)
     if source:sub(1,5)=="Drop:" then return source:match(" • (.+)") or source end
-    if source:sub(1,6)=="Quest:" then
+    if source:sub(1,6)=="Quest:" or source:sub(1,9)=="Exchange:" then
         local place=source:match("%(([^()]+)%)")
         if place and not place:match("^%d") then return place end
         return source:match(",%s*([^,()]+)%s*%([%d%.]+,") or "Quests"
@@ -133,7 +133,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                 if effect.charges then detail=detail.."\n"..effect.charges.." charges per item; budget covers one item, replacements cost extra." end
             end
             local group=runGroup(row.source.label)
-            local questSource=row.source.quest and row.source
+            local questSource=(row.source.quest or row.source.turnIn) and row.source
             if not questSource then
                 for _,s in ipairs(row.sources or {}) do
                     if s.quest then questSource=s; break end
@@ -142,7 +142,8 @@ function B.runPlan(set,ctx,profile,mode,state)
             plan.runs[#plan.runs+1]={key=gearKey,id=item.id,title=B.slotName[slot].." • "..item.name..suffix,
                 detail=detail,group=group,done=done,slot=slot,source=row.source,questSource=questSource,icon=item.icon}
             if not done then
-                if row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
+                if row.source.turnIn then materials({row.source.turnIn,1},1)
+                elseif row.source.label:sub(1,6)=="Craft:" then product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
                 elseif row.source.label:sub(1,4)=="PvP:" then
                     if not honorCost(item.id) then
                         add("vendor:"..item.id,item.id,item.name,1,"Check this PvP vendor for gold, honor and token costs","unverified")

@@ -42,6 +42,10 @@ function B.itemIcon(id,texture)
 end
 
 function B.questPickup(source,faction)
+    if source.turnIn==279537 and faction=="A" then
+        return {"Rethiel the Greenwarden","Wetlands",1437,56.2,40.4,"A",kind="Turn-in",
+            directions="Bring one Rotheap Innards and choose the dialogue about what you found. One ring per character."}
+    end
     local best,priority
     for _,p in ipairs(B.questStarts[source.quest] or {}) do
         if p[6]~="A" and p[6]~="H" or p[6]==faction then
@@ -255,7 +259,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                     local p=B.questPickup(entry.questSource,info.ctx.faction)
                     r.pickup=p
                     r.waypoint:SetText(p and p.kind or "Questgiver")
-                    r.waypoint.menuIcon:SetTexture(p and p.kind and (p.kind=="Patrol" and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
+                    r.waypoint.menuIcon:SetTexture(p and p.kind and ((p.kind=="Patrol" or p.kind=="Turn-in") and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
                     if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
                     text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
                     if f.route and f.route.quest==entry.questSource.quest and f.route.key==entry.key then activeRoute=f.route end

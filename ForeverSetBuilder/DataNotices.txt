@@ -1,4 +1,26 @@
-Forever Set Builder 1.14.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.15.1 | English launch catalogue | 6 December 2026
+
+Item corrections in tools/set_item_updates_71309.json record verified changes
+to the 71037 input. The catalogue audit compared the five primary attributes,
+armor and calculated weapon damage with EverlookDB and Zephras for each item.
+Corroborated passive bonuses supplement the original equip and use text.
+Zephras client tooltip data (CC BY 4.0) was reduced to game facts and formatted
+for Set Builder. EverlookDB build 1.60.1.71309 supplied a second client export.
+Wowhead Forever tooltips resolved individual damage and stat discrepancies.
+https://zephras.com/data/
+https://everlookdb.com/downloads/items.json
+https://www.wowhead.com/forever/item=6751
+https://www.wowhead.com/forever/item=17743
+https://www.wowhead.com/forever/item=22315
+https://www.wowhead.com/forever/item=22333
+https://www.wowhead.com/forever/item=22335
+https://www.wowhead.com/forever/item=273040
+https://forevertwinking.com/items/20438
+
+Malignant Root uses the Alliance-only Rotheap Innards exchange, once per
+character, with a waypoint at Rethiel the Greenwarden in the Wetlands.
+https://forevertwinking.com/items/malignant-root
+https://umbralmarket.com/forever/secrets/malignant-root
 
 QuestRoutes.lua supplements the generated starts with outdoor entrances and
 pickup instructions. Entrance coordinates and starter identities use QuestieDB

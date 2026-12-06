@@ -42,6 +42,31 @@ near(B.scoreEffect({stats={weaponProc=10000}},fw,"PvE"),0,"weapon proc does not 
 local hw=B.equipmentWeights(items[890],16,profile,w,19,"HUNTER")
 near(B.scoreEffect({stats={weaponProc=10000}},hw,"PvP"),0,"hunter stat-stick proc is not ranged damage")
 local outfit,locks=B.buildSet(lists,{})
+do
+    local bow=items[20438]
+    check(bow.stats.agi==2 and bow.stats.sta==3,"level 18 Alliance bow uses its own bracket's stats")
+    check(items[20437].stats.agi==2 and items[19562].stats.sta==10,"Horde counterpart and higher bracket retain their own stats")
+    local root=find(11,282283)
+    check(root and root.item.level==1 and root.item.stats.sta==7 and root.breakdown.effects>0,"Malignant Root is an eligible Alliance reward")
+    local source=root.sources[1]
+    local p=B.questPickup(source,"A")
+    check(source.faction=="A" and not source.quest and p[3]==1437 and p[1]=="Rethiel the Greenwarden","dialogue exchange has a Wetlands waypoint")
+    local horde=context(19,202)
+    horde.faction="H"
+    for _,row in ipairs(B.rankItems(horde,profile,"PvP")[11]) do
+        assert(row.item.id~=282283,"Horde cannot use the Alliance exchange")
+    end
+    local double=B.buildSet(lists,{[11]=282283,[12]=282283})
+    check((double[11].item.id==282283)~=(double[12].item.id==282283),"a single turn-in cannot fill both ring slots")
+    local row=B.selection(root,source)
+    local info={ctx=ctx,mode="PvP",profile=profile,set={[11]=row},state={}}
+    local snap=B.snapshotSet(info,"Exchange")
+    local mat=snap.purchases["item:279537"]
+    check(mat and mat.quantity==1 and mat.title=="Rotheap Innards" and not snap.purchases["item:282283"],"saved set shops for the tradable innards")
+    info.state.done[B.gearKey(11,row)]=true
+    check(not B.snapshotSet(info,"Owned").purchases["item:279537"],"acquired ring needs no further exchange")
+    check(items[3235].stats.spi==-3 and items[1155].stats.dps==17.6786,"signed stats and caster weapon damage survive regeneration")
+end
 local fang=0
 for _,row in pairs(outfit) do if row.item.setID==162 then fang=fang+1 end end
 check(fang==4,"level19 PvP Hunter compares the four-piece Fang bundle")

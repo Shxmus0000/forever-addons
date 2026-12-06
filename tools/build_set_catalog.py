@@ -144,6 +144,7 @@ def build(addons):
     gear = {r[0]: r for r in gear_data["items"]}
     text = json.loads((CACHE / "text.en.json").read_text("utf-8"))
     current = json.loads((CACHE / "items-71037.json").read_text("utf-8"))
+    updates = json.loads(Path(__file__).with_name("set_item_updates_71309.json").read_text("utf-8"))
     with (CACHE / "ItemEffect-71037.csv").open(encoding="utf-8-sig", newline="") as f:
         item_effects = {int(r["ID"]): r for r in csv.DictReader(f)}
     use_meta = {}
@@ -181,7 +182,10 @@ def build(addons):
         sub = meta.get(13, old[7] if old else 0)
         if cls == 2 and sub in (14, 20):
             continue
+        update = updates.get(str(item), {})
+        lines = lines + [[line] for line in update.get("equip", [])]
         stats, effects = gear_attributes(lines, old[12], old[9], use_meta.get(item))
+        stats.update(update.get("stats", {}))
         suffix = (extra["sx"], extra["b"]) if "sx" in extra and extra.get("b") else None
         if not stats and not suffix and not effects:
             continue
@@ -208,8 +212,8 @@ def build(addons):
         if rep and 0 <= int(raw["MinReputation"]) < 8:
             gated.append(f"{text['fac'].get(str(rep), 'Faction '+str(rep))} ({STANDINGS[int(raw['MinReputation'])]})")
         sources = []
-        def append(label, minimum=1, f="", q=0, c=0, r=0, choice=0):
-            src = (label, max(1, minimum), f, q, max(0, c), max(0, r), choice)
+        def append(label, minimum=1, f="", q=0, c=0, r=0, choice=0, turn_in=0):
+            src = (label, max(1, minimum), f, q, max(0, c), max(0, r), choice, turn_in)
             if src not in sources:
                 sources.append(src)
         def quest(qid):
@@ -218,6 +222,10 @@ def build(addons):
         if item == 16768:
             append("Vendor: Gorn One Eye • Timbermaw Hold (Felwood)")
             gated.append("Timbermaw Hold (Honored)")
+        if item == 282283:
+            # Rethiel offers this dialogue reward once per character, independent of the quest log.
+            append("Exchange: Rotheap Innards • Rethiel the Greenwarden (Wetlands)", f="A", turn_in=279537)
+            limit = -item
         for label, minimum, f, qid, c, r, choice in journal[item]:
             q = quest(qid)[1]
             append(label, max(minimum, q.get(4, 0)), f, qid, q.get(7, c), q.get(6, r), choice or 0)
@@ -293,7 +301,7 @@ def build(addons):
         if int(raw.get("RequiredPVPRank", extra.get("pr", 0))) > 0 and not journal[item]:
             continue
         level = max(1, level, meta.get(10, 0))
-        if level <= 1 and ilvl > 10 and not all(s[3] or s[1] > 1 for s in sources):
+        if level <= 1 and ilvl > 10 and not all(s[3] or s[1] > 1 or s[7] for s in sources):
             # Unknown source floor on high-ilvl BoP gear is unsafe for leveling recommendations.
             if int(raw.get("Bonding", old[16] if old else 0)) == 1 and item != 16768:
                 level = min(60, max(1, ilvl - 5))
@@ -310,7 +318,7 @@ def build(addons):
             f.write(lua(suffix_options(tree,budget,gear_data,text)) + ",\n")
         f.write("}\nB.sources = {\n")
         for source in registry:
-            f.write(record("label level faction quest classes races choice", source) + ",\n")
+            f.write(record("label level faction quest classes races choice turnIn", source) + ",\n")
         f.write("}\nB.items = {\n")
         for row in sorted(rows):
             f.write(record("id name level ilvl quality slot cls sub classes races faction limit icon stats sources gate effect skill rank ability roll effects setID", row) + ",\n")
