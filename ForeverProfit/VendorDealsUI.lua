@@ -89,7 +89,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     if de then
         f.recover = button("Recover gear", 412, -58, 126, FP.RecoverMissingDisenchantGear)
         f.recover:SetScript("OnEnter", function(self)
-            FP.ShowHelpTooltip(self, "Recover gear", "Checks the remaining item types that need exact auction data. Run Scan equipment first to collect them. Buying takes priority, and you can stop and resume recovery.")
+            FP.ShowHelpTooltip(self, "Recover gear", "Checks missing gear that is new, cheaper, or due for a refresh. The addon can reuse recovered prices for up to 30 minutes. Buying takes priority, and you can stop and resume recovery.")
         end)
         f.recover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end

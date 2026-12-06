@@ -168,6 +168,7 @@ test('missing gear recovery restores exact variants and yields to a wheel buy',f
     s.full=true;FP.SearchEvent(requested,false);FP.DisenchantDealsTick();FP.RefreshVendorDealsUI()
     local db=FP.market.disenchantDeals
     assert(not missing[90001] and missing[90002] and not FP.lastBuySearch)
+    near(db.gearRecovery[90001].at,NOW);near(db.gearRecovery[90001].unit,1)
     near(db.rows[s.identity].unit,200);near(db.rows[s.identity].unitAvailable,1)
     near(db.rows[FP.KeyString(exact)].unit,225)
     near(db.rows[FP.KeyString(key(90001,20,7))].unit,230)

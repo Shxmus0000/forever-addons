@@ -235,6 +235,47 @@ test('an incomplete equipment snapshot saves one recovery candidate per base ite
     FP.CancelScan();C_AuctionHouse.SendSellSearchQuery=query
 end)
 
+test('a new incomplete snapshot reuses recent exact gear and expires the price at its original deadline',function()
+    local s=DisenchantDealsFixture({{id=90001,buyout=200}});s.finish()
+    local db=FP.market.disenchantDeals
+    local identity=FP.KeyString(key(90001,20))
+    local original=db.groups[identity]
+    original.source,original.recovered='Recovered gear',true -- Data saved by 0.53 before per-item coverage existed.
+    local getLink,send=C_AuctionHouse.GetReplicateItemLink,C_AuctionHouse.SendSellSearchQuery
+    local queries=0
+    C_AuctionHouse.GetReplicateItemLink=function(i) if i<3 then return getLink(i) end end
+    C_AuctionHouse.SendSellSearchQuery=function() queries=queries+1 end
+    NOW=original.at+960;s.finish()
+    local row=FP.DisenchantDealRows()[1]
+    assert(row.cachedRecovery and row.needsRecheck);near(row.at,original.at);near(row.unit,200)
+    near(db.gearRecovery[90001].at,original.at);near(db.missingEquipment[90001].lastAttempt,original.at)
+    assert(not FP.RecoverMissingDisenchantGear(true));near(queries,0)
+    NOW=original.at+1801;FP.DisenchantDealsTick()
+    near(#FP.DisenchantDealRows(),0)
+    assert(FP.RecoverMissingDisenchantGear(true));near(S.job.targets[1].key.itemID,90001)
+    FP.CancelScan();C_AuctionHouse.SendSellSearchQuery=send
+end)
+
+test('recovery skips recently checked bases but keeps cheaper new and previously empty gear eligible',function()
+    DisenchantDealsFixture().finish()
+    local db=FP.market.disenchantDeals
+    local prior={[90001]={unit=230,rows=1,lastAttempt=NOW-100}}
+    db.missingEquipment=prior
+    db.gearRecovery={[90001]={at=NOW-100,unit=200},[90002]={at=NOW-100},[90003]={at=NOW-100,unit=200}}
+    local scan=FP.NewDisenchantDealScan()
+    scan.missingEquipment={[90001]={unit=230,rows=1},[90002]={unit=230,rows=1},[90003]={unit=190,rows=1}}
+    local k=key(90001,20)
+    FP.CollectDisenchantDeal(scan,k,'item:90001',1,225,false)
+    FP.CommitDisenchantDeals(scan,nil,1);FP.DisenchantDealsTick()
+    local row=FP.DisenchantDealRows()[1]
+    assert(not row.cachedRecovery);near(row.unit,225)
+    near(db.missingEquipment[90001].lastAttempt,prior[90001].lastAttempt)
+    local send=C_AuctionHouse.SendSellSearchQuery;C_AuctionHouse.SendSellSearchQuery=function() end
+    assert(FP.RecoverMissingDisenchantGear(true));near(#S.job.targets,2)
+    near(S.job.targets[1].itemID,90003);near(S.job.targets[2].itemID,90002)
+    FP.CancelScan();C_AuctionHouse.SendSellSearchQuery=send
+end)
+
 test('normal vendor full scans still cover every category after focused DE scans',function()
     local s=vendor();near(#FP.VendorDealRows(),1);assert(not FP.market.disenchantDeals.equipmentOnly)
 end)

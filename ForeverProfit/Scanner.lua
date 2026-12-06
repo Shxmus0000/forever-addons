@@ -674,7 +674,7 @@ local function readRecoveredGear(key, job)
     if not FP.Finite(count) or count < 0 or count ~= math.floor(count) then return false, "unavailable" end
     local scan = FP.NewDisenchantDealScan()
     scan.source, scan.recovered = "Recovered gear", true
-    local seen, observations = {}, {}
+    local seen, observations, lowestUnit = {}, {}, nil
     local facts = FP.ItemFacts(key.itemID)
     for index = 1, count do
         local row = FP.Call(api.GetItemSearchResultInfo, key, index)
@@ -696,9 +696,10 @@ local function readRecoveredGear(key, job)
                 local observation = observations[identity] or FP.NewObservation(FP.Copy(exact), scan.at, scan.source)
                 observations[identity] = observation
                 observation.nativeKey, observation.commodity = true, false
+                local unit, purchaseQuantity = FP.ItemAuctionAmounts(row, exact, facts)
+                if not unit then return false, "incomplete" end
+                lowestUnit = math.min(lowestUnit or unit, unit)
                 if not row.containsOwnerItem and not row.containsAccountItem then
-                    local unit, purchaseQuantity = FP.ItemAuctionAmounts(row, exact, facts)
-                    if not unit then return false, "incomplete" end
                     FP.AddListing(observation, unit, row.quantity)
                     FP.CollectDisenchantDeal(scan, observation.itemKey, row.itemLink, row.quantity, unit * row.quantity, false, purchaseQuantity)
                 end
@@ -710,10 +711,7 @@ local function readRecoveredGear(key, job)
         FP.CommitDisenchantDeals(scan, identity)
         if scan.groups[identity] then job.recoveredVariants = (job.recoveredVariants or 0) + 1 end
     end
-    local db = FP.market.disenchantDeals
-    if db and db.missingEquipment and db.missingEquipment[key.itemID] == job.current.recovery then
-        db.missingEquipment[key.itemID] = nil
-    end
+    FP.RecordDisenchantGearRecovery(key.itemID, job.current.recovery, scan.at, lowestUnit)
     return true
 end
 

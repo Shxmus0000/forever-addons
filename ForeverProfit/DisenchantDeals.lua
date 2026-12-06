@@ -2,9 +2,23 @@ local _, FP = ...
 local queue, initialized
 local MATERIAL_FRESH_SECONDS = 600
 local RECOVERY_BATCH = 32
+local RECOVERY_FRESH_SECONDS = 30 * 60
 
 function FP.DisenchantMaterialMaxAge()
     return math.min(MATERIAL_FRESH_SECONDS, FP.db.settings.maxAge)
+end
+
+local function recoveryMaxAge()
+    return math.min(RECOVERY_FRESH_SECONDS, FP.db.settings.maxAge)
+end
+
+local function recoveryFresh(at, now)
+    return FP.Finite(at) and now >= at and now - at <= recoveryMaxAge()
+end
+
+local function recoveredEmptySince(db, itemID, at)
+    local record = db and db.gearRecovery and db.gearRecovery[itemID]
+    return record and not FP.Positive(record.unit) and record.at >= at
 end
 
 local function database()
@@ -92,6 +106,45 @@ function FP.CollectDisenchantReplicate(scan, key, link, quantity, cost, owner, f
     if not own then FP.CollectDisenchantDeal(scan, key, link, quantity, cost, uncertain) end
 end
 
+local function mergeMissingEquipment(db, scan)
+    local missing = scan.missingEquipment
+    local previous = db.missingEquipment or {}
+    local coverage = db.gearRecovery or {}
+    db.gearRecovery = coverage
+    local now = time()
+    -- Only results from a complete broad recovery can seed legacy coverage.
+    for _, group in pairs(db.groups) do
+        if group.source == "Recovered gear" and FP.Positive(group.unit) and recoveryFresh(group.at, now) then
+            local itemID = group.key.itemID
+            local latest = coverage[itemID]
+            if not latest or group.at > latest.at then
+                coverage[itemID] = {at = group.at, unit = group.unit}
+            elseif group.at == latest.at and FP.Positive(latest.unit) then
+                latest.unit = math.min(latest.unit, group.unit)
+            end
+        end
+    end
+    for id, record in pairs(coverage) do
+        if not recoveryFresh(record.at, now) and not (missing and missing[id]) then coverage[id] = nil end
+    end
+    for id, entry in pairs(missing or {}) do
+        local old = previous[id]
+        entry.snapshotAt = scan.at
+        entry.lastAttempt = old and old.lastAttempt or coverage[id] and coverage[id].at
+    end
+    db.missingEquipment = missing
+    return missing
+end
+
+local function materialValuesMatch(row)
+    if not row.estimate or row.cut ~= FP.db.settings.cut then return false end
+    for _, outcome in ipairs(row.estimate.outcomes) do
+        local price = FP.DisenchantMarketPrice(outcome.itemID)
+        if not price or price.stale or price.unit ~= outcome.price.unit then return false end
+    end
+    return true
+end
+
 function FP.CommitDisenchantDeals(scan, identity, count)
     local db = database() or {groups = {}, checked = {}, rows = {}, unresolved = {}, materials = {}, watch = {}, pricingRevision = 0}
     FP.market.disenchantDeals = db
@@ -108,9 +161,19 @@ function FP.CommitDisenchantDeals(scan, identity, count)
     else
         local groups, checked, watch = scan.groups, {}, {}
         local previousRows, preview = db.rows, scan.live and scan.live.disenchantDeals
+        local missing, carried, now = mergeMissingEquipment(db, scan), {}, time()
         for id in pairs(groups) do checked[id] = scan.sequence end
         for id, sequence in pairs(db.checked) do
             if sequence > scan.sequence then groups[id], checked[id] = db.groups[id], sequence end
+        end
+        -- Missing links cannot identify a fresh auction variant. Keep recent
+        -- exact records only where the new snapshot has no row for that key.
+        for id, group in pairs(db.groups) do
+            if not checked[id] and missing and missing[group.key.itemID] and not group.ownershipUnverified and
+                recoveryFresh(group.at, now) and not recoveredEmptySince(db, group.key.itemID, group.at) then
+                group.cachedRecovery, group.needsRecheck = true, true
+                groups[id], checked[id], carried[id] = group, scan.sequence, true
+            end
         end
         for id, candidate in pairs(db.watch) do
             if (db.checked[id] or 0) > scan.sequence or (scan.partial and (scan.partial.unknown > 0 or
@@ -120,24 +183,25 @@ function FP.CommitDisenchantDeals(scan, identity, count)
         -- Keep visible candidates through the handoff to full-depth valuation,
         -- but only when the now-committed material quotes support their values.
         for id, row in pairs(preview and preview.rows or {}) do
-            local valid = (checked[id] or 0) == scan.sequence and row.cut == FP.db.settings.cut
-            for _, outcome in ipairs(row.estimate.outcomes) do
-                local price = FP.DisenchantMarketPrice(outcome.itemID)
-                if not price or price.stale or price.unit ~= outcome.price.unit then valid = false; break end
-            end
-            if valid then
+            if (checked[id] or 0) == scan.sequence and materialValuesMatch(row) then
                 row.liveScan, row.cachedMaterials, row.updating = nil, nil, true
                 row.needsRecheck = groups[id].needsRecheck
                 db.rows[id] = row
             end
         end
-        for id, row in pairs(previousRows) do if (checked[id] or 0) > scan.sequence then db.rows[id] = row end end
+        for id, row in pairs(previousRows) do
+            if (checked[id] or 0) > scan.sequence then db.rows[id] = row
+            elseif carried[id] and materialValuesMatch(row) then
+                row.cachedRecovery, row.needsRecheck = true, true
+                row.validUntil = math.min(row.validUntil, groups[id].at + recoveryMaxAge())
+                db.rows[id] = row
+            end
+        end
         scan.live = nil
         db.fullAt, db.scanned, db.materials, db.watch = scan.at, count, {}, watch
         db.pricesDirty = nil
         db.equipmentOnly = scan.equipmentOnly
         db.partial = scan.partial
-        db.missingEquipment = scan.missingEquipment
         queue = nil; all(db)
     end
     initialized = db
@@ -186,6 +250,7 @@ function FP.DisenchantMarketPrice(id)
 end
 
 local function evaluate(db, group, getPrice)
+    if group.cachedRecovery and not recoveryFresh(group.at, time()) then return end
     if not group.link then
         local link = group.recovered and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeySampleLink, group.key) or
             FP.ItemFacts(group.key.itemID).link
@@ -208,7 +273,8 @@ local function evaluate(db, group, getPrice)
     local row = {identity = FP.KeyString(group.key), key = group.key, itemID = group.key.itemID, link = group.link, name = group.name,
         at = group.at, sequence = group.sequence, source = group.source, quantity = 0, cost = 0, vendor = 0, profit = 0,
         estimate = estimate, reason = reason, pricingRevision = db.pricingRevision, ownershipUncertain = group.ownershipUncertain,
-        needsRecheck = group.needsRecheck, scanFailed = group.scanFailed, ownershipUnverified = group.ownershipUnverified, cut = FP.db.settings.cut}
+        needsRecheck = group.needsRecheck, scanFailed = group.scanFailed, ownershipUnverified = group.ownershipUnverified,
+        cachedRecovery = group.cachedRecovery, cut = FP.db.settings.cut}
     local retained = 0
     for _, band in ipairs(group.levels or {}) do
         retained = retained + band.quantity
@@ -234,6 +300,7 @@ local function evaluate(db, group, getPrice)
         local expiry = outcome.price.at + FP.db.settings.maxAge
         row.validUntil = math.min(row.validUntil or expiry, expiry)
     end
+    if group.cachedRecovery then row.validUntil = math.min(row.validUntil, group.at + recoveryMaxAge()) end
     return row
 end
 
@@ -480,10 +547,12 @@ end
 
 function FP.DisenchantDealRows(search, minimum, affordable, cap, wheel)
     local source, rows = FP.DealDisplayRows("disenchantDeals"), {}
+    local db = FP.market.disenchantDeals
     search = (search or ""):lower(); minimum = FP.Finite(minimum) and math.max(0, minimum) or 0
     local money = FP.Call(GetMoney) or 0
     for _, row in pairs(source) do
         if not row.ownershipUnverified and row.cut == FP.db.settings.cut and time() <= row.validUntil and
+            not recoveredEmptySince(db, row.itemID, row.at) and
             FP.Positive(row.averageProfit) and row.averageProfit >= minimum and (not cap or row.unit <= cap) and
             (not wheel or (row.unitPurchaseQuantity == 1 and row.unit <= money)) and
             (search == "" or row.name:lower():find(search, 1, true)) and (not affordable or row.minimumCost <= money) and
@@ -511,6 +580,22 @@ end
 
 function FP.StartDisenchantDealScan() return FP.StartFullScan({equipmentOnly = true}) end
 
+function FP.RecordDisenchantGearRecovery(itemID, entry, at, unit)
+    local db = database()
+    local missing = db and db.missingEquipment
+    if not missing or missing[itemID] ~= entry then return end
+    db.gearRecovery = db.gearRecovery or {}
+    db.gearRecovery[itemID] = {at = at, unit = unit}
+    missing[itemID] = nil
+end
+
+local function needsRecovery(entry, coverage, now)
+    if not coverage or not recoveryFresh(coverage.at, now) then return true end
+    if FP.Positive(coverage.unit) then return entry.unit < coverage.unit end
+    -- A later snapshot can show stock for a base item we last found empty.
+    return entry.snapshotAt and entry.snapshotAt > coverage.at
+end
+
 function FP.CanRecoverDisenchantGear()
     local db = database()
     return db and db.missingEquipment and next(db.missingEquipment) ~= nil and
@@ -519,12 +604,17 @@ end
 
 function FP.RecoverMissingDisenchantGear(firstBatch)
     if not FP.CanRecoverDisenchantGear() then return false end
-    local targets = {}
-    for id, missing in pairs(database().missingEquipment) do
-        if not FP.IsDisenchantExcluded(id) then
+    local db, now, targets = database(), time(), {}
+    for id, missing in pairs(db.missingEquipment) do
+        local coverage = db.gearRecovery and db.gearRecovery[id]
+        if not FP.IsDisenchantExcluded(id) and needsRecovery(missing, coverage, now) then
             targets[#targets + 1] = {itemID = id, key = {itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0},
                 recovery = missing}
         end
+    end
+    if #targets == 0 then
+        if firstBatch ~= true then FP.ScannerStatus("Missing gear prices were checked recently. Use Recheck deals for live prices on known matches.") end
+        return false
     end
     table.sort(targets, function(a, b)
         local left, right = a.recovery, b.recovery

@@ -328,6 +328,7 @@ end
 function FP.VendorDealStatus(row)
     if row.liveScan and row.needsRecheck then return FP.ColorText("Purchased / recheck availability", "warning") end
     if row.liveScan then return FP.ColorText("Live / scan in progress", "warning") end
+    if row.cachedRecovery then return "Saved gear price / recheck" end
     if row.updating then return "Updating material values" end
     if row.scanFailed then return "Check failed / previous price" end
     if row.needsRecheck then return "Purchase made / recheck" end
