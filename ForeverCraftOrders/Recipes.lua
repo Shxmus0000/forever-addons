@@ -3,8 +3,8 @@ local _, O = ...
 function O.Item(id)
     if not O.Integer(id,1,10000000) then return end
     local name, _, _, _, _, _, _, stack, _, icon, _, _, _, bind = C_Item.GetItemInfo(id)
-    if not name then C_Item.RequestLoadItemDataByID(id); return end
-    if not (bind == 0 or bind == 2 or bind == 3) or not stack or stack < 1 then return end
+    if not name then C_Item.RequestLoadItemDataByID(id); return nil, "waiting for item data. Try posting again in a moment." end
+    if not (bind == 0 or bind == 2 or bind == 3) or not stack or stack < 1 then return nil, "this item cannot be mailed." end
     return {name=name, stack=stack, icon=icon}
 end
 

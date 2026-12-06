@@ -1,26 +1,16 @@
 local _, O = ...
 local UI, icon = O.SuiteUI, "Interface\\Icons\\INV_Letter_15"
+local button,art = O.OrderButton,O.OrderIcons
 local tabs = {"Browse orders", "My requests", "My crafting"}
 local state = {open="Open", accepted="Confirmed", cancelled="Cancelled", mailed="Mailed",
     prepared="Prepared at mailbox", sending="Awaiting mail confirmation", review="Review delivery", crafting="Crafting"}
 local panel, selected, page, tab, verify = nil, nil, 1, 1, nil
+local composing = false
 
 local function label(parent,x,y,w,font)
     local f = parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
     f:SetPoint("TOPLEFT",x,y); f:SetWidth(w); f:SetJustifyH("LEFT")
     return f
-end
-local function button(parent,text,x,y,w,fn)
-    local b = CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    b:SetSize(w,24); b:SetPoint("TOPLEFT",x,y); b:SetText(text); b:SetScript("OnClick",fn)
-    return b
-end
-local function edit(parent,title,x,w,default)
-    label(parent,x,0,w,"GameFontNormalSmall"):SetText(title)
-    local e = CreateFrame("EditBox",nil,parent,"InputBoxTemplate")
-    e:SetPoint("TOPLEFT",x+4,-16); e:SetSize(w-8,24); e:SetAutoFocus(false); e:SetText(default)
-    e:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    return e
 end
 local function progress(j)
     if j.state == "accepted" and not j.confirmed then return "Waiting for crafter acknowledgement" end
@@ -83,6 +73,9 @@ end
 
 function O.Draw()
     if not panel or not panel:IsShown() then return end
+    for i,b in ipairs(panel.tabs) do UI.selectButton(b,i==tab) end
+    panel.picker:SetShown(composing); panel.board:SetShown(not composing)
+    if composing then return end
     local rows = {}
     local collection = tab == 1 and O.board or tab == 2 and O.db.requests or O.db.jobs
     for k,r in pairs(collection) do
@@ -91,15 +84,18 @@ function O.Draw()
     end
     table.sort(rows,function(a,b)
         if a.id == b.id then return a.owner < b.owner end
-        return a.id > b.id
+        local timeA,seqA = a.id:match("^(%d+)%-(%d+)$")
+        local timeB,seqB = b.id:match("^(%d+)%-(%d+)$")
+        if timeA ~= timeB then return tonumber(timeA) > tonumber(timeB) end
+        return tonumber(seqA) > tonumber(seqB)
     end)
     local pages = math.max(1,math.ceil(#rows/4))
     page = math.max(1,math.min(page,pages))
-    if O.focusJob then
+    if O.focusOrder then
         for index,r in ipairs(rows) do
-            if r == O.focusJob then selected,page = r,math.ceil(index/4); break end
+            if r == O.focusOrder then selected,page = r,math.ceil(index/4); break end
         end
-        O.focusJob = nil
+        O.focusOrder = nil
     end
     local seen
     for i,row in ipairs(panel.rows) do
@@ -132,11 +128,16 @@ function O.Draw()
             elseif r.state == "review" then text = verify == r and "I verified it was never sent" or "Review before retry" end
         end
     end
-    panel.action:SetShown(text ~= nil); if text then panel.action:SetText(text) end
-    for i,b in ipairs(panel.tabs) do UI.selectButton(b,i==tab) end
+    panel.action:SetShown(text ~= nil)
+    if text then
+        panel.action:SetText(text)
+        panel.action.menuIcon:SetTexture(tab == 1 and art.claim or tab == 2 and art.remove
+            or r.state == "review" and art.review or r.state == "prepared" and art.mail or art.parcel)
+    end
 end
 
 local function go(i)
+    composing = false
     tab,page,selected,verify,O.notice = i,1,nil,nil,nil
     O.Draw()
 end
@@ -150,40 +151,36 @@ local function build()
     local close = CreateFrame("Button",nil,panel,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() panel:Hide() end)
     panel.tabs, panel.rows = {},{}
-    for i,name in ipairs(tabs) do panel.tabs[i] = button(panel,name,12+(i-1)*146,-40,140,function() go(i) end) end
-    panel.filter = button(panel,"",12,-77,166,function() O.db.knownOnly = not O.db.knownOnly; page=1; O.Draw() end)
-    panel.refresh = button(panel,"",538,-77,136,function()
+    local tabIcons = {art.browse,art.requests,art.crafting}
+    for i,name in ipairs(tabs) do
+        panel.tabs[i] = button(panel,name,12+(i-1)*150,-40,146,function() go(i) end,tabIcons[i])
+    end
+    local board = CreateFrame("Frame",nil,panel)
+    board:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-70); board:SetSize(688,430)
+    panel.board = board
+    panel.filter = button(board,"",12,-7,180,function() O.db.knownOnly = not O.db.knownOnly; page=1; O.Draw() end,art.filter)
+    panel.refresh = button(board,"",532,-7,142,function()
         O.Sync()
         if tab == 1 then showResult(O.Announce(O.refreshText)) else O.Draw() end
+    end,art.refresh)
+    panel.post = button(board,"New request",12,-7,152,function() composing=true; O.Draw() end,art.new)
+    panel.picker = O.CreateRequestPicker(panel,function() go(2) end,function(orders)
+        composing,O.focusOrder = false,orders[#orders]
+        showResult(true,#orders == 1 and "Request posted." or (#orders .. " requests posted, each with its own total COD."))
     end)
-    panel.post = CreateFrame("Frame",nil,panel)
-    panel.post:SetPoint("TOPLEFT",16,-68); panel.post:SetSize(502,51)
-    local item = edit(panel.post,"Item ID or item link",0,191,"")
-    local qty = edit(panel.post,"Quantity",202,68,"1")
-    local gold = edit(panel.post,"Total COD (gold)",282,103,"0")
-    button(panel.post,"Post request",393,-16,112,function()
-        local input, price = item:GetText(),gold:GetText()
-        local id = tonumber(input:match("item:(%d+)") or input:match("^%s*(%d+)%s*$"))
-        local whole, frac = price:match("^(%d+)%.(%d+)$")
-        local copper = price:match("^%d+$") and tonumber(price)*10000
-        if whole and #frac <= 4 then copper = tonumber(whole)*10000 + tonumber(frac .. string.rep("0",4-#frac)) end
-        local r, err = O.Post(id,qty:GetText(),copper)
-        if r then selected,page = r,1; item:ClearFocus(); qty:ClearFocus(); gold:ClearFocus() end
-        showResult(r,err)
-    end)
-    UI.region(panel,12,-126,664,129,"inset")
+    UI.region(board,12,-56,664,129,"inset")
     for i=1,4 do
-        panel.rows[i] = button(panel,"",16,-129-(i-1)*31,656,function(self)
+        panel.rows[i] = button(board,"",16,-59-(i-1)*31,656,function(self)
             selected,verify,O.notice = self.order,nil,nil; O.Draw()
         end)
     end
-    panel.empty = label(panel,24,-146,625)
-    panel.prev = button(panel,"Previous",12,-261,90,function() page=page-1; O.Draw() end)
-    panel.page = label(panel,114,-267,74)
-    panel.next = button(panel,"Next",180,-261,90,function() page=page+1; O.Draw() end)
-    panel.details = label(panel,17,-303,650)
-    panel.action = button(panel,"",14,-431,230,action)
-    panel.notice = label(panel,16,-461,651,"GameFontNormalSmall")
+    panel.empty = label(board,24,-76,625)
+    panel.prev = button(board,"Previous",12,-191,96,function() page=page-1; O.Draw() end,art.previous)
+    panel.page = label(board,119,-197,68)
+    panel.next = button(board,"Next",180,-191,90,function() page=page+1; O.Draw() end,art.next)
+    panel.details = label(board,17,-233,650)
+    panel.action = button(board,"",14,-361,246,action,art.claim)
+    panel.notice = label(board,16,-391,651,"GameFontNormalSmall")
     if UISpecialFrames then table.insert(UISpecialFrames,"ForeverCraftOrdersFrame") end
 end
 
@@ -201,7 +198,7 @@ function O.MailboxReady()
         end
     end
     if ready then
-        O.focusJob = ready
+        O.focusOrder = ready
         O.Open(3)
         run(O.Prepare,ready)
     end

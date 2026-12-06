@@ -127,3 +127,79 @@ buyer.execute("""
     who='Alex Oak'; event('MAIL_INBOX_UPDATE'); assert(request.state=='mailed')
 """)
 print("Four Linen Bags, one 12g COD parcel, first-claim race, offline delivery status, free send, draft preservation and interrupted sends passed.")
+
+shopper = client("Oak Birch")
+shopper.execute("""
+    local function control(text)
+        for _,f in ipairs(FRAMES) do
+            if f.kind=="Button" and f:IsVisible() and f:GetText()==text then return f end
+        end
+    end
+    local function countRequests()
+        local n=0; for _ in pairs(O.db.requests) do n=n+1 end; return n
+    end
+    local np=0
+    for prof,items in pairs(O.Catalog) do
+        np=np+1; assert(#items>0); local ids={}
+        for _,entry in ipairs(items) do
+            assert(type(entry[1])=='number' and not ids[entry[1]] and #entry[2]>0,prof)
+            ids[entry[1]]=true
+        end
+    end
+    assert(np==12 and not next(O.db.recipes))
+    O.Open(2)
+    for _,name in ipairs({'Browse orders','My requests','My crafting','New request','Sync status'}) do
+        assert(control(name).menuIcon.texture and control(name):GetFontString():GetText()==name)
+    end
+    click('New request')
+    for name in pairs(O.Catalog) do assert(control(name).menuIcon.texture) end
+    assert(not ForeverCraftOrdersSearch:IsVisible() and not control('Post request'):IsEnabled())
+    click('Tailoring')
+    assert(control('Next'):IsEnabled()); click('Next'); click('Previous')
+    typeIn(ForeverCraftOrdersSearch,'  LiNeN BaG  '); click('Trainer')
+    assert(control('Linen Bag') and not control('Red Linen Bag'))
+    local bag=control('Linen Bag')
+    GameTooltip={SetOwner=function(self,b) self.owner=b end, GetOwner=function(self) return self.owner end,
+        SetHyperlink=function(self,link) self.link=link end, AddLine=function(self,text) self.hint=text end,
+        Show=function(self) self.visible=true end, Hide=function(self) self.visible=false end}
+    bag:GetScript('OnEnter')(bag)
+    assert(GameTooltip.visible and GameTooltip.link=='item:4238' and GameTooltip.hint:find('total COD'))
+    bag:GetScript('OnLeave')(bag); assert(not GameTooltip.visible)
+    click('Vendor'); assert(control('Red Linen Bag') and not control('Linen Bag'))
+    click('All'); click('Linen Bag'); click('Linen Bag')
+    assert(displayed('Selected items (1)') and control('Linen Bag').selected)
+    typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold1,'12')
+    click('Red Linen Bag'); typeIn(ForeverCraftOrdersGold2,'0.0001')
+    click('Tailoring'); click('First Aid'); typeIn(ForeverCraftOrdersSearch,'Linen Bandage')
+    click('Linen Bandage'); click('Heavy Linen Bandage')
+    assert(displayed('Selected page 2 of 2')); click('Remove'); assert(displayed('Selected items (3)'))
+    typeIn(ForeverCraftOrdersSearch,'[%]'); assert(displayed('No matching items'))
+    click('Back to requests'); click('Browse orders'); click('My requests'); click('New request')
+    assert(ForeverCraftOrdersGold1:GetText()=='12' and ForeverCraftOrdersQuantity1:GetText()=='4')
+    typeIn(ForeverCraftOrdersQuantity1,'13')
+    click('Post 3 requests'); assert(displayed('12 stacks') and countRequests()==0)
+    typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold2,'0.00001')
+    click('Post 3 requests'); assert(displayed('decimal places') and countRequests()==0)
+    typeIn(ForeverCraftOrdersGold2,'0.0001')
+    FACTS[1251]={loading=true}
+    click('Post 3 requests'); assert(displayed('waiting for item data') and countRequests()==0)
+    FACTS[1251]={bind=1}
+    click('Post 3 requests'); assert(displayed('cannot be mailed') and countRequests()==0)
+    FACTS[1251]={name='Linen Bandage'}
+    for i=1,22 do O.db.requests[i]={state='open'} end
+    click('Post 3 requests'); assert(displayed('24 open requests') and countRequests()==22)
+    for i=1,22 do O.db.requests[i]=nil end
+    GetChannelName=function() return 0 end
+    click('Post 3 requests'); assert(displayed('Joining the order channel') and countRequests()==0)
+    GetChannelName=function() return 6 end
+    click('Post 3 requests'); assert(countRequests()==3 and displayed('3 requests posted'))
+    assert(not control('Post 3 requests')); click('New request'); assert(not control('Post request'):IsEnabled())
+    local expected={[4238]={4,120000},[5762]={1,1},[1251]={1,0}}
+    for _,r in pairs(O.db.requests) do
+        assert(r.qty==expected[r.item][1] and r.cod==expected[r.item][2])
+        expected[r.item]=nil
+    end
+    assert(not next(expected) and not O.Known(4238))
+""")
+assert list(wire) == [("Oak Birch", "channel", shopper.globals().O.postText)], list(wire)
+print("Profession-first browsing, source filters, icon controls, selected-item editing and atomic multi-item posting passed.")

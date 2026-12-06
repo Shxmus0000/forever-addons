@@ -4,13 +4,21 @@ Open the noticeboard with `/fco` or the envelope on your minimap. Right-click th
 
 ## Order four bags for 12g
 
-1. In **My requests**, enter the bag's item ID or item link, quantity **4**, and **12** in **Total COD (gold)**. For a Linen Bag use item ID **4238**. Enter **0** for a free order. The total applies to the entire parcel.
+1. Open **My requests → New request → Tailoring**. Search for **Linen Bag** and click it. Enter quantity **4** and **12** in **Total COD (gold)**, then choose **Post request**. Enter **0** for a free order. The total applies to all four bags together.
 2. Stay online until a crafter is confirmed. You can cancel while the request is open. Once a crafter is named, you can log out and collect the parcel later.
 3. On the tailor, open Tailoring once to record learned recipes. In **Browse orders**, press **Refresh orders**. **Recipes I know** narrows the board to recorded recipes from your current professions. Select the request to check the item, quantity, requester, payment and materials, then press **Take order**. Wait for it to appear under **My crafting** before starting.
 4. Supply the materials and craft normally. The job records the crafted quantity and shows **Ready for mailbox** when all four bags are made. Open a mailbox with the unbound bags in inventory. A single ready job prepares automatically in an empty draft. If several jobs are ready, select one and choose **Prepare parcel**.
 5. Choose **Send for 12g total COD** in My crafting. Craft Orders checks the parcel and postage and submits one message. **Mailed** appears after the game confirms the send. The requester can use **Sync status** when the crafter is online again or open their inbox to verify the unopened parcel directly.
 
 Posting and refreshing use player-initiated announcements in the **ForeverCraftOrders** channel. Claims and replies use addon whispers. Guild membership is optional. The requester's online addon awards the first matching claim. Retrying a pending claim asks for the same decision. Open listings age out of the browse view after three minutes. Refresh to see who is still offering work.
+
+## Choose items by profession
+
+Anyone can search the bundled catalogue by item name. Choose **Trainer** for taught recipes and starting profession training, or **Vendor** for recipes sold by merchants. **All** also includes other sources and recipes whose source is undocumented. Click the current profession to choose another. Hover over an item to inspect the game's tooltip.
+
+Select several items to post them together. Each selected item has its own quantity, total COD, crafter and parcel. Click a selected item again to edit its quantity or payment. Switching professions or noticeboard tabs keeps the draft until you post it or reload the UI. A posting error keeps the entire selection for correction.
+
+The bundled English names and mailability checks use the Forever 1.60.1 item data (build 71037). The catalogue combines the [LibProfessionDB Forever tables, version 1.10.1](https://www.curseforge.com/wow/addons/libprofessiondb/files/9653856) with the [Forever Profit recipe export, build 70888](https://github.com/ExcEssIv3/profit/tree/bbf0b653f8c14544e77d261fc2cb8b4606656b69/export). A **Classic record** label identifies trainer or vendor sources known only from older records. Newly recorded mailable outputs from your own profession also appear under **All**. The client checks the selected item's binding and stack size before posting.
 
 ## Mail and pricing
 

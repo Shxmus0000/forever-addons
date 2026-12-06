@@ -92,22 +92,35 @@ function O.Join()
     if JoinTemporaryChannel then JoinTemporaryChannel(O.channel) end
 end
 
-function O.Post(item, qty, cod)
-    local info = O.Item(item)
-    qty, cod = O.Integer(qty, 1, 100000), O.Integer(cod, 0, 100000000)
-    if not info then return nil, "Enter a mailable item ID or link. Try again once its item data loads." end
-    if not qty or qty > info.stack * 12 then return nil, "Choose a quantity that fits in one parcel (12 stacks)." end
-    if not cod then return nil, "Enter a total from zero to 10,000 gold." end
+function O.PostRequests(lines)
+    if #lines == 0 then return nil, "Select an item first." end
     local open = 0
     for _, r in pairs(O.db.requests) do if r.state == "open" then open = open + 1 end end
-    if open >= 24 then return nil, "Close an open request first (24 open requests per character)." end
+    if open + #lines > 24 then return nil, "These items would exceed the limit of 24 open requests." end
+    local orders = {}
+    for _,line in ipairs(lines) do
+        local info, reason = O.Item(line.item)
+        if not info then return nil, (line.name or "Item") .. " — " .. (reason or "unavailable.") end
+        local qty = O.Integer(line.qty, 1, 100000)
+        local cod = O.Integer(line.cod, 0, 100000000)
+        if not qty or qty > info.stack * 12 then return nil, info.name .. " — choose a quantity that fits in one parcel (12 stacks)." end
+        if not cod then return nil, info.name .. " — enter a total from zero to 10,000 gold, with up to four decimal places." end
+        orders[#orders+1] = {owner=O.me, item=line.item, qty=qty, cod=cod, state="open"}
+    end
     local ok, err = O.Announce(O.postText)
     if not ok then return nil, err end
-    O.db.sequence = (O.db.sequence or 0) + 1
-    local id = tostring(time()) .. "-" .. O.db.sequence
-    local r = {id=id, owner=O.me, item=item, qty=qty, cod=cod, state="open"}
-    O.db.requests[id] = r
-    return r
+    local now = time()
+    for _,r in ipairs(orders) do
+        O.db.sequence = (O.db.sequence or 0) + 1
+        r.id = now .. "-" .. O.db.sequence
+        O.db.requests[r.id] = r
+    end
+    return orders
+end
+
+function O.Post(item, qty, cod)
+    local orders, err = O.PostRequests({{item=item, qty=qty, cod=cod}})
+    return orders and orders[1], err
 end
 
 function O.Cancel(r)

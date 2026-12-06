@@ -94,12 +94,13 @@ function displayed(text)
         if f:IsVisible() and f:GetText() and f:GetText():find(text,1,true) then return true end
     end
 end
+function typeIn(box,value)
+    assert(box:IsVisible())
+    box:SetText(value); box:GetScript("OnTextChanged")(box,true)
+end
 function form(price)
-    O.Open(2)
-    local inputs={}
-    for _,f in ipairs(FRAMES) do if f.kind=="EditBox" and f.parent and f.parent.parent==ForeverCraftOrdersFrame then
-        inputs[#inputs+1]=f
-    end end
-    inputs[1]:SetText("4238"); inputs[2]:SetText("4"); inputs[3]:SetText(price)
+    O.Open(2); click("New request"); click("Tailoring")
+    typeIn(ForeverCraftOrdersSearch,"linen bag"); click("Linen Bag")
+    typeIn(ForeverCraftOrdersQuantity1,"4"); typeIn(ForeverCraftOrdersGold1,price)
     click("Post request")
 end
