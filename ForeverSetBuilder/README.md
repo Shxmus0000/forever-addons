@@ -37,6 +37,8 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 
 Click a quest item row in **Gear runs** to set a TomTom or in-game waypoint. **Questgiver** marks a direct pickup. **Entrance** marks the way into a dungeon and shows where to go once inside, including which NPC, object or drop starts the quest. **Patrol** marks a spot along a roaming enemy's route. Hover the waypoint button to read the directions again.
 
+For **Lucky Fishing Hat**, the row shows the Sunday fishing hours in realm time and where to catch Keefer's Angelfish. Once you catch one, click **Turn-in** to pin Fishbot 5000 in Booty Bay.
+
 ### Save a set and shop for it
 
 Open **Saved sets** from the planned gear or **Gear runs + costs**. Enter a name and click **Save current set** to keep a snapshot of the pieces, suffix targets, enchants and outstanding purchases. **Load saved gear** restores those picks in the planner and checks current eligibility. Changing the active plan leaves the snapshot available.

@@ -72,5 +72,8 @@ dungeon(97288,"Ruins of Lordaeron","H","Defeat The Baron inside the ruins. Loot 
 
 B.questStarts[7704] = {{"Slag Pit cave","Searing Gorge",1427,49.6,45.7,nil,kind="Cave entrance",
     directions="Classic pickup route: cross the bridge and keep right to the sleeping quarters. During Kill 'Em With Sleep Deprivation, defeat Chambermaid Pillaclencher and loot her ornate pillow."}}
+B.questStarts[8221] = {{"Fishbot 5000","Booty Bay, Stranglethorn Vale",1434,27.3,76.9,nil,kind="Turn-in",
+    event="Stranglethorn Fishing Extravaganza • Sundays 14:00–16:00 realm time",
+    directions="Catch Keefer's Angelfish from a School of Tastyfish on the Savage Coast or the Wild Shore."}}
 B.questStarts[93971] = {{"Cavalry Scout Alturin","Riverglades",2548,55.2,63.7,"H",kind="Patrol",
     directions="Search the road south from the central crossroads toward Farholde Keep. Loot the scouting report from Alturin and use it from your bags."}}

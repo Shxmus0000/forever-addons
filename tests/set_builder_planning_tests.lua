@@ -222,6 +222,24 @@ window.render()
 check(window.summary:GetText()==message,"keep directions through a redraw")
 Click(window.shopping)
 check(not window.summary:GetText():find("Willix"),"clear directions when changing tabs")
+local hat=B.buildSet(B.rankItems(ctx,profile,"PvP"),{[1]=19972})[1]
+check(hat.item.id==19972 and hat.source.quest==8221,"level 19 Hunter can plan the Lucky Fishing Hat")
+window.info.set={[1]=hat}
+Click(window.runs)
+local eventText=row.detail:GetText()
+check(eventText:find("Sundays 14:00–16:00 realm time",1,true) and eventText:find("School of Tastyfish",1,true)
+    and eventText:find("Keefer's Angelfish",1,true) and eventText:find("Wild Shore",1,true),"schedule and fishing instructions on gear row")
+check(row.waypoint:IsShown() and row.waypoint:GetText()=="Turn-in" and eventText:find("Fishbot 5000 • Booty Bay",1,true),
+    "show the turn-in on the hat row")
+local oldTip=GameTooltip
+GameTooltip={SetOwner=function() end,SetText=function() end,AddLine=function(self,text) self.body=text end,Show=function() end}
+row.waypoint:GetScript("OnEnter")(row.waypoint)
+check(GameTooltip.body==eventText,"waypoint tooltip shows the full fishing route")
+GameTooltip=oldTip
+Click(row.waypoint)
+check(marked[1]==1434 and math.abs(marked[2]-.273)<.00001 and math.abs(marked[3]-.769)<.00001
+    and window.summary:GetText()==eventText,"turn-in button pins Fishbot on the Stranglethorn map")
+check(B.questPickup(hat.source,"H")==row.pickup,"same fishing turn-in for both factions")
 window:Hide(); window.info=previousInfo
 TomTom,C_Map,UiMapPoint,C_SuperTrack=oldTom,oldMap,oldPoint,oldTrack
 

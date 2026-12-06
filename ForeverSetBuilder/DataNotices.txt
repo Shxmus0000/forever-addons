@@ -1,4 +1,4 @@
-Forever Set Builder 1.16.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.17.0 | English launch catalogue | 6 December 2026
 
 Item corrections in tools/set_item_updates_71309.json record verified changes
 to the 71037 input. The catalogue audit compared the five primary attributes,
@@ -21,6 +21,13 @@ Malignant Root uses the Alliance-only Rotheap Innards exchange, once per
 character, with a waypoint at Rethiel the Greenwarden in the Wetlands.
 https://forevertwinking.com/items/malignant-root
 https://umbralmarket.com/forever/secrets/malignant-root
+
+The Lucky Fishing Hat route uses the Forever event calendar, coastal School
+of Tastyfish catch reports and Fishbot 5000's observed position in Booty Bay.
+https://foreverdb.net/events/stranglethorn-fishing-extravaganza
+https://www.wowhead.com/forever/item=19805/keefers-angelfish
+https://zephras.com/forever/enUS/npc/15079/
+https://zephras.com/forever/enUS/quest/8221/
 
 QuestRoutes.lua supplements the generated starts with outdoor entrances and
 pickup instructions. Entrance coordinates and starter identities use QuestieDB

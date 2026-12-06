@@ -62,6 +62,7 @@ end
 
 local function routeText(p)
     local title=(p.kind or "Questgiver").." • "..B.pickupLabel(p)
+    if p.event then return table.concat({p.event,p.directions,title},"\n"),title end
     local lines={title}
     if p.approach then lines[#lines+1]=p.approach end
     if p.directions then
@@ -157,8 +158,9 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             if not GameTooltip or not r.pickup then return end
             local tip=B.SuiteUI.beginTooltip(self)
             if not tip then return end
-            B.SuiteUI.tooltipTitle(tip,r.entry.questSource.label,B.menuIcons.quest)
-            B.SuiteUI.tooltipBody(tip,routeText(r.pickup))
+            B.SuiteUI.tooltipTitle(tip,r.pickup.event and r.entry.title or r.entry.questSource.label,B.menuIcons.quest)
+            local directions=routeText(r.pickup)
+            B.SuiteUI.tooltipBody(tip,directions)
             tip:Show()
         end)
         r.waypoint:SetScript("OnLeave",B.SuiteUI.hideTooltip)
@@ -263,8 +265,12 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                     r.pickup=p
                     r.waypoint:SetText(p and p.kind or "Questgiver")
                     r.waypoint.menuIcon:SetTexture(p and p.kind and ((p.kind=="Patrol" or p.kind=="Turn-in") and B.menuIcons.route or B.menuIcons.entrance) or B.menuIcons.quest)
-                    if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
-                    text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
+                    if p and p.event and entry.source==entry.questSource then
+                        text=routeText(p)
+                    else
+                        if entry.source~=entry.questSource then text=text.."\n"..entry.questSource.label end
+                        text=text.."\n"..(p and routeText(p) or "No mapped pickup • "..entry.questSource.label)
+                    end
                     if f.route and f.route.quest==entry.questSource.quest and f.route.key==entry.key then activeRoute=f.route end
                 end
                 r.title:SetWidth(f.tab=="shopping" and 714 or 596)
