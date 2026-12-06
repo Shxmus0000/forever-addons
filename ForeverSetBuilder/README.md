@@ -37,7 +37,7 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 
 Click a quest item row in **Gear runs** to set a TomTom or in-game waypoint. **Questgiver** marks a direct pickup. **Entrance** marks the way into a dungeon and shows where to go once inside, including which NPC, object or drop starts the quest. **Patrol** marks a spot along a roaming enemy's route. Hover the waypoint button to read the directions again.
 
-For **Lucky Fishing Hat**, the row shows the Sunday fishing hours in realm time and where to catch Keefer's Angelfish. Once you catch one, click **Turn-in** to pin Fishbot 5000 in Booty Bay.
+For **Lucky Fishing Hat**, click **Find pool** to pin the closest recorded School of Tastyfish to your current position. Click again after moving to find the closest site from there. Schools appear during the Sunday fishing hours shown on the row. If your position cannot be compared with Stranglethorn, the button marks a starting site near Booty Bay. Once you catch Keefer's Angelfish, click **Turn-in** to switch the waypoint to Fishbot 5000.
 
 ### Save a set and shop for it
 

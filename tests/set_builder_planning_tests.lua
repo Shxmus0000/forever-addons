@@ -214,6 +214,7 @@ window.info={set={[18]={item=single.item,source=source,sources={source}}},ctx=ct
 window:Show(); Click(window.runs)
 local row=window.rows[1]
 check(row.waypoint:GetText()=="Entrance" and row.waypoint.menuIcon.texture==B.menuIcons.entrance,"dungeon button")
+check(not row.fishing:IsShown(),"dungeon quests have no fishing waypoint")
 Click(row.waypoint)
 local message=window.summary:GetText()
 check(marked[1]==1413 and math.abs(marked[2]-.429)<.00001 and math.abs(marked[3]-.902)<.00001,"pin the outdoor entrance")
@@ -236,10 +237,46 @@ GameTooltip={SetOwner=function() end,SetText=function() end,AddLine=function(sel
 row.waypoint:GetScript("OnEnter")(row.waypoint)
 check(GameTooltip.body==eventText,"waypoint tooltip shows the full fishing route")
 GameTooltip=oldTip
+check(row.fishing:IsShown() and row.fishing.menuIcon.texture==B.menuIcons.fishing,"hat row shows the fishing action")
+local playerMap,position=1434,{x=.30,y=.78}
+C_Map.GetBestMapForUnit=function(unit) assert(unit=="player"); return playerMap end
+C_Map.GetPlayerMapPosition=function(map,unit) assert(map==playerMap and unit=="player"); return position end
+local function checkPool(x,y,caption)
+    Click(row.fishing)
+    check(marked[1]==1434 and math.abs(marked[2]-x/100)<.00001 and math.abs(marked[3]-y/100)<.00001
+        and window.summary:GetText():find(caption,1,true),"pool waypoint at "..x..", "..y)
+end
+checkPool(31.68,82.03,"Nearest recorded") -- A raw map-percentage comparison picks the wrong school here.
+position={x=.25,y=.56}
+checkPool(24.92,56.26,"Nearest recorded")
+local oldVector=CreateVector2D
+CreateVector2D=function(x,y) return {x=x,y=y} end
+playerMap=1431
+local playerWorld=0
+C_Map.GetWorldPosFromMapPos=function(map,p)
+    if map==playerMap then return playerWorld,{x=-30,y=110} end
+    return 0,{x=p.x*1500,y=p.y*1000}
+end
+checkPool(19.29,13.81,"Nearest recorded")
+playerWorld=1
+checkPool(26.16,82.46,"Starting site near Booty Bay")
+position=nil
+checkPool(26.16,82.46,"player distance unavailable")
+CreateVector2D=oldVector
 Click(row.waypoint)
 check(marked[1]==1434 and math.abs(marked[2]-.273)<.00001 and math.abs(marked[3]-.769)<.00001
     and window.summary:GetText()==eventText,"turn-in button pins Fishbot on the Stranglethorn map")
 check(B.questPickup(hat.source,"H")==row.pickup,"same fishing turn-in for both factions")
+playerMap,position=1434,{x=.30,y=.78}
+TomTom={AddWaypoint=function(_,map,x,y,opts) marked={map,x,y}; return opts.title end,
+    RemoveWaypoint=function(_,old) removed=old end}
+checkPool(31.68,82.03,"TomTom")
+Click(row.waypoint)
+check(removed:find("School of Tastyfish",1,true) and marked[1]==1434 and math.abs(marked[2]-.273)<.00001
+    and math.abs(marked[3]-.769)<.00001 and window.summary:GetText():find("Fishbot 5000",1,true),
+    "Fishbot turn-in replaces the fishing pin in TomTom")
+Click(window.enchants)
+check(not row.fishing:IsShown(),"recycled hat row hides fishing action in the enchant tab")
 window:Hide(); window.info=previousInfo
 TomTom,C_Map,UiMapPoint,C_SuperTrack=oldTom,oldMap,oldPoint,oldTrack
 

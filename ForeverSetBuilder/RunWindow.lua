@@ -72,22 +72,61 @@ local function routeText(p)
 end
 
 local waypoint
-function B.navigateQuest(source,faction)
-    local p=B.questPickup(source,faction)
-    if not p then return source.label.."\nNo mapped questgiver location is recorded." end
-    local directions,title=routeText(p)
+local function pin(mapID,x,y,directions,title)
     if TomTom and TomTom.AddWaypoint then
         if waypoint and TomTom.RemoveWaypoint then TomTom:RemoveWaypoint(waypoint) end
-        waypoint=TomTom:AddWaypoint(p[3],p[4]/100,p[5]/100,{title=title,persistent=false,
+        waypoint=TomTom:AddWaypoint(mapID,x/100,y/100,{title=title,persistent=false,
             minimap=true,world=true,crazy=true,arrivaldistance=15})
         if waypoint then return "TomTom • "..directions end
     end
     if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
-        and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(p[3])) then
-        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p[3],p[4]/100,p[5]/100))
+        and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(mapID)) then
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID,x/100,y/100))
         if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     end
     return directions
+end
+
+function B.navigateQuest(source,faction)
+    local p=B.questPickup(source,faction)
+    if not p then return source.label.."\nNo mapped questgiver location is recorded." end
+    local directions,title=routeText(p)
+    return pin(p[3],p[4],p[5],directions,title)
+end
+
+local function nearestPool(route)
+    local map=C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local pos=map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map,"player")
+    if not pos or (pos.x==0 and pos.y==0) then return end
+    local world,origin
+    if map~=route[3] then
+        if not C_Map.GetWorldPosFromMapPos or not CreateVector2D then return end
+        world,origin=C_Map.GetWorldPosFromMapPos(map,pos)
+        if not origin then return end
+    end
+    local best,shortest
+    for _,pool in ipairs(route.pools) do
+        local dx,dy
+        if origin then
+            local poolWorld,point=C_Map.GetWorldPosFromMapPos(route[3],CreateVector2D(pool[1]/100,pool[2]/100))
+            if poolWorld~=world or not point then return end
+            dx,dy=point.x-origin.x,point.y-origin.y
+        else
+            -- Stranglethorn's zone map is 3:2 in world yards.
+            dx,dy=(pool[1]-pos.x*100)*1.5,pool[2]-pos.y*100
+        end
+        local distance=dx*dx+dy*dy
+        if not shortest or distance<shortest then best,shortest=pool,distance end
+    end
+    return best
+end
+
+local function navigateFishing(route)
+    local nearest=nearestPool(route)
+    local pool=nearest or route.pools[1]
+    local title=("School of Tastyfish • Stranglethorn Vale (%.2f, %.2f)"):format(pool[1],pool[2])
+    local hint=nearest and "Nearest recorded pool site" or "Starting site near Booty Bay (player distance unavailable)"
+    return pin(route[3],pool[1],pool[2],hint.."\n"..title.."\n"..route.event,title)
 end
 
 function B.createRunWindow(parent,label,button,surface,onProfession)
@@ -137,11 +176,13 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if f.tab=="runs" then B.refreshAcquiredGear() else render() end
             end
         end)
+        local function showRoute(text)
+            f.route={quest=r.entry.questSource.quest,key=r.entry.key,text=text}
+            f.summary:SetText(f.route.text)
+        end
         local function navigate()
             local s=r.entry and r.entry.questSource
-            if not s then return end
-            f.route={quest=s.quest,key=r.entry.key,text=B.navigateQuest(s,f.info.ctx.faction)}
-            f.summary:SetText(f.route.text)
+            if s then showRoute(B.navigateQuest(s,f.info.ctx.faction)) end
         end
         r:SetScript("OnClick",function()
             local entry=r.entry
@@ -152,6 +193,9 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.title) then return end
             end
             navigate()
+        end)
+        r.fishing=button(r,"Find pool",526,40,110,"fishing",function()
+            if r.pickup and r.pickup.pools then showRoute(navigateFishing(r.pickup)) end
         end)
         r.waypoint=button(r,"Questgiver",640,40,122,"quest",navigate)
         r.waypoint:SetScript("OnEnter",function(self)
@@ -273,6 +317,9 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                     end
                     if f.route and f.route.quest==entry.questSource.quest and f.route.key==entry.key then activeRoute=f.route end
                 end
+                local fishing=f.tab=="runs" and r.pickup and r.pickup.pools~=nil
+                r.fishing:SetShown(fishing)
+                r.detail:SetWidth(fishing and 472 or 507)
                 r.title:SetWidth(f.tab=="shopping" and 714 or 596)
                 r.title:SetText((entry.done and "|cff80d990Done • |r" or "")..entry.title)
                 r.detail:SetText(text)
