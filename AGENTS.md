@@ -7,6 +7,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |
 | Forever Meter | Combat meters, reports and character statistics | `python tests/run_meter_tests.py` |
 | Forever Party Quest | Group quest routes, quest sharing and instance quests | `python tests/run_party_quest_tests.py` |
+| Forever Profession Browser | Recipe and reagent reference inside the native Professions window, optional Forever Profit material quotes | `python tests/run_profession_browser_tests.py` |
 | Forever Profession Plans | Profession leveling routes, materials and training | `python tests/run_profession_plans_tests.py` |
 | Forever Profit | Auction data, shopping, selling and crafting profitability | `python tests/run_tests.py` |
 | Forever Set Builder | Gear, enchants, talent plans, item scores and the live talent guide | `python tests/run_set_builder_tests.py` |

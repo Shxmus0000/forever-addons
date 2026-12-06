@@ -52,6 +52,18 @@ for name in names:
             FP.market.overrides[2320].at=time()-FP.db.settings.maxAge-1
             assert(not orders.Estimate(mats), 'refuse stale material quotes')
         """)
+    if name == "ForeverProfessionBrowser":
+        lua.globals().browser = ns
+        lua.execute("""
+            local recipe = browser.Search(browser.FindBook("Enchanting"), "20034")[1]
+            local oldShard, oldOrb = FP.market.overrides[14344], FP.market.overrides[12811]
+            FP.market.overrides[14344] = {unit=2250, at=time()}
+            FP.market.overrides[12811] = {unit=5000, at=time()}
+            assert(browser.MaterialQuote(browser.Materials(recipe)) == 19000)
+            FP.market.overrides[12811].at = time() - FP.db.settings.maxAge - 1
+            assert(not browser.MaterialQuote(browser.Materials(recipe)))
+            FP.market.overrides[14344], FP.market.overrides[12811] = oldShard, oldOrb
+        """)
 
 lua.globals().names = lua.table_from(names)
 lua.execute("""

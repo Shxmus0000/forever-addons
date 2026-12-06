@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Forever Profession Browser
+## Notes: Browse profession recipes and materials in the Professions window. Use /fpb.
+## Author: Shamus
+## Version: 1.0.0
+## X-Curse-Project-ID: 1856142
+## OptionalDeps: ForeverProfit
+## SavedVariablesPerCharacter: ForeverProfessionBrowserDB
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+
+SuiteUI.lua
+Catalog.lua
+Browser.lua
+Window.lua

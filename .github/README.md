@@ -5,6 +5,7 @@
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
+| Forever Profession Browser | [Forever Profession Browser](https://www.curseforge.com/wow/addons/forever-profession-browser) | [Browse recipes and materials](../ForeverProfessionBrowser/README.md) |
 | Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
 | Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
@@ -16,6 +17,7 @@ Each minimap button opens or closes its main view on left click. Drag a button t
 | Addon | Main view | Right click |
 | --- | --- | --- |
 | Forever Craft Orders | Crafting noticeboard | My crafting |
+| Forever Profession Browser | Profession recipes and materials | Enchanting catalogue |
 | Forever Profit | Auction prices, shopping, sales and crafting margins | Shopping list |
 | Forever Profession Plans | Profession skill targets and material requirements | Current plan’s shopping list |
 | Forever Set Builder | Gear, enchants and talent plans | Live talent guide |
