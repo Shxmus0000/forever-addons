@@ -75,7 +75,13 @@ local function craftTitle(step)
     return "|T" .. texture .. ":18:18|t " .. step.title
 end
 
-local function showRows(rows, reset)
+local function showItemTip(owner)
+    if not owner.itemID then return end
+    local tip = P.SuiteUI.beginTooltip(owner)
+    if tip then tip:SetItemByID(owner.itemID) end
+end
+
+local function showRows(rows, itemIDs, reset)
     local y = 2
     for i, line in ipairs(rows) do
         local text = labels[i]
@@ -83,6 +89,13 @@ local function showRows(rows, reset)
             text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             text:SetJustifyH("LEFT")
             text:SetJustifyV("TOP")
+            local hover = CreateFrame("Frame", nil, page)
+            hover:SetAllPoints(text)
+            hover:EnableMouse(true)
+            hover:SetScript("OnEnter", showItemTip)
+            hover:SetScript("OnLeave", P.SuiteUI.hideTooltip)
+            hover:SetScript("OnHide", P.SuiteUI.hideTooltip)
+            text.hover = hover
             labels[i] = text
         end
         text:ClearAllPoints()
@@ -90,9 +103,14 @@ local function showRows(rows, reset)
         text:SetWidth(page:GetWidth() - 8)
         text:SetText(line)
         text:Show()
+        local hover = text.hover
+        local changed = hover.itemID ~= itemIDs[i]
+        hover.itemID = itemIDs[i]
+        hover:SetShown(hover.itemID ~= nil)
+        if changed and hover.itemID and GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == hover then showItemTip(hover) end
         y = y + math.ceil(text:GetStringHeight()) + 9
     end
-    for i = #rows + 1, #labels do labels[i]:Hide() end
+    for i = #rows + 1, #labels do labels[i]:Hide(); labels[i].hover:Hide() end
     page:SetHeight(math.max(scroll:GetHeight(), y + 4))
     if reset then scroll:SetVerticalScroll(0)
     elseif scroll:GetVerticalScroll() > math.max(0, y - scroll:GetHeight()) then
@@ -123,7 +141,7 @@ local function render(reset)
     local key = planKey(profession, range)
     status:SetText(api and api.Status(key) or state)
     if skipButton then skipButton:SetShown(api.CanSkip(key) and true or false) end
-    local rows = {}
+    local rows, itemIDs = {}, {}
     if first >= range.target then
         rows[1] = green .. "Target reached.|r Choose a higher target to see the next steps."
     elseif tab == "Craft order" then
@@ -139,19 +157,22 @@ local function render(reset)
                 body = body .. "\n" .. green .. "Keep " .. step.keep .. " x " .. P.items[step.output] .. " for later steps.|r"
             end
             rows[#rows + 1] = body
+            itemIDs[#rows] = step.output
         end
     else
         for _, item in ipairs(cost.lines) do
             local price = item.cost and green .. P.Money(item.cost) .. "|r" or amber .. item.source .. "|r"
-            local body = string.format("%d x %s    %s", item.amount, P.items[item.id], price)
+            local getIcon = C_Item and C_Item.GetItemIconByID or GetItemIcon
+            local body = P.SuiteUI.iconText(getIcon and getIcon(item.id), string.format("%d x %s    %s", item.amount, P.items[item.id], price))
             if item.cost then
                 body = body .. "\n" .. muted .. P.Money(math.floor(item.cost / item.amount + 0.5)) .. " each (avg)  /  " .. item.source .. "|r"
             end
             rows[#rows + 1] = body
+            itemIDs[#rows] = item.id
         end
         if #rows == 0 then rows[1] = "This range needs no purchases." end
     end
-    showRows(rows, reset)
+    showRows(rows, itemIDs, reset)
     lastRevision = market.shared and market.shared.priceRevision
     nextAge = GetTime() + 30
     dirty = false
@@ -321,11 +342,11 @@ end
 local function createLauncher()
     P.launcher = P.launcher or P.SuiteUI.launcher({
         title = "Forever Profession Plans", icon = icon, x = 1, y = -1,
-        settings = function() return db end, target = "the skill plan",
+        settings = function() return db end, target = "Skill plan",
         click = function()
             if window and window:IsVisible() then window:Hide() else openPlanner() end
         end,
-        rightTarget = "the plan shopping list", rightClick = function()
+        rightTarget = "Plan shopping list", rightClick = function()
             if openPlanner() then
                 tab = "Shopping list"
                 for key, b in pairs(tabs) do selected(b, key == tab) end

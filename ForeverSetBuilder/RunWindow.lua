@@ -155,12 +155,13 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r.waypoint=button(r,"Questgiver",640,40,122,"quest",navigate)
         r.waypoint:SetScript("OnEnter",function(self)
             if not GameTooltip or not r.pickup then return end
-            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.entry.questSource.label)
-            GameTooltip:AddLine(routeText(r.pickup),1,1,1,true)
-            GameTooltip:Show()
+            local tip=B.SuiteUI.beginTooltip(self)
+            if not tip then return end
+            B.SuiteUI.tooltipTitle(tip,r.entry.questSource.label,B.menuIcons.quest)
+            B.SuiteUI.tooltipBody(tip,routeText(r.pickup))
+            tip:Show()
         end)
-        r.waypoint:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        r.waypoint:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         r.nextEnchant=button(r,"Next enchant",566,42,196,"enchant",function()
             local entry=r.entry
             if not entry or not entry.enchant then return end
@@ -191,17 +192,18 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         r.price:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
         r:SetScript("OnEnter",function()
             if not GameTooltip or not r.entry then return end
-            GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
-            GameTooltip:SetText(r.entry.title)
+            local tip=B.SuiteUI.beginTooltip(r)
+            if not tip then return end
+            B.SuiteUI.tooltipTitle(tip,r.entry.title,r.tooltipIcon)
             if r.entry.id then
                 local planned=r.entry.slot and f.info.set[r.entry.slot]
                 if planned and planned.roll then B.addGearStats(GameTooltip,planned.roll.stats) end
                 B.addItemScore(GameTooltip,r.entry.id,nil,r.entry.slot,planned)
             end
-            GameTooltip:AddLine(r.fullDetail,1,1,1,true)
+            B.SuiteUI.tooltipBody(tip,r.fullDetail)
             GameTooltip:Show()
         end)
-        r:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+        r:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         rows[i]=r
     end
     f.previous=button(f,"Previous",8,414,90,"previous",function() f.page=f.page-1; render() end)
@@ -253,7 +255,8 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if entry.enchant then
                     texture=B.SpellIcon(entry.enchant.spell) or (entry.enchant.kit and B.itemIcon(entry.enchant.kit)) or texture
                 end
-                r.icon:SetTexture(B.itemIcon(entry.id,texture))
+                r.tooltipIcon=B.itemIcon(entry.id,texture)
+                r.icon:SetTexture(r.tooltipIcon)
                 r.waypoint:SetShown(f.tab=="runs" and entry.questSource~=nil)
                 if entry.questSource then
                     local p=B.questPickup(entry.questSource,info.ctx.faction)

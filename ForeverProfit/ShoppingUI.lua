@@ -141,7 +141,7 @@ local function rowFrame(f)
         local id = entry.kind == "recipes" and entry.data.recipe.outputID or entry.data.itemID or entry.data.id
         if id then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show() end
     end)
-    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     return row
 end
 

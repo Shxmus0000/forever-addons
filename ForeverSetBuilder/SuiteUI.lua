@@ -59,6 +59,57 @@ function UI.selectButton(button, selected)
     button:GetFontString():SetTextColor(unpack(selected and UI.colors.heading or UI.colors.muted))
 end
 
+-- Use the native tooltip frame so positioning, scale and text remain familiar.
+function UI.iconText(texture, text, size)
+    if not texture or texture == 0 or texture == "" then return text end
+    size = size or 16
+    return "|T" .. texture .. ":" .. size .. ":" .. size .. ":0:0:64:64:4:60:4:60|t " .. text
+end
+
+function UI.beginTooltip(owner, anchor)
+    local tip = GameTooltip
+    if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
+    tip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+    if tip.ClearHandlerInfo then tip:ClearHandlerInfo() end
+    if tip.ClearLines then tip:ClearLines() end
+    return tip
+end
+
+function UI.tooltipTitle(tip, text, icon)
+    local color = UI.colors.heading
+    tip:SetText(UI.iconText(icon, text, 18), color[1], color[2], color[3], 1, true)
+end
+
+function UI.tooltipBody(tip, text, role)
+    if not text or text == "" then return end
+    local color = UI.colors[role or "body"]
+    tip:AddLine(text, color[1], color[2], color[3], true)
+end
+
+function UI.tooltipRow(tip, label, value, labelColor, valueColor)
+    labelColor = labelColor or UI.colors.muted
+    tip:AddDoubleLine(label, value, labelColor[1], labelColor[2], labelColor[3], unpack(valueColor or UI.colors.body))
+end
+
+-- Both native item contributors may offer Shift details on the same planner card.
+function UI.detailsHint(tip)
+    if tip.foreverDetailsHint then return end
+    if tip.HookScript then
+        if not tip.foreverHintHooked then
+            local function clear(self) self.foreverDetailsHint = nil end
+            tip:HookScript("OnTooltipCleared", clear)
+            tip:HookScript("OnHide", clear)
+            tip.foreverHintHooked = true
+        end
+        tip.foreverDetailsHint = true
+    end
+    UI.tooltipBody(tip, "Hold Shift for full breakdown.", "muted")
+end
+
+function UI.hideTooltip(owner)
+    if GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == owner then GameTooltip:Hide() end
+end
+
 local function finite(n)
     return type(n) == "number" and n == n and math.abs(n) < math.huge
 end
@@ -110,7 +161,7 @@ function UI.launcher(options)
         else options.click() end
     end)
     button:SetScript("OnDragStart", function(self)
-        self.dragging = true; GameTooltip:Hide(); drag(); self:SetScript("OnUpdate", drag)
+        self.dragging = true; UI.hideTooltip(self); drag(); self:SetScript("OnUpdate", drag)
     end)
     local function stop(self)
         if self.dragging then self.ignoreClickUntil = GetTime() + .15 end
@@ -120,15 +171,16 @@ function UI.launcher(options)
     button:SetScript("OnHide", stop)
     button:SetScript("OnEnter", function(self)
         if self.dragging then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(options.title, unpack(UI.colors.heading))
-        GameTooltip:AddLine("Left click to open or close " .. options.target .. ".", unpack(UI.colors.body))
-        GameTooltip:AddLine("Right click for " .. options.rightTarget .. ".", unpack(UI.colors.body))
-        if options.shiftTarget then GameTooltip:AddLine("Shift-left click for " .. options.shiftTarget .. ".", unpack(UI.colors.body)) end
-        GameTooltip:AddLine("Drag to move around the minimap.", unpack(UI.colors.muted))
-        GameTooltip:Show()
+        local tip = UI.beginTooltip(self, "ANCHOR_LEFT")
+        if not tip then return end
+        UI.tooltipTitle(tip, options.title, options.icon)
+        UI.tooltipRow(tip, "Left click", options.target)
+        UI.tooltipRow(tip, "Right click", options.rightTarget)
+        if options.shiftTarget then UI.tooltipRow(tip, "Shift-left click", options.shiftTarget) end
+        UI.tooltipBody(tip, "Drag to move", "muted")
+        tip:Show()
     end)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnLeave", UI.hideTooltip)
     button.reposition = position
     Minimap:HookScript("OnSizeChanged", position)
     position()

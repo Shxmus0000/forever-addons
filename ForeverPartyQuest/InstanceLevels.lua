@@ -97,7 +97,7 @@ function Q.InstanceLevelLabel(dungeon)
 end
 
 function Q.InstancePartyLevels(dungeon)
-    local low,high,source=Q.InstanceLevelRange(dungeon)
+    local low,high=Q.InstanceLevelRange(dungeon)
     local below,above,unknown,known,lines=0,0,0,0,{}
     local roster=Q.roster or {}
     if not next(roster) then roster={[Q.me or "You"]="player"} end
@@ -118,8 +118,7 @@ function Q.InstancePartyLevels(dungeon)
     if low and below>0 and above>0 then summary=below.." below / "..above.." above range" end
     if low and unknown>0 and below==0 and above==0 then summary=known>0 and "Known levels within range" or "Party levels unknown" end
     if unknown>0 then summary=summary.." | "..unknown.." unknown" end
-    local tip=dungeon.name.."\nRecommended: "..Q.InstanceLevelLabel(dungeon).."\n"..(source or "No verified level range available.")..
-        "\n"..table.concat(lines,"\n").."\nSuggested levels only; gear, roles and individual wings also matter."
+    local tip="Recommended: "..Q.InstanceLevelLabel(dungeon).."\n"..table.concat(lines,"\n")
     local color
     if low and below>0 then color="|cffff5555"
     elseif low and unknown==0 and known>0 then

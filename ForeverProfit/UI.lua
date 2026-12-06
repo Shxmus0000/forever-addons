@@ -71,7 +71,7 @@ function FP.NextStepButton(parent, x, y, width)
         FP.ShowHelpTooltip(self, "Turn your crafting plan into gold",
             "Next step guides you through Scan > Buy > Collect > Craft > Sell.\nIt guides AH purchases before sending you to a vendor, then helps you collect and craft.\nStart by adding a recipe to shopping. You stay in control of each purchase and craft.")
     end)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    b:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     return b
 end
 local function money(value, cost)
@@ -434,7 +434,7 @@ local function header(f, title)
                 "Disenchant: expected enchanting-material sale after AH cut minus crafting cost. Yields vary.\n" ..
                 "Best: whichever return is higher. Profitable follows your selected sort. Unpriced DE recipes appear last.\nYour choice is saved.")
         end)
-        f.sort:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.sort:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     else
         label(f, "Scan > Buy > Collect > Craft > Sell", 510, -12, 258, nil, gold):SetJustifyH("RIGHT")
     end
@@ -471,7 +471,7 @@ function FP.CreateRecipePanel(parent, embedded)
         FP.ShowHelpTooltip(self, "Show fresh positive estimates",
             "Shows fresh positive estimates for the selected sort: crafting sales, disenchanting, or the best of both.\nDisenchant yields vary; an enchanter is needed.\nLost deposits are compared separately. A * means failed-listing costs need a deposit quote.")
     end)
-    filter:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    filter:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.filter = filter
     f.professionFilter = button(f, "All professions", 321, -99, 136, function()
         local list, index = FP.ProfessionList(), 0
@@ -503,7 +503,7 @@ function FP.CreateRecipePanel(parent, embedded)
         row.profit:SetWordWrap(false); row.profitBasis:SetWordWrap(false)
         row:SetScript("OnClick", function(self) FP.selectedID = self.result.recipe.id; FP.Refresh() end)
         row:SetScript("OnEnter", function(self) if self.result.recipe.outputID then tooltipItem(self, self.result.recipe.outputID) end end)
-        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         f.rows[i] = row
     end
     f.empty = label(f, "", 24, -230, 420, "GameFontHighlight")
@@ -627,8 +627,8 @@ function FP.CreateLauncher()
     FP.launcher = FP.launcher or FP.SuiteUI.launcher({
         title = "Forever Profit", icon = FP.Icons.logo, x = -1, y = 1,
         settings = function() return FP.db.settings end,
-        target = "the workspace", click = FP.Toggle,
-        rightTarget = "the shopping list", rightClick = function() FP.Navigate("shopping", nil, true) end,
-        shiftTarget = "the disenchant queue", shiftClick = function() FP.ShowDisenchantQueue() end,
+        target = "Workspace", click = FP.Toggle,
+        rightTarget = "Shopping list", rightClick = function() FP.Navigate("shopping", nil, true) end,
+        shiftTarget = "Disenchant queue", shiftClick = function() FP.ShowDisenchantQueue() end,
     })
 end

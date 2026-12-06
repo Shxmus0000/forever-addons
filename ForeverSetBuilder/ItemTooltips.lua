@@ -67,7 +67,7 @@ end
 local function itemFromClient(id,link)
     local inv=C_Item.GetItemInventoryTypeByID(id)
     if not readable(inv) or inv==nil then return nil,"Item data unavailable" end
-    if not B.inventorySlots[inv] then return nil,"N/A · Non-equipment or unscored slot" end
+    if not B.inventorySlots[inv] then return nil end
     local _,_,_,ilvl,level,_,_,_,_,_,_,cls,sub=C_Item.GetItemInfo(link)
     if not readable(ilvl,level,cls,sub) or not ilvl or not level or not cls or not sub then
         return nil,"Item data unavailable"
@@ -111,7 +111,7 @@ end
 
 local function scoreText(id,link,slot,row,name)
     local context=B.tooltipPlan()
-    if not context then return "Character data unavailable" end
+    if not context then return end
     if row then return formatScore(row.score,context) end
     local item=byID[id]
     local clean,variant=itemVariant(id,link)
@@ -122,7 +122,7 @@ local function scoreText(id,link,slot,row,name)
         roll,note,needsData=tooltipRoll(item,context,clean,variant,name)
     else
         item,note=itemFromClient(id,clean)
-        if not item then return note,note=="Item data unavailable" end
+        if not item then return nil,note=="Item data unavailable" end
         note="Stat estimate"
     end
     local best
@@ -147,7 +147,7 @@ end
 
 function B.addItemScore(tooltip,id,link,slot,row,name)
     local text,needsData=scoreText(id,link,slot,row,name)
-    tooltip:AddLine("Set Builder score  "..text,gold[1],gold[2],gold[3],true)
+    if text then tooltip:AddLine("Set Builder score  "..text,gold[1],gold[2],gold[3],true) end
     return needsData
 end
 
@@ -212,6 +212,7 @@ local function onItemTooltip(tooltip,data)
     local appended=readableTable(info) and readable(info.append) and info.append
     local row=not appended and B.tooltipPlanRow(tooltip,id)
     if B.addItemScore(tooltip,id,link,slot,row,name) then refreshWhenLoaded(tooltip,data,id) end
+    if row then B.addPlanDetails(tooltip,row,name or (tooltip.GetItem and tooltip:GetItem())) end
 end
 
 if TooltipDataProcessor and Enum.TooltipDataType then

@@ -147,12 +147,14 @@ function Q.CreateTalentControls(f)
     f.legacy:RegisterForClicks("LeftButtonUp","RightButtonUp")
     f.legacy.menuIcon:SetTexture(Q.SpellIcon(1225474) or 132222)
     f.legacy:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Legacy Talented")
-        GameTooltip:AddLine("Left-click to preview another rank. Right-click to use your character's learned rank.",1,1,1,true)
-        GameTooltip:Show()
+        local tip=Q.SuiteUI.beginTooltip(self)
+        if not tip then return end
+        Q.SuiteUI.tooltipTitle(tip,"Legacy Talented")
+        Q.SuiteUI.tooltipRow(tip,"Left click","Preview another rank")
+        Q.SuiteUI.tooltipRow(tip,"Right click","Use learned rank")
+        tip:Show()
     end)
-    f.legacy:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    f.legacy:SetScript("OnLeave",Q.SuiteUI.hideTooltip)
     f.reference=button(planning,"Role reference",612,150,"reference",function()
         local p=selection(f)
         if p then f.source:SetText(p.build.source); f.source:Show(); f.source:SetFocus(); f.source:HighlightText() end
@@ -207,7 +209,7 @@ function Q.TalentRows(f)
         for _, build in ipairs(c and c.builds or {}) do
             local id=build.id
             rows[#rows+1]={title=build.name,icon=Q.BuildIcon(Q.TalentPlan(f.talentClass,id)),status=build.spec,detail="Click for allocation and spending order; Follow spec "..f.talentSpec.." saves this guide.",
-                tip=build.name.."\nSource: "..build.source,action=function() f.talentBuild=id; f.offset=0 end}
+                tip="Source: "..build.source,action=function() f.talentBuild=id; f.offset=0 end}
         end
     else
         local level=p.level or f.talentLevel or math.min(60,Q.playerLevel())
@@ -216,7 +218,7 @@ function Q.TalentRows(f)
         if not f.talentControls.level:HasFocus() then f.talentControls.level:SetText(tostring(level)) end
         rows[#rows+1]={title=p.build.name,icon=Q.BuildIcon(p),status="Level "..level,
             detail=("%d %s • %s"):format(points,points==1 and "point" or "points",table.concat(totals," / ")),
-            tip=p.build.name.."\n"..p.build.source.."\nCompendium: "..Q.TalentData.url}
+            tip=p.build.source}
         if not info.ctx.foreign and followed==p and f.talentSpec==active then
             rows[#rows+1]={title=advice.state=="respec" and "|cffff8877Respec needed|r" or advice.state=="undo" and "|cffffd46dUndo pending changes|r" or "Live guidance",
                 icon=advice.next and Q.TalentIcon(p,advice.next) or Q.BuildIcon(p),status=advice.state,detail=advice.message,tip=advice.message}
@@ -226,14 +228,14 @@ function Q.TalentRows(f)
             for i,t in ipairs(p.sequence) do
                 counts[t[1]]=(counts[t[1]] or 0)+1
                 rows[#rows+1]={title=(p.level and "Point "..i or "Level "..(i+9-legacy)).." • "..t[2],icon=Q.TalentIcon(p,t),status=counts[t[1]].."/"..t[4],
-                    tip=t[2].."\nFinal build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
+                    tip="Final build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
                     detail=p.data.trees[t[3]+1]..(i<=points and " | Included in preview" or " | Later point")}
             end
         else
             for _, t in ipairs(p.data.talents) do
                 if (p.target[t[1]] or 0)>0 then
                     rows[#rows+1]={title=t[2],icon=Q.TalentIcon(p,t),status=(ranks[t[1]] or 0).."/"..t[4],
-                        tip=t[2].."\nFinal build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
+                        tip="Final build: "..p.target[t[1]].."/"..t[4].."\n"..p.build.name,
                         detail=p.data.trees[t[3]+1].." | Final build: "..p.target[t[1]].."/"..t[4]}
                 end
             end
@@ -265,9 +267,7 @@ local function appendTalentTip(target)
     if not tip or not GameTooltip or not GameTooltip:IsOwned(target) then return end
     -- Talent buttons are pooled; reject metadata for a recycled node.
     if target.GetNodeID and target:GetNodeID()~=tip.nodeID then return end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Forever Set Builder - "..tip.build, .88,.73,.44, true)
-    GameTooltip:AddLine("Final build: "..tip.rank.."/"..tip.maximum,1,1,1)
+    Q.SuiteUI.tooltipRow(GameTooltip, tip.build, "Final rank  "..tip.rank.."/"..tip.maximum)
     GameTooltip:Show()
 end
 
@@ -287,7 +287,7 @@ function Q.RefreshTalentOverlay()
     overlay.title:SetText("Forever Set Builder - Spec "..(Q.ActiveTalentSpec() or "?").." - "..advice.plan.build.name)
     overlay.text:SetText(advice.message)
     overlay.text:SetTextColor(advice.state=="respec" and 1 or .85,advice.state=="respec" and .45 or .95,.75)
-    overlay.tip=advice.message.."\nBlue: next point. Red: remaining build talents. Hover for final rank."
+    overlay.tip=advice.plan.build.name
     if advice.live and native.GetTalentButtonByNodeID then
         Q.talentBorders=Q.talentBorders or {}
         for code,rank in pairs(advice.plan.target) do
@@ -328,8 +328,15 @@ function Q.HookTalentWindow()
     overlay.title=label(overlay,41,-9,549,"GameFontNormal")
     overlay.text=label(overlay,10,-35,580); overlay.text:SetWordWrap(true); overlay.text:SetHeight(48)
     overlay:EnableMouse(true)
-    overlay:SetScript("OnEnter",function(self) GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText(self.tip or "",1,1,1,1,true); GameTooltip:Show() end)
-    overlay:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    overlay:SetScript("OnEnter",function(self)
+        local tip=Q.SuiteUI.beginTooltip(self)
+        if not tip then return end
+        Q.SuiteUI.tooltipTitle(tip,self.tip)
+        Q.SuiteUI.tooltipRow(tip,"Blue outline","Next talent point")
+        Q.SuiteUI.tooltipRow(tip,"Red outline","Remaining planned ranks")
+        tip:Show()
+    end)
+    overlay:SetScript("OnLeave",Q.SuiteUI.hideTooltip)
     local elapsed = 0
     native:HookScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
@@ -394,11 +401,13 @@ function Q.CreateGuide(parent,read,change)
         end)
         row:SetScript("OnEnter", function(self)
             if not self.entry then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.entry.tip or self.entry.detail or self.entry.title, 1, 1, 1, 1, true)
-            GameTooltip:Show()
+            local tip=Q.SuiteUI.beginTooltip(self)
+            if not tip then return end
+            Q.SuiteUI.tooltipTitle(tip,self.entry.title,self.entry.icon)
+            Q.SuiteUI.tooltipBody(tip,self.entry.tip or self.entry.detail)
+            tip:Show()
         end)
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row:SetScript("OnLeave", Q.SuiteUI.hideTooltip)
         f.rows[i] = row
     end
     local footer = CreateFrame("Frame", nil, f)

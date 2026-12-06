@@ -47,8 +47,10 @@ lua.execute("""
         local _, parent, _, x, y = b:GetPoint(1)
         assert(parent == Minimap and b:GetWidth() == 31 and b:GetHeight() == 31)
         b:GetScript("OnEnter")(b)
-        assert(GameTooltip.title and GameTooltip.lines[1]:find("Left click") and GameTooltip.lines[2]:find("Right click"))
+        assert(GameTooltip.title:find("|T", 1, true) and GameTooltip.lines["Left click"] and GameTooltip.lines["Right click"])
+        assert((GameTooltip.lines["Shift-left click"] ~= nil) == (name == "ForeverProfit"))
         assert(GameTooltip.lines[#GameTooltip.lines]:find("Drag")); b:GetScript("OnLeave")(b)
+        assert(not GameTooltip.shown)
         assert(b.icon:GetWidth() == 17 and b.border:GetWidth() == 53)
         assert(b.border.texture == "Interface\\\\Minimap\\\\MiniMap-TrackingBorder")
         for _, p in ipairs(old) do assert((p.x-x)^2 + (p.y-y)^2 > 31^2, 'overlapping defaults') end
@@ -101,4 +103,5 @@ lua.execute("""
     SlashCmdList.FOREVERPARTYQUEST("talents")
     assert(talents:IsVisible(), 'Party Quest shortcut opens the Set Builder talent step')
 """)
+lua.execute((tests / "suite_tooltip_tests.lua").read_text("utf-8"), name="suite_tooltip_tests.lua")
 print("Verified five distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")

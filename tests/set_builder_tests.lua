@@ -132,6 +132,12 @@ do
         end
         check(count==1,"one score on cached and uncached planner card")
     end
+    local oldShift=IsShiftKeyDown
+    IsShiftKeyDown=function() return true end
+    tip.loading=false
+    gear:GetScript("OnEnter")(gear)
+    check(table.concat(tip.lines,"\n"):find("Why this score",1,true),"Shift expands the planner explanation")
+    IsShiftKeyDown=oldShift
     local original=gear.row
     local cloak
     for _,item in ipairs(B.items) do if item.id==8215 then cloak=item; break end end
@@ -143,7 +149,7 @@ do
         gear:GetScript("OnEnter")(gear)
         check(tip.link=="item:8215::::::::::::1:12733","native tooltip receives the specific Forever bonus")
         if displayed~="Wild Leather Cloak of Power" then
-            check(tip.lines[1]:find("Wild Leather Cloak of Power",1,true) and
+            check(table.concat(tip.lines,"\n"):find("Wild Leather Cloak of Power",1,true) and
                 table.concat(tip.lines,"\n"):find("+24 Attack power",1,true),"base-only or uncached tooltip shows rolled stats")
         end
     end

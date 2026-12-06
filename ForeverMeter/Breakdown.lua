@@ -23,7 +23,7 @@ local function newTooltip()
     tip.context = Meter.label(tip)
     tip.context:SetPoint("TOPLEFT", 9, -28)
     tip.context:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -9, -28)
-    tip.context:SetTextColor(0.73, 0.83, 0.84)
+    tip.context:SetTextColor(unpack(Meter.SuiteUI.colors.muted))
     tip.ability = Meter.label(tip, "GameFontNormalSmall")
     tip.ability:SetPoint("TOPLEFT", 9, -49)
     tip.amount = rightColumn(tip, 121, -49, 82, "GameFontNormalSmall")
@@ -34,7 +34,7 @@ local function newTooltip()
     tip.message:SetPoint("TOPLEFT", 9, -TOP - 3)
     tip.hint = Meter.label(tip)
     tip.hint:SetPoint("BOTTOMLEFT", 9, 8)
-    tip.hint:SetTextColor(0.73, 0.83, 0.84)
+    tip.hint:SetTextColor(unpack(Meter.SuiteUI.colors.muted))
     tip.rows = {}
     return tip
 end

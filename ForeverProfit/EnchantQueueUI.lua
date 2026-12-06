@@ -32,7 +32,7 @@ function FP.ShowEnchantQueue(page, quantity)
             row:SetScript("OnEnter", function(self)
                 if self.data and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT");GameTooltip:SetHyperlink(self.data.link);GameTooltip:Show() end
             end)
-            row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
             f.rows[i] = row
         end
         f.empty = FP.Label(f, "", 20, -159, 580, nil, FP.Palette.muted)
@@ -52,7 +52,7 @@ function FP.ShowEnchantQueue(page, quantity)
         f.replace:SetScript("OnEnter", function(self)
             FP.ShowHelpTooltip(self, "One click per enchant", "Enchant & replace applies the selected recipe and confirms its replacement prompt in that same click. Each application consumes materials and replaces the old enchant. Binding prompts or later confirmations still need your click. No casts or confirmations run from timers.")
         end)
-        f.replace:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.replace:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         f.message = FP.Label(f, "", 20, -466, 580, nil, FP.Palette.muted)
         f.cast = FP.Button(f, "Enchant next", 20, -518, 280, FP.EnchantQueueNext)
         FP.Emphasize(f.cast)

@@ -502,7 +502,7 @@ Click(restored.rows[1])
 spells.combatSpells[1].combatSpellDetails = {unitName = "Target", amount = 410, isMob = false}
 spells.combatSpells[1].overkillAmount, spells.combatSpells[1].isDeadly = 35, false
 run(restored.rows[1], "OnEnter")
-check(GameTooltip.lines.Overkill == "35" and GameTooltip.lines.Deadly == "No" and GameTooltip.lines["Unit amount"] == "410",
+check(GameTooltip.lines.Overkill == "35" and GameTooltip.lines.Deadly == nil and GameTooltip.lines["Unit amount"] == "410",
     "spell and nested unit fields including false and exact amounts")
 check(not hover:IsShown(), "spell drilldown dismisses player tooltip")
 oldSourceReads = sourceReads

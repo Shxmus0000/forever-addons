@@ -303,7 +303,7 @@ local function attachColumn(s)
                 end
             end)
             header:HookScript("OnLeave", function(self)
-                if self.owner and self.owner.fpProfitState and GameTooltip then GameTooltip:Hide() end
+                if self.owner and self.owner.fpProfitState then FP.SuiteUI.hideTooltip(self) end
             end)
         end
         updateHeaders(s)
@@ -341,7 +341,7 @@ function FP.AttachAuctionSearchFilter()
         end)
         edit:SetScript("OnEnter", function(self) FP.ShowHelpTooltip(self, "Item price range",
             "Minimum / maximum browse price per item, in gold. For example, 0.50 is 50 silver and 0.0001 is 1 copper. Blank means no limit. Press Enter to apply. Browse prices can be starting bids; confirm the buyout before purchasing.", "ANCHOR_BOTTOM") end)
-        edit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        edit:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     end
     s.scan = FP.Button(s, "Scan materials", 454, -1, 114, FP.ScanAuctionDisenchantMaterials)
     s.scan:ClearAllPoints(); s.scan:SetPoint("TOPRIGHT", 0, -1)
@@ -350,7 +350,7 @@ function FP.AttachAuctionSearchFilter()
     s.check:SetScript("OnClick", function(self) FP.SetAuctionDisenchantProfit(self:GetChecked()) end)
     for _, control in ipairs({s.check, s.scan}) do
         control:SetScript("OnEnter", function(self) FP.ShowHelpTooltip(self, "Disenchant profit", help, "ANCHOR_BOTTOM") end)
-        control:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        control:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     end
     -- Preserve the native bottom/right anchors and make space for the filter row.
     local points = {}

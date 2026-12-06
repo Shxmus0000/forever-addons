@@ -57,14 +57,32 @@ local function qualityText(row)
     return color and "|c"..color.hex:gsub("^|c","")..name.."|r" or name
 end
 
-local function hideTip()
-    if GameTooltip then GameTooltip:Hide() end
-end
-
 function B.tooltipPlanRow(tooltip,id)
     if tooltip~=GameTooltip or not tooltip.GetOwner then return end
     local owner=tooltip:GetOwner()
     if gearTipOwners[owner] and owner.row and owner.row.item.id==id then return owner.row end
+end
+
+function B.addPlanDetails(tip, row, displayed)
+    local ui = B.SuiteUI
+    local expanded = IsShiftKeyDown and IsShiftKeyDown()
+    if row.roll and row.roll.name and displayed == row.item.name then
+        ui.tooltipBody(tip, B.gearItemName(row), "heading")
+        B.addGearStats(tip,row.roll.stats)
+    end
+    ui.tooltipBody(tip, row.source.label)
+    if row.item.gate then ui.tooltipBody(tip, "Requires "..row.item.gate) end
+    if row.enchant then
+        ui.tooltipBody(tip, "Enchant: "..B.enchantLabel(row.enchant))
+    end
+    if not expanded then ui.detailsHint(tip); return end
+    if row.roll and row.roll.name then ui.tooltipBody(tip, "Target random suffix: "..row.roll.name) end
+    for _, source in ipairs(row.sources) do
+        if source ~= row.source then ui.tooltipBody(tip, source.label, "muted") end
+    end
+    if row.enchant then ui.tooltipBody(tip, row.enchant.route, "muted") end
+    ui.tooltipBody(tip, "Why this score", "heading")
+    for _, line in ipairs(B.scoreExplanation(row, lists.context, set)) do ui.tooltipBody(tip, line, "muted") end
 end
 
 local function showTip(owner,row,loaded)
@@ -73,11 +91,13 @@ local function showTip(owner,row,loaded)
     local link=B.itemString(row.item.id,row.roll and row.roll.bonusID)
     GameTooltip:SetHyperlink(link)
     local displayed=GameTooltip:GetItem()
-    if not displayed or (row.roll and row.roll.name and displayed==row.item.name) then
-        GameTooltip:SetText(qualityText(row))
+    if not displayed then
+        if not B.SuiteUI.beginTooltip(owner) then return end
+        B.SuiteUI.tooltipTitle(GameTooltip, qualityText(row), B.itemIcon(row.item.id, row.item.icon))
         B.addGearStats(GameTooltip,row.item.stats)
         if row.roll then B.addGearStats(GameTooltip,row.roll.stats) end
         B.addItemScore(GameTooltip,row.item.id,nil,nil,row)
+        B.addPlanDetails(GameTooltip,row)
         if not loaded and Item and Item.CreateFromItemID then
             local item=Item:CreateFromItemID(row.item.id)
             if not item:IsItemDataCached() then
@@ -87,24 +107,6 @@ local function showTip(owner,row,loaded)
             end
         end
     end
-    GameTooltip:AddLine(" ")
-    if row.roll and row.roll.name then
-        GameTooltip:AddLine("Target random suffix: "..row.roll.name,1,.8,.4,true)
-    end
-    GameTooltip:AddLine("Where to get it",unpack(gold))
-    GameTooltip:AddLine(row.source.label,1,1,1,true)
-    for _,s in ipairs(row.sources) do
-        if s~=row.source then GameTooltip:AddLine(s.label,.78,.82,.85,true) end
-    end
-    if row.item.gate then GameTooltip:AddLine("Requires "..row.item.gate,1,.76,.4,true) end
-    if row.enchant then
-        GameTooltip:AddLine("Recommended enchant",unpack(gold))
-        GameTooltip:AddLine(B.enchantLabel(row.enchant),1,1,1,true)
-        GameTooltip:AddLine(row.enchant.route,.78,.82,.85,true)
-    end
-    GameTooltip:AddLine("Why this score",unpack(gold))
-    for _,line in ipairs(B.scoreExplanation(row,lists.context,set)) do GameTooltip:AddLine(line,.78,.82,.85,true) end
-    GameTooltip:AddLine("Weighted planning estimate; unmodeled effects can change the best choice.",1,.76,.4,true)
     GameTooltip:Show()
 end
 
@@ -380,7 +382,7 @@ local function createPanel()
             slot=index; page=1; picker:Hide(); if lists then draw() end
         end)
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
-        b:SetScript("OnLeave",hideTip)
+        b:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         buttons[index]=b
         gearTipOwners[b]=true
     end
@@ -426,7 +428,7 @@ local function createPanel()
             draw()
         end)
         card:SetScript("OnEnter",function(self) showTip(self,self.row) end)
-        card:SetScript("OnLeave",hideTip)
+        card:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         cards[i]=card
         gearTipOwners[card]=true
     end
@@ -582,7 +584,10 @@ local function createPanel()
         panel.runWindow:Hide()
         panel.wizard.setStep(1)
     end)
-    panel:SetScript("OnHide",function() hideTip(); classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
+    panel:SetScript("OnHide",function()
+        local owner=GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
+        if gearTipOwners[owner] then B.SuiteUI.hideTooltip(owner) end
+        classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
 end
 
 function B.openTalentStep()
@@ -609,8 +614,8 @@ local function makeLauncher()
     end
     launcher = launcher or B.SuiteUI.launcher({
         title = "Forever Set Builder", icon = "Interface\\Icons\\INV_Chest_Plate04", x = -1, y = 0,
-        settings = function() return ForeverSetBuilderDB end, target = "the set planner", click = B.toggle,
-        rightTarget = "the live talent guide", rightClick = B.OpenTalents,
+        settings = function() return ForeverSetBuilderDB end, target = "Set planner", click = B.toggle,
+        rightTarget = "Live talent guide", rightClick = B.OpenTalents,
     })
 end
 
@@ -631,12 +636,20 @@ local events=CreateFrame("Frame")
 local pending=false
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
+events:RegisterEvent("MODIFIER_STATE_CHANGED")
 for _,ev in ipairs({"PLAYER_LEVEL_UP","PLAYER_EQUIPMENT_CHANGED","PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED",
     "TRAIT_CONFIG_LIST_UPDATED","TRAIT_CONFIG_UPDATED","QUEST_TURNED_IN","SKILL_LINES_CHANGED","PLAYER_ENTERING_WORLD",
     "BAG_UPDATE_DELAYED","BANKFRAME_CLOSED"}) do
     events:RegisterEvent(ev)
 end
-events:SetScript("OnEvent",function(_,event)
+events:SetScript("OnEvent",function(_,event,key)
+    if event=="MODIFIER_STATE_CHANGED" then
+        if (key=="LSHIFT" or key=="RSHIFT") and GameTooltip and GameTooltip:IsShown() and not GameTooltip:IsForbidden() then
+            local owner=GameTooltip:GetOwner()
+            if gearTipOwners[owner] then showTip(owner,owner.row) end
+        end
+        return
+    end
     if event=="PLAYER_LOGOUT" then B.shareSavedSets(); return end
     if event~="BAG_UPDATE_DELAYED" and event~="BANKFRAME_CLOSED" and event~="QUEST_TURNED_IN" then closedPlan=nil end
     if (event=="ACTIVE_TALENT_GROUP_CHANGED" or event=="PLAYER_ENTERING_WORLD") and ForeverSetBuilderDB then

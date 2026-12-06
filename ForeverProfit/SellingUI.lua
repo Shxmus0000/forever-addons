@@ -11,7 +11,7 @@ local function potentialHelp(parent, label)
             "\nBid-only listings use the displayed bid amount. Unpriced listings are excluded; + refunds means some deposits were not recorded." ..
             "\nUnsold items are not money on its way. Sold payments and gold last seen in your mailbox are shown separately.")
     end)
-    help:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    help:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     return help
 end
 
@@ -28,7 +28,7 @@ local function combinedHelp(parent, label)
             "\nTotal incl. bags = Combined + this character's carried gold. Bag items and alt gold are not included." ..
             "\nThese estimates assume active listings sell. Partial totals add only known amounts; cached data is last seen. Unrecorded deposit refunds are extra.")
     end)
-    help:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    help:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     return help
 end
 
@@ -133,7 +133,7 @@ function FP.CreateSellingPanel(ah, embedded)
         FP.ShowHelpTooltip(self, "Cancel all active auctions",
             "Review all this character's active auctions across every page and item type, including auctions hidden by the current view. The review shows fees and recorded deposits lost. Sold listings are excluded.")
     end)
-    f.cancelActive:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.cancelActive:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.inventory = FP.TabButton(f, "Items in bags", 12, -39, 130, function() FP.ShowSellingTools("inventory") end)
     f.listed = FP.TabButton(f, "Listed auctions", 150, -39, 135, function() FP.ShowSellingTools("listed") end)
     f.scan = FP.Button(f, "Scan prices", 294, -39, 131, function()
@@ -345,25 +345,35 @@ end
 local function sideTooltip(frame, row, listed)
     if not row or not GameTooltip then return end
     local lines = {}
-    if listed then
+    local expanded = FP.Call(IsShiftKeyDown) == true
+    if listed and expanded then
         lines = FP.TooltipFromText(listedDetails(row))
+    elseif listed then
+        FP.TooltipSection(lines, FP.ItemLabel(row.auction.itemKey.itemID))
+        FP.TooltipNote(lines, row.status, "body")
+        if row.unit then FP.TooltipRow(lines, "Your price / item", FP.MoneyText(row.unit)) end
+        if row.lowest then FP.TooltipRow(lines, "Lowest competitor", FP.MoneyText(row.lowest)) end
+        FP.TooltipNote(lines, row.checkReason, "warning")
     else
         FP.TooltipSection(lines, FP.ItemLabel(row.itemID, nil, row.link))
         FP.TooltipRow(lines, "Selling advice", FP.ColorText(row.essenceAdvice or row.advice, adviceRole[row.advice]))
         FP.TooltipNote(lines, row.reason)
-        FP.TooltipSection(lines, "Sale values / per item")
-        FP.TooltipRow(lines, "AH / item", FP.MoneyText(row.price))
-        FP.TooltipRow(lines, "Vendor / item", FP.MoneyText(row.vendor, "vendor"))
-        for _, line in ipairs(FP.EssenceTooltipLines(row.essence, true)) do lines[#lines + 1] = line end
+        if row.price then FP.TooltipRow(lines, "AH / item", FP.MoneyText(row.price)) end
+        if row.vendor and (expanded or row.advice == "Vendor") then
+            FP.TooltipRow(lines, "Vendor / item", FP.MoneyText(row.vendor, "vendor"))
+        end
+        if expanded then
+            for _, line in ipairs(FP.EssenceTooltipLines(row.essence, true)) do lines[#lines + 1] = line end
+        end
         if row.disenchant then
             local estimate, reason = FP.DisenchantEstimate(row.key, row.link, FP.DisenchantMarketPrice)
-            local details = FP.DisenchantTooltipLines(estimate, reason, {compact = true, expanded = FP.Call(IsShiftKeyDown) == true})
+            local details = FP.DisenchantTooltipLines(estimate, reason, {compact = true, expanded = expanded})
             if details[1] then details[1].gap = true end
             for _, line in ipairs(details) do lines[#lines + 1] = line end
         end
         FP.TooltipNote(lines, row.count .. " in bags. Click to prepare the native Sell form.")
-        lines[#lines].gap = true
     end
+    if not expanded and (listed or row.disenchant or row.essence) then FP.TooltipNote(lines, "Hold Shift for full breakdown.") end
     FP.ShowTooltip(frame, lines, "ANCHOR_LEFT")
 end
 
@@ -449,8 +459,9 @@ local function createSellSide(ah)
                 if tools then tools.selected = side.selected; FP.Refresh() end
             else FP.OpenSaleItem(data.identity); FP.RenderSellSideRows(side) end
         end)
+        row.fpShiftDetails = true
         row:SetScript("OnEnter", function(self) sideTooltip(self, self.data, side.isListed) end)
-        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         side.rows[i] = row
     end
     side.scrollbar = CreateFrame("Slider", nil, side, "BackdropTemplate")

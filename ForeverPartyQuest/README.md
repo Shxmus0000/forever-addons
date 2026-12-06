@@ -1,4 +1,4 @@
-# Forever Party Quest 0.7.0
+# Forever Party Quest 0.8.0
 
 A **WoW Forever (interface 16001)** addon for questing together. Open it using the **circular map icon beside your minimap**, styled to match Forever Profit and standard addon launchers.
 
@@ -10,7 +10,7 @@ A **WoW Forever (interface 16001)** addon for questing together. Open it using t
 
 Every party member needs **Forever Party Quest**, **Questie**, and **QuestieDB** enabled. **TomTom** is recommended for the navigation arrow. Use the Forever versions of those addons. Questie 12.6.4's interfaces and the current QuestieDB public contract were checked during development.
 
-**Updating:** restart WoW after installing 0.7.0. Saved settings are preserved. Install the same release on every party member for consistent quest eligibility. The protocol remains compatible with 0.2.x/0.3.x/0.4.x/0.5.x, but older clients do not advertise pickups for the entire instance catalog. Version 0.1.0 uses an older sync protocol.
+**Updating:** restart WoW after installing 0.8.0. Saved settings are preserved. Install the same release on every party member for consistent quest eligibility. The protocol remains compatible with 0.2.x/0.3.x/0.4.x/0.5.x, but older clients do not advertise pickups for the entire instance catalog. Version 0.1.0 uses an older sync protocol.
 
 **0.6.0:** the main panel now includes icons on its tabs and rows: class icons, native talent/spell artwork, build icons, quest-action icons and instance artwork when available from the loaded Encounter Journal. Rows use category/class icons when specific artwork cannot be resolved. **Share all** in Group route, Dungeons and Raids queues every natively shareable, non-failed quest in your log for the normal party share API, including quests outside the route. Offers are spaced by 16 seconds so acceptance dialogs have time to finish. **Stop all** cancels the bulk queue. It works with auto-share disabled and with party members who do not have this addon; the game checks each recipient's eligibility, log space and range. Validation: 117 automated tests and four two-client simulations.
 

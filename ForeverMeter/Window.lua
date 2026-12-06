@@ -48,9 +48,7 @@ end
 
 Meter.label, Meter.button = label, button
 
-function Meter.hideTooltip(owner)
-    if GameTooltip and GameTooltip:GetOwner() == owner then GameTooltip:Hide() end
-end
+Meter.hideTooltip = Meter.SuiteUI.hideTooltip
 
 local function position(view)
     local f, s = view.frame, view.saved
@@ -432,10 +430,11 @@ function Meter.createWindow(index, saved)
     v.menu:SetPoint("RIGHT", close, "LEFT", -3, 0)
     v.clear = button(header, "Clear", function() Meter.clearData(v) end)
     v.clear:SetScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_TOP")
-        GameTooltip:SetText("Clear Current, Overall and combat history")
-        GameTooltip:AddLine("Resets WoW's shared combat meter. Character statistics are separate.", 1, 1, 1, true)
-        GameTooltip:Show()
+        local tip = Meter.SuiteUI.beginTooltip(b, "ANCHOR_TOP")
+        if not tip then return end
+        Meter.SuiteUI.tooltipTitle(tip, "Clear combat history")
+        Meter.SuiteUI.tooltipBody(tip, "Resets Current, Overall and saved fights in WoW’s shared meter.")
+        tip:Show()
     end)
     v.clear:SetScript("OnLeave", Meter.hideTooltip)
     v.clear:SetSize(49, 22)

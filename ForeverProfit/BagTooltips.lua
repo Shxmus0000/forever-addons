@@ -110,9 +110,9 @@ function FP.BagTooltipLines(data, expanded)
     local function disenchant()
         if not data.disenchant and data.disenchantEligible ~= true then return end
         local details = FP.DisenchantTooltipLines(data.disenchant, data.disenchantReason,
-            {hasCost = true, cost = data.deCost, basis = data.deBasis, expanded = expanded, compact = not expanded,
+            {hasCost = expanded, cost = data.deCost, basis = data.deBasis, expanded = expanded, compact = not expanded,
                 bound = data.bound, eligible = data.disenchantEligible})
-        details[1].gap = true
+        if expanded and details[1] then details[1].gap = true end
         for _, line in ipairs(details) do lines[#lines + 1] = line end
     end
     local function essence()
@@ -121,20 +121,29 @@ function FP.BagTooltipLines(data, expanded)
     local result, units, settings = data.result, data.outputCount, data.settings
     local estimate = FP.FirstSaleEstimate(result)
     local function perItem(value) return value and value / units end
-    FP.TooltipSection(lines, "Forever Profit / per item")
+    FP.TooltipSection(lines, FP.SuiteUI.iconText(FP.ItemIcon(data.itemID, data.link), "Forever Profit / per item", 18))
     if not expanded then
-        row("AH sale price", data.bound and "Bound: cannot list" or
-            (data.price and (FP.MoneyText(data.price.unit) .. (data.price.stale and " (old)" or "")) or "Not scanned"))
-        row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
-        row(data.basis == "craft" and "Craft cost / item" or "Recorded cost / item", data.cost ~= nil and FP.CostText(data.cost) or "Unknown")
-        lines[#lines].gap = true
-        row("Profit / " .. estimate.basis, signedProfit(perItem(estimate.profit), data.cost))
-        if estimate.stale then note("Old prices; rescan")
-        elseif result.thin or result.unknownDepth then note("Material supply needs checking")
-        elseif estimate.depositPending then note("Failed-listing costs still need a deposit quote") end
+        if not data.bound and data.price then
+            row("AH sale price", FP.MoneyText(data.price.unit) .. (data.price.stale and " (old)" or ""))
+        end
+        if estimate.route == "Vendor" and FP.Positive(data.vendor) then
+            row("Vendor sale", FP.MoneyText(data.vendor, "vendor"))
+        end
+        if data.cost ~= nil then
+            row(data.basis == "craft" and "Craft cost / item" or "Recorded cost / item", FP.CostText(data.cost))
+        end
+        if estimate.profit ~= nil then
+            row("Profit / " .. estimate.basis, FP.ProfitText(perItem(estimate.profit), data.cost))
+            if estimate.stale then note("Estimate uses old prices")
+            elseif result.thin or result.unknownDepth then note("Check material supply") end
+        end
         disenchant()
-        essence()
-        note("Hold Shift for full breakdown.")
+        if data.essence and data.essence.convert then
+            row("Better sale form", FP.ItemLabel(data.essence.outputID,
+                data.essence.outputCount .. "x " .. FP.ItemName(data.essence.outputID)) .. "  " .. FP.ProfitText(data.essence.gain))
+        end
+        if #lines == 1 then return {} end
+        lines[#lines + 1] = {detailsHint = true, label = "Hold Shift for full breakdown."}
         return lines
     end
     row("AH sale price", FP.MoneyText(data.price and data.price.unit) .. (data.bound and " (bound: cannot list)" or ""))
@@ -180,19 +189,17 @@ function FP.BagTooltipLines(data, expanded)
         row("Stack profit / " .. estimate.basis,
             signedProfit(estimate.profit and estimate.profit / units * data.count, data.cost and data.cost * data.count))
     end
-    note("Profit % = profit / cost.")
-    if data.disenchant or data.disenchantEligible == true then disenchant() else note(data.disenchantReason) end
+    if data.disenchant or data.disenchantEligible == true then disenchant()
+    elseif data.disenchantEligible == nil then note(data.disenchantReason) end
     essence()
-    if expanded then
-        if data.basis == "craft" then
-            FP.TooltipSection(lines, "Materials / craft (" .. units .. " output)")
-            for _, input in ipairs(result.lines) do
-                row(FP.ItemLabel(input.itemID, input.quantity .. "x " .. FP.ItemName(input.itemID)), FP.CostText(input.cost))
-            end
+    if data.basis == "craft" then
+        FP.TooltipSection(lines, "Materials / craft (" .. units .. " output)")
+        for _, input in ipairs(result.lines) do
+            row(FP.ItemLabel(input.itemID, input.quantity .. "x " .. FP.ItemName(input.itemID)), FP.CostText(input.cost))
         end
-        FP.TooltipSection(lines, "Stored inventory", "price")
-        note(FP.StockDescription(data.itemID))
-    else note("Hold Shift for material costs and stored inventory.") end
+    end
+    FP.TooltipSection(lines, "Stored inventory", "price")
+    note(FP.StockDescription(data.itemID))
     return lines
 end
 
@@ -213,8 +220,10 @@ local function appendItem(tooltip, itemID, link, count, location, key, context)
     FP.refreshFacts = oldFacts
     if ok then
         tooltip.fpBagAdded, tooltip.fpItemInfo = true, context
-        tooltip:AddLine(" ")
-        FP.AppendTooltipLines(tooltip, lines)
+        if #lines > 0 then
+            tooltip:AddLine(" ")
+            FP.AppendTooltipLines(tooltip, lines)
+        end
     else FP.lastError = tostring(lines) end
     tooltip.fpBuilding = nil
     return ok

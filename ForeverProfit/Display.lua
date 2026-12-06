@@ -18,8 +18,7 @@ end
 
 -- Inline icons for wrapped material lists; item names used for searches stay plain.
 function FP.IconText(icon, text, size)
-    size = size or 16
-    return "|T" .. icon .. ":" .. size .. ":" .. size .. ":0:0:64:64:4:60:4:60|t " .. (text or "")
+    return FP.SuiteUI.iconText(icon, text or "", size)
 end
 
 function FP.ItemLabel(itemID, text, link)
@@ -76,25 +75,22 @@ function FP.AppendTooltipLines(tooltip, lines)
     for _, line in ipairs(lines) do
         if line.gap then tooltip:AddLine(" ") end
         local color, labelColor = line.color or FP.Palette.body, line.labelColor or FP.Palette.muted
-        if line.value ~= nil then
-            tooltip:AddDoubleLine(line.label, line.value, labelColor[1], labelColor[2], labelColor[3], unpack(color))
+        if line.detailsHint then FP.SuiteUI.detailsHint(tooltip)
+        elseif line.value ~= nil then
+            FP.SuiteUI.tooltipRow(tooltip, line.label, line.value, labelColor, color)
         else tooltip:AddLine(line.label, color[1], color[2], color[3], true) end
     end
 end
 
 function FP.ShowTooltip(owner, lines, anchor)
-    local tooltip = GameTooltip
-    if not tooltip or FP.Call(tooltip.IsForbidden, tooltip) then return end
-    tooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
-    if tooltip.ClearHandlerInfo then tooltip:ClearHandlerInfo() end
-    if tooltip.ClearLines then tooltip:ClearLines() end
+    local tooltip = FP.SuiteUI.beginTooltip(owner, anchor)
+    if not tooltip then return end
     FP.AppendTooltipLines(tooltip, lines); tooltip:Show()
 end
 
 function FP.ShowHelpTooltip(owner, title, text, anchor)
     local lines = {}; FP.TooltipSection(lines, title)
     for paragraph in (text or ""):gmatch("[^\n]+") do FP.TooltipNote(lines, paragraph, "body") end
-    if lines[2] then lines[2].gap = true end
     FP.ShowTooltip(owner, lines, anchor)
 end
 

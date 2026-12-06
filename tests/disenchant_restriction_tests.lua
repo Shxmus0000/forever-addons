@@ -183,7 +183,7 @@ end)
 test('non-wand restricted item tooltips keep AH and vendor values but omit all DE projections',function()
     local _,tip=DisenchantTooltipFixture()
     FACTS[20406]={name='Twilight Cultist Mantle',quality=2,class=4,level=20,equip='INVTYPE_SHOULDER',sell=80}
-    save(20406,100,5,20);tip:SetItemKey(20406,20,0)
+    save(20406,100,5,20);SHIFT=true;tip:SetItemKey(20406,20,0)
     assert(label(tip,'AH sale price')=='1s 0c');assert(label(tip,'Vendor sale')=='0s 80c')
     assert(not label(tip,'Avg DE profit / item') and not label(tip,'Expected profit / 100 DE'))
     assert(not label(tip,'Disenchant value after AH cut') and not label(tip,'Strange Dust'))

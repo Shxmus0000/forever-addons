@@ -506,6 +506,23 @@ end
 
 function FP.DisenchantTooltipLines(estimate, reason, options)
     local lines, o = {}, options or {}
+    if o.compact and not o.expanded and (estimate or o.eligible == true) then
+        local skill = FP.DisenchantSkillUp()
+        if skill.known and skill.difficulty ~= 3 then
+            FP.TooltipRow(lines, "Enchanting skill-up", FP.DisenchantSkillUpText(skill))
+        end
+        if estimate and estimate.net and (not o.bound or skill.known) then
+            FP.TooltipRow(lines, estimate.floor and "Disenchant value (floor)" or "Disenchant value after AH cut",
+                "~" .. FP.MoneyText(estimate.net, "estimate"))
+            if o.hasCost and o.cost then
+                local gain = estimate.net - o.cost
+                FP.TooltipRow(lines, estimate.floor and "Conservative DE profit / item" or "Avg DE profit / item", FP.ProfitText(gain, o.cost))
+            end
+        elseif o.hasCost and estimate and not estimate.complete then
+            FP.TooltipNote(lines, "Scan missing or old material prices.", "warning")
+        end
+        return lines
+    end
     if not estimate then
         if o.eligible == true then
             FP.TooltipSection(lines, "Disenchanting", "estimate")

@@ -574,7 +574,7 @@ function FP.AttachProfessionProfitFilter(page)
         FP.ShowHelpTooltip(self, "Show profitable recipes",
             "Positive first-sale AH, vendor or estimated craft-to-disenchant profit for one craft, after AH fees.\nDisenchant yields vary; an enchanter is needed. Lost deposits are compared separately.\nMissing, old or insufficient material prices are excluded. Combines with the other recipe filters.")
     end)
-    check:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    check:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     page.fpRecipeAnchors = rememberAnchors(scroll)
     page.fpNoResultsText = list.NoResultsText and list.NoResultsText:GetText()
     if not FP.db.settings.professionProfitableOnly then page.fpProfitSignature = "off" end

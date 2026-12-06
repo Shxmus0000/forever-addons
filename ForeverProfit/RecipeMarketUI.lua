@@ -126,7 +126,7 @@ function FP.CreateRecipeMarketPanel(parent)
         row:SetScript("OnEnter", function(self)
             if self.data and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.data.itemID); GameTooltip:Show() end
         end)
-        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
         f.rows[i] = row
     end
     local function page(delta)

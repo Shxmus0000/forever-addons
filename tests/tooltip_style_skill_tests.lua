@@ -92,7 +92,7 @@ test('eligible items retain skill-up guidance when material prices are missing',
     local tip=TooltipEnchantingFixture(45)
     FP.market.quotes[FP.KeyString(key(10978))]=nil;FP.AccountPlanning().quotes[FP.KeyString(key(10978))]=nil
     tip:SetBagItem(0,1);assert(value(tip,'Enchanting skill-up')=='Unlikely (45/75)')
-    assert(value(tip,'Expected profit / 100 DE')=='--')
+    assert(not value(tip,'Expected profit / 100 DE') and not value(tip,'Disenchant value after AH cut'))
 end)
 
 test('non-disenchantable items never acquire skill-up promises or material estimates',function()
@@ -130,10 +130,13 @@ test('deal tooltips share skill guidance and recheck eligibility before displayi
     FP.Navigate('deals','disenchant');local button=AuctionHouseFrame.ForeverProfitDeals.disenchant.rows[1]
     button:GetScript('OnEnter')(button)
     assert(value(tip,'Enchanting skill-up')=='Possible (25/75)')
-    assert(value(tip,'Expected profit / 100 DE') and contains(tip,'Available at this price'))
+    assert(value(tip,'Avg DE profit / item') and contains(tip,'Available at this price'))
+    assert(not value(tip,'Expected profit / 100 DE'))
+    SHIFT=true;events.dispatch(nil,'MODIFIER_STATE_CHANGED','LSHIFT',1)
+    assert(value(tip,'Expected profit / 100 DE'))
     ITEM_DISENCHANT_NOT_DISENCHANTABLE='Cannot be disenchanted'
     C_TooltipInfo.GetHyperlink=function() return {lines={{leftText=ITEM_DISENCHANT_NOT_DISENCHANTABLE}}} end
-    button:GetScript('OnEnter')(button)
+    SHIFT=false;events.dispatch(nil,'MODIFIER_STATE_CHANGED','LSHIFT',0)
     assert(not value(tip,'Expected profit / 100 DE') and not value(tip,'Enchanting skill-up'))
 end)
 

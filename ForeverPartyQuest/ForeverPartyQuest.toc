@@ -3,7 +3,7 @@
 ## Notes: Group quest routes, sharing, dungeon and raid quests. Click the minimap map icon.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1810727
-## Version: 0.7.0
+## Version: 0.8.0
 ## Dependencies: Questie, QuestieDB
 ## OptionalDeps: TomTom
 ## SavedVariablesPerCharacter: ForeverPartyQuestDB

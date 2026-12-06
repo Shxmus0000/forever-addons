@@ -31,7 +31,7 @@ function FP.ShowDisenchantQueue()
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT");GameTooltip:SetHyperlink(self.data.link);GameTooltip:Show()
                 end
             end)
-            row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            row:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
             f.rows[i] = row
         end
         f.empty = FP.Label(f, "", 20, -160, 560, nil, FP.Palette.muted)

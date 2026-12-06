@@ -35,14 +35,13 @@ local function headers(tip)
     local n=0;for _,line in ipairs(tip.lines) do if TextOnly(line.label)=='Forever Profit / per item' then n=n+1 end end;return n
 end
 
-test('normal bag tooltip includes material icons chances ranges prices and profit while yield totals stay expanded',function()
-    local _,tip=DisenchantTooltipFixture();tip:SetBagItem(0,1)
+test('Shift reveals material icons chances ranges prices and profit together',function()
+    local _,tip=DisenchantTooltipFixture();SHIFT=true;tip:SetBagItem(0,1)
     near(headers(tip),1)
     assert(value(tip.lines,'Strange Dust')=='75% / 4-6x')
     assert(value(tip.lines,'Lesser Astral Essence')=='20% / 1-2x')
     assert(value(tip.lines,'Small Glimmering Shard')=='5% / 1x')
-    assert(contains(tip.lines,'AH 1s 0c / Vendor 0s 1c') and not contains(tip.lines,'375 / 100 DE'))
-    assert(not contains(tip.lines,'30 / 100 DE') and not contains(tip.lines,'5 / 100 DE'))
+    assert(contains(tip.lines,'AH 1s 0c / Vendor 0s 1c'))
     for _,name in ipairs({'Strange Dust','Lesser Astral Essence','Small Glimmering Shard'}) do
         local found=false
         for _,line in ipairs(tip.lines) do
@@ -53,23 +52,23 @@ test('normal bag tooltip includes material icons chances ranges prices and profi
     assert(value(tip.lines,'Avg DE profit / item')=='+2s 46c (+82.1%)')
     assert(value(tip.lines,'Expected profit / 100 DE')=='+2g 46s 25c')
     assert(contains(tip.lines,'Craft estimate') and contains(tip.lines,'results vary'))
-    SHIFT=true;tip:SetBagItem(0,1)
     assert(contains(tip.lines,'375 / 100 DE') and contains(tip.lines,'30 / 100 DE') and contains(tip.lines,'5 / 100 DE'))
 end)
 
 test('native AH item-key tooltips retain exact suffix prices and use scanned purchase cost',function()
     local _,tip=DisenchantTooltipFixture()
     local quote=FP.NewObservation(key(200,25,7));FP.AddListing(quote,400,50);FP.SaveObservation(FP.FinishObservation(quote))
-    tip:SetItemKey(200,25,7,15)
+    SHIFT=true;tip:SetItemKey(200,25,7,15)
     near(headers(tip),1);assert(value(tip.lines,'AH sale price')=='4s 0c')
     assert(value(tip.lines,'DE cost / item')=='4s 0c (Scanned AH)')
     assert(value(tip.lines,'Expected profit / 100 DE')=='+1g 46s 25c')
-    tip:SetItemKey(200,25,8,15);assert(value(tip.lines,'AH sale price')=='Not scanned')
+    tip:SetItemKey(200,25,8,15);assert(value(tip.lines,'AH sale price')=='--')
     assert(contains(tip.lines,'Strange Dust')) -- Yields remain visible without a quote for this variant.
 end)
 
 test('hyperlink item-ID and profession-result tooltip contexts display disenchant information',function()
     local _,tip=DisenchantTooltipFixture()
+    SHIFT=true
     for _,show in ipairs({function() tip:SetHyperlink('item:200') end,function() tip:SetItemByID(200) end,
         function() tip:SetRecipeResultItem(1001) end}) do
         show();near(headers(tip),1);assert(contains(tip.lines,'75% / 4-6x'))
@@ -86,6 +85,7 @@ test('scanned tooltip item and material prices ignore manual overrides and merch
     tip:SetItemKey(200,25,0)
     assert(value(tip.lines,'AH sale price')=='10s 0c')
     assert(value(tip.lines,'Disenchant value after AH cut')=='~5s 46c')
+    SHIFT=true;tip:SetItemKey(200,25,0)
     assert(contains(tip.lines,'AH 5s 0c / Vendor 0s 1c'))
     near(FP.GetPrice(200).unit,1) -- Existing recipe override preferences are still available.
 end)
@@ -95,7 +95,7 @@ test('100-disenchant projection preserves fractional expected values and does no
     local d=FP.BagItemDetails(200,'item:200',20)
     near(d.disenchant.net,546.25);near(d.deProjection.average,-453.75);near(d.deProjection.profit,-45375)
     near(d.deProjection.returns,54625);near(d.deProjection.count,100)
-    assert(contains(FP.BagTooltipLines(d),'100 at current unit prices'))
+    assert(contains(FP.BagTooltipLines(d,true),'100 at current unit prices'))
 end)
 
 test('owned item DE profit prefers recorded acquisition cost and stays per item for stacks',function()
@@ -109,6 +109,7 @@ end)
 
 test('missing or stale DE materials preserve probabilities but cannot display a partial-value profit',function()
     local _,tip=DisenchantTooltipFixture()
+    SHIFT=true
     FP.market.quotes[FP.KeyString(key(10978))]=nil;FP.AccountPlanning().quotes[FP.KeyString(key(10978))]=nil
     tip:SetItemKey(200,25,0)
     assert(value(tip.lines,'Small Glimmering Shard')=='5% / 1x')
@@ -124,13 +125,15 @@ test('unknown item cost remains unknown even when every disenchant material has 
     FP.market.quotes[FP.KeyString(key(200,25))]=nil;FP.AccountPlanning().quotes[FP.KeyString(key(200,25))]=nil
     tip:SetItemKey(200,25,0)
     assert(value(tip.lines,'Disenchant value after AH cut')=='~5s 46c')
+    assert(not value(tip.lines,'DE cost / item'))
+    SHIFT=true;tip:SetItemKey(200,25,0)
     assert(value(tip.lines,'DE cost / item')=='Unknown');assert(value(tip.lines,'Expected profit / 100 DE')=='--')
     assert(not FP.DisenchantProjection({net=100,complete=true},nil))
 end)
 
 test('vendor zero is a known value while loading material vendor prices remain unknown',function()
     local _,tip=DisenchantTooltipFixture();FACTS[10940].sell=0;FACTS[10998].loading=true
-    tip:SetItemByID(200)
+    SHIFT=true;tip:SetItemByID(200)
     assert(contains(tip.lines,'AH 1s 0c / Vendor 0s 0c'))
     assert(contains(tip.lines,'AH 5s 0c / Vendor --'))
 end)
@@ -140,10 +143,10 @@ test('observed-only yields do not invent drop probabilities and epic floors do n
     local account=ForeverProfitAccountDB.markets[FP.marketKey];account.outcomes=account.outcomes or {}
     account.outcomes[FP.KeyString(key(200,10))]={count=2,materials={[10978]=3}}
     local d=FP.BagItemDetails(200,'item:200',1,nil,key(200,10))
-    assert(contains(FP.BagTooltipLines(d),'Chance unknown'));assert(contains(FP.BagTooltipLines(d),'2 samples'))
+    assert(contains(FP.BagTooltipLines(d,true),'Chance unknown'));assert(contains(FP.BagTooltipLines(d,true),'2 samples'))
     FACTS[200].quality=4;FACTS[200].level=45;FACTS[11177]={name='Small Radiant Shard',sell=0};save(11177,1000);save(200,200,50,45)
     d=FP.BagItemDetails(200,'item:200',1,nil,key(200,45))
-    assert(d.disenchant.floor);assert(value(FP.BagTooltipLines(d),'Conservative profit / 100 DE'))
+    assert(d.disenchant.floor);assert(value(FP.BagTooltipLines(d,true),'Conservative profit / 100 DE'))
     assert(not value(FP.BagTooltipLines(d),'Avg DE profit / item'))
     assert(FP.DisenchantYieldText({chance=.005,minimum=1,maximum=1})=='0.5% / 1x')
 end)
@@ -185,7 +188,9 @@ test('equipped bind-on-equip items use their owned location rather than advertis
     C_AuctionHouse.GetItemKeyFromItem=function(loc) assert(loc.equipmentSlot==3);return key(200,25) end
     C_TooltipInfo.GetInventoryItem=function() return {type=0,id=200,hyperlink='item:200',lines={{leftText='Equipped shoulders'}}} end
     AddTooltipDataAccessor(tip,'SetInventoryItem','GetInventoryItem');tip:SetInventoryItem('player',3)
-    near(headers(tip),1);assert(value(tip.lines,'AH sale price')=='Bound: cannot list')
+    near(headers(tip),1);assert(not value(tip.lines,'AH sale price'))
+    SHIFT=true;tip:SetInventoryItem('player',3)
+    assert(value(tip.lines,'AH sale price'):find('bound: cannot list',1,true))
     assert(contains(tip.lines,'Bound items require an enchanter on this character.'))
     assert(contains(tip.lines,'75% / 4-6x'))
     ItemLocation.CreateFromEquipmentSlot,C_Item.IsBound,C_AuctionHouse.GetItemKeyFromItem=make,bound,native

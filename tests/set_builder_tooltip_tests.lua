@@ -92,13 +92,13 @@ Item={CreateFromItemID=function() return {IsItemDataCached=function() return rea
     ContinueOnItemLoad=function(_,cb) afterLoad=cb end} end}
 function tip:RebuildFromTooltipInfo() self.rebuilt=(self.rebuilt or 0)+1; display("GetItemByID",self.data,{}) end
 function tip:HasDataInstanceID(id) return self.data.dataInstanceID==id end
-check(display("GetItemByID",{id=99999,dataInstanceID=111},{}):find("Item data unavailable",1,true),"loading tooltip")
+check(display("GetItemByID",{id=99999,dataInstanceID=111},{})=="" and afterLoad,"quietly wait for the gear stats")
 local reagent=display("GetItemByID",{id=123456,dataInstanceID=222},{})
-check(reagent:find("N/A",1,true),"consumable or material")
+check(reagent=="","consumable or material has no score row")
 tip.lines={}
 tip.info={getterName="GetToyByItemID",getterArgs={123456}}
 MockSetBuilderToyPostCall(tip,{})
-check(tip.lines[1]:find("N/A",1,true),"toy item tooltip")
+check(#tip.lines==0,"toy has no score row")
 afterLoad()
 check(not tip.rebuilt,"delayed item load must not overwrite another tooltip")
 display("GetItemByID",{id=99999,dataInstanceID=333},{})
