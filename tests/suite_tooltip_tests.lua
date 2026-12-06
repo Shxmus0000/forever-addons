@@ -83,6 +83,34 @@ for order=1,2 do
     end
     callbacks[1],callbacks[2]=callbacks[2],callbacks[1]
 end
+-- The native comparison manager appends the equipped item after its own header.
+local compare=CreateFrame("GameTooltip",nil,UIParent)
+tip.shoppingTooltips={compare}
+for _,name in ipairs({"GetOwner","SetOwner","GetItem","IsForbidden","GetProcessingTooltipInfo","GetPrimaryTooltipInfo",
+    "GetPrimaryTooltipData","ClearLines","AddLine","AddDoubleLine"}) do compare[name]=tip[name] end
+compare:SetOwner(tip)
+local function showComparison()
+    compare:ClearLines();compare:AddLine("Currently Equipped")
+    local data={id=id,hyperlink=gearLink,type=Enum.TooltipDataType.Item}
+    compare.info={append=true,tooltipData=data}
+    for _,fn in ipairs(callbacks) do fn(compare,data) end
+end
+for order=1,2 do
+    showComparison()
+    local lines=table.concat(compare.lines,"\n")
+    assert(compare.lines[1]=="Currently Equipped")
+    assert(assert(lines:find("Forever Profit / per item",1,true))<assert(lines:find("Set Builder score",1,true)))
+    local _,sections=lines:gsub("Forever Profit / per item","")
+    assert(sections==1)
+    callbacks[1],callbacks[2]=callbacks[2],callbacks[1]
+end
+local oldManager=TooltipComparisonManager
+local refreshes=0
+TooltipComparisonManager={tooltip=tip,RefreshItems=function() refreshes=refreshes+1;showComparison() end}
+shift=true;FP.RefreshBagTooltip();CLOCK=CLOCK+0.3;FP.BagTooltipTick()
+assert(refreshes==1 and compare.lines[1]=="Currently Equipped" and table.concat(compare.lines):find("Vendor sale",1,true))
+shift=false;TooltipComparisonManager=oldManager
+compare:Hide();tip.shoppingTooltips=nil
 -- Hover an order row and the individual material link through the live noticeboard.
 local order={id="1000-1",qty=1,item=id,owner="Tester",state="open",cod=10000,
     recipe={name="Sample recipe",item=id,mats={[dust]=4},yield=2}}
@@ -115,7 +143,7 @@ orderRow:GetScript("OnEnter")(orderRow)
 assert(count("AH sale price")==0 and count("Set Builder score")==1)
 FP.db.settings.bagTooltips=true
 tip:SetHyperlink("item:123456")
-assert(count("Set Builder score")==0 and count("Forever Profit / per item")==0, "quiet unpriced reagent")
+assert(count("Set Builder score")==0 and count("No cached price")==1, "unpriced reagent has an explicit scan status")
 local launcher=ForeverPartyQuestMinimapButton
 launcher:GetScript("OnEnter")(launcher)
 card:GetScript("OnLeave")(card)

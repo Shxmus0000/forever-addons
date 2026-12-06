@@ -1,4 +1,4 @@
-Forever Set Builder 1.19.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.19.1 | English launch catalogue | 6 December 2026
 
 Item corrections in tools/set_item_updates_71309.json record verified changes
 to the 71037 input. The catalogue audit compared the five primary attributes,

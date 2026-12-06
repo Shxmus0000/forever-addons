@@ -169,7 +169,7 @@ test('setter fallback adds item prices when a client or bag addon omits modern p
     tip:SetHyperlink('spell:13262');assert(not tip:IsShown())
 end)
 
-test('item reference tooltips refresh while comparison and secret-value contexts stay untouched',function()
+test('item reference tooltips refresh while private frames and secret-value contexts stay untouched',function()
     local _,tip=DisenchantTooltipFixture();ItemRefTooltip=tip;GameTooltip=CreateFrame('GameTooltip',nil,UIParent)
     FP.BagTooltipHooks();tip:SetHyperlink('item:200');near(headers(tip),1)
     save(10940,200);FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(headers(tip),1)
@@ -194,6 +194,55 @@ test('equipped bind-on-equip items use their owned location rather than advertis
     assert(contains(tip.lines,'Bound items require an enchanter on this character.'))
     assert(contains(tip.lines,'75% / 4-6x'))
     ItemLocation.CreateFromEquipmentSlot,C_Item.IsBound,C_AuctionHouse.GetItemKeyFromItem=make,bound,native
+end)
+
+test('a soulbound chest with no recipe shows a market reference on hover and updates without moving',function()
+    local _,tip=DisenchantTooltipFixture()
+    local oldLink,make,bound,native=GetInventoryItemLink,ItemLocation.CreateFromEquipmentSlot,C_Item.IsBound,C_AuctionHouse.GetItemKeyFromItem
+    FP.db.recipes={};FP.db.catalog={};FP.tooltipRecipeIndex=nil
+    local slotLink='item:200::::::7'
+    GetInventoryItemLink=function(unit,slot) assert(unit=='player' and slot==5);return slotLink end
+    ItemLocation.CreateFromEquipmentSlot=function(_,slot) return {equipmentSlot=slot} end
+    C_Item.IsBound=function(loc) return loc.equipmentSlot==5 end
+    C_AuctionHouse.GetItemKeyFromItem=function() return key(200,25,7) end
+    C_TooltipInfo.GetInventoryItem=function() return {type=0,hyperlink='',lines={{leftText='Footman Tunic'}}} end
+    AddTooltipDataAccessor(tip,'SetInventoryItem','GetInventoryItem');FP.BagTooltipHooks()
+    tip:SetInventoryItem('player',5)
+    near(headers(tip),1);assert(value(tip.lines,'Auction house')=='Bound · cannot list')
+    assert(not value(tip.lines,'AH sale price') and contains(tip.lines,'Hold Shift'))
+    local quote=FP.NewObservation(key(200,25,7));FP.AddListing(quote,4321,1);FP.SaveObservation(FP.FinishObservation(quote))
+    FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick()
+    near(headers(tip),1);assert(value(tip.lines,'AH market value (bound)')=='43s 21c')
+    SHIFT=true;FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick()
+    near(headers(tip),1);assert(not value(tip.lines,'Estimated profit / AH first sale') and contains(tip.lines,'Vendor sale'))
+    -- A legacy setter can lack both a data post-call and a primary tooltip record.
+    TIP_CALLBACKS={};tip.GetPrimaryTooltipInfo=function() end;SHIFT=false
+    tip:SetInventoryItem('player',5);near(headers(tip),1);assert(value(tip.lines,'AH market value (bound)')=='43s 21c')
+    slotLink=nil;tip:SetInventoryItem('player',5);near(headers(tip),0)
+    GetInventoryItemLink,ItemLocation.CreateFromEquipmentSlot,C_Item.IsBound,C_AuctionHouse.GetItemKeyFromItem=oldLink,make,bound,native
+end)
+
+test('native item hovers resolve link-only, GUID-only and inspected items without using another slot',function()
+    local _,tip=DisenchantTooltipFixture()
+    local oldLink,byGuid,loc=GetInventoryItemLink,C_Item.GetItemLinkByGUID,C_Item.GetItemLocation
+    GetInventoryItemLink=function(unit,slot) assert(unit=='target' and slot==5);return 'item:200' end
+    C_Item.GetItemLinkByGUID=function(guid) assert(guid=='hovered');return 'item:200' end
+    C_Item.GetItemLocation=function() return nil end
+    for _,getter in ipairs({'GetMerchantItem','GetLootItem','GetTradeTargetItem','GetInboxItem','GetQuestItem','GetGuildBankItem','GetRecipeReagentItem'}) do
+        tip:ProcessInfo({getterName=getter,tooltipData={type=0,hyperlink='item:200',lines={}}})
+        near(headers(tip),1);assert(value(tip.lines,'AH sale price')=='10s 0c')
+    end
+    tip:ProcessInfo({tooltipData={type=0,guid='hovered',lines={}}})
+    near(headers(tip),1);assert(value(tip.lines,'AH sale price')=='10s 0c')
+    tip:ProcessInfo({getterName='GetInventoryItem',getterArgs={'target',5},tooltipData={type=0,lines={}}})
+    near(headers(tip),1)
+    local oldSoulbound=ITEM_SOULBOUND;ITEM_SOULBOUND='Seelengebunden'
+    tip:ProcessInfo({tooltipData={type=0,hyperlink='item:200',lines={{leftText=ITEM_SOULBOUND}}}})
+    assert(value(tip.lines,'AH market value (bound)')=='10s 0c' and not value(tip.lines,'AH sale price'))
+    ITEM_SOULBOUND=oldSoulbound
+    tip:ProcessInfo({getterName='GetInventoryItem',getterArgs={'target',5},tooltipData={type=0,id=999,lines={}}})
+    near(headers(tip),0)
+    GetInventoryItemLink,C_Item.GetItemLinkByGUID,C_Item.GetItemLocation=oldLink,byGuid,loc
 end)
 
 test('tooltip probabilities and projections never start scans or purchases',function()

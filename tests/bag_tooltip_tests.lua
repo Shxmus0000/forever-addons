@@ -108,9 +108,12 @@ test('tooltip updates current AH quotes and Shift details while the mouse remain
     assert(not contains(tip.lines,'Materials / craft (1 output)'))
 end)
 
-test('item hyperlinks receive pricing while excluded bag slots comparisons and appended info do not duplicate it',function()
+test('item links and bank bag slots receive pricing while appended info does not duplicate it',function()
     local _,tip=BagTooltipFixture();tip:SetHyperlink('item:200');near(headers(tip),1)
-    TEST_INV[6]={{itemID=200,stackCount=1}};tip:SetBagItem(6,1);near(headers(tip),0)
+    for _,bag in ipairs({-1,6}) do
+        TEST_INV[bag]={{itemID=200,stackCount=1,hyperlink='item:200'}};tip:SetBagItem(bag,1);near(headers(tip),1)
+        assert(value(tip.lines,'AH sale price')=='10s 0c')
+    end
     tip:SetBagItem(0,1);local count=#tip.lines
     tip:AppendInfo('GetHyperlink','item:20');near(headers(tip),1);near(#tip.lines,count+1)
     local other=CreateFrame('GameTooltip',nil,UIParent);FP.AddBagTooltip(other,0,1);assert(not other.fpBagAdded)
@@ -260,7 +263,8 @@ test('compact profit suppresses unknown costs and unactionable auction prices',f
     d.bound=true;rows=FP.BagTooltipLines(d)
     assert(not value(rows,'AH sale price'))
     d.price,d.vendor,d.result,d.disenchant,d.disenchantEligible=nil,nil,{},nil,false
-    assert(#FP.BagTooltipLines(d)==0,'no empty heading, gap or hint')
+    assert(value(FP.BagTooltipLines(d),'Auction house')=='Bound · cannot list')
+    d.bound=false;assert(value(FP.BagTooltipLines(d),'Auction house')=='No cached price')
 end)
 
 GameTooltip,TooltipDataProcessor,C_TooltipInfo,IsShiftKeyDown=oldTooltip,oldProcessor,oldTooltipInfo,oldShift

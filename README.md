@@ -1,4 +1,4 @@
-# Forever Profit 0.47.0
+# Forever Profit 0.47.1
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -507,9 +507,10 @@ Run `python addons/tools/benchmark_addon.py` for the current workload report and
 
 ## Prices and profit on item tooltips
 
-Hover an item in your bags, the AH or profession views to see **Forever Profit** beneath its normal tooltip. Item details are enabled by default; **Settings > Show prices, profit and disenchanting in item tooltips** controls them. Item links and equipped-item tooltips also receive the information.
+Hover gear on your character sheet or in an equipment comparison to see **Forever Profit** beneath the native item details. The same breakdown appears on items in bags, banks, the auction house, profession windows, mail, trades, loot and quest rewards, and on item links. Item details are enabled by default under **Settings > Show prices, profit and disenchanting in item tooltips**.
 
 - The item icon marks the price summary. A normal hover shows the scanned AH sale price and the per-item AH craft cost when fresh listings cover every ingredient in a known recipe. Older sale quotes are marked **old**.
+- On soulbound gear, **AH market value (bound)** shows what a tradeable copy of that variant was listed for. When a bound item has no quote, the tooltip explains the listing restriction. An unpriced item with no craft or disenchant estimate shows its scan status. Hold **Shift** for the full breakdown.
 - Eligible gear shows disenchant material icons, drop chances, quantities, known unit prices and the estimated proceeds after the AH cut. Forever Set Builder adds the gear score after pricing. Hold **Shift** for enchanting skill-up guidance, cost basis and the 100-disenchant projection.
 - **Hold Shift** for stack totals, price source/age, deposits and failed-listing allowances, both AH and vendor profits, crafter, ingredient costs and stored inventory. A successful listing refunds its deposit; the expanded view explains the comparison and any missing fee data.
 - If no fully priced learned recipe is available, complete recorded inventory costs can supply an average acquisition cost. Partial or absent costs remain unknown; looted or gathered items are not assigned a free cost. Recorded averages cover the item's remaining recorded inventory, not a uniquely identified bag stack, and are labelled accordingly.
@@ -517,7 +518,7 @@ Hover an item in your bags, the AH or profession views to see **Forever Profit**
 
 Percentages mean **profit Ã· cost Ã— 100**, rather than a percentage of sale revenue. Zero cost has no meaningful return percentage. Craft estimates retain the replacement value of owned materials. Tooltip profit is a possible future outcome; actual profit remains in History.
 
-Quotes and Shift changes refresh open item tooltips without repeating the addon section. Hovering uses cached prices and does not start an AH scan or transaction. Primary item tooltips and item-reference windows are supported; equipment comparison and appended item blocks are left alone.
+Quotes and Shift changes refresh open item tooltips, including equipment comparisons. Hovering uses cached prices.
 
 ## Automatic window arrangement
 
