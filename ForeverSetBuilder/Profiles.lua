@@ -161,10 +161,8 @@ function B.groupCount()
 end
 
 local treeAliases={["Feral Combat"]=2,["Feral"]=2,["Shadow Magic"]=3,["Elemental Combat"]=1}
-local function detected(group,cls)
-    local api = C_SpecializationInfo
-    if not api or not api.GetCombatConfigIDForSpecGroup or not C_Traits then return end
-    local id = api.GetCombatConfigIDForSpecGroup(group)
+local function detected(id,cls)
+    if not id or not C_Traits then return end
     local config = id and C_Traits.GetConfigInfo(id)
     for _,tree in ipairs(config and config.treeIDs or {}) do
         local headers = C_Traits.GetGroupDisplayInfoByTreeID(tree)
@@ -191,9 +189,20 @@ local function detected(group,cls)
     end
 end
 
-function B.resolveProfile(cls, group, override)
-    if override and B.profiles[cls][override] then return override,"Manual" end
-    local ok,index,reason = pcall(detected,group,cls)
+function B.profileForConfig(cls,id)
+    local ok,index,reason = pcall(detected,id,cls)
     if ok and index then return index,reason end
     return starting[cls] or 1,(ok and reason or nil) or "Talents unavailable"
+end
+
+function B.groupConfigID(group)
+    if C_SpecializationInfo and C_SpecializationInfo.GetCombatConfigIDForSpecGroup then
+        local ok,id=pcall(C_SpecializationInfo.GetCombatConfigIDForSpecGroup,group)
+        if ok then return id end
+    end
+end
+
+function B.resolveProfile(cls, group, override)
+    if override and B.profiles[cls][override] then return override,"Manual" end
+    return B.profileForConfig(cls,B.groupConfigID(group))
 end

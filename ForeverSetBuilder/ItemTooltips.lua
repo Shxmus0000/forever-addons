@@ -58,9 +58,14 @@ local function itemVariant(id,link)
     local fields={}
     if payload then for value in (payload..":"):gmatch("([^:]*):") do fields[#fields+1]=value end end
     if tonumber(fields[1])~=id then return "item:"..id,false end
-    for i=2,math.min(6,#fields) do fields[i]="" end
+    local enchant=tonumber(fields[2]) or 0
+    local gems=false
+    for i=3,math.min(6,#fields) do gems=gems or (tonumber(fields[i]) or 0)~=0 end
+    if fields[2] then fields[2]="" end
+    local gemLink=gems and ("item:"..table.concat(fields,":"))
+    for i=3,math.min(6,#fields) do fields[i]="" end
     local variant=(tonumber(fields[7]) or 0)~=0 or (tonumber(fields[13]) or 0)>0
-    return "item:"..table.concat(fields,":"),variant
+    return "item:"..table.concat(fields,":"),variant,enchant,gemLink
 end
 
 local function itemFromClient(id,link)
@@ -76,7 +81,7 @@ local function itemFromClient(id,link)
     return {id=id,slot=inv,cls=cls,sub=sub,ilvl=ilvl,level=level,stats=stats}
 end
 
-local function tooltipRoll(item,context,link,variant,name)
+local function tooltipRoll(item,context,link,variant,name,equipped)
     local exact=B.linkRoll(item,link)
     if exact then return {stats=exact[2],name=exact[1]} end
     if item.roll and name then
@@ -97,9 +102,34 @@ local function tooltipRoll(item,context,link,variant,name)
         end
         return nil,true
     end
-    if item.roll then
+    if item.roll and not equipped then
         return B.bestRoll(item,context.weights,context.rolls)
     end
+end
+
+local installedEnchant={}
+for _,enchant in ipairs(B.enchants) do installedEnchant[enchant.enchant]=enchant end
+
+function B.equippedItemRow(id,link,slot,context)
+    local clean,variant,enchantID,gemLink=itemVariant(id,link)
+    local item,roll,waiting=byID[id]
+    if item then
+        roll,waiting=tooltipRoll(item,context,clean,variant,link:match("%[(.-)%]"),true)
+    else
+        item,waiting=itemFromClient(id,clean)
+    end
+    if waiting or not item then return nil,waiting end
+    local score,detail=B.itemScore(item,slot,context.profile,context.weights,context.level,context.mode,roll,context.class)
+    local enchant=installedEnchant[enchantID]
+    if enchant then score=score+B.scoreStats(enchant.stats,detail.weights) end
+    -- For gems or an uncatalogued enchant use only the additional stats the client exposes.
+    local extras=(enchantID and enchantID~=0 and not enchant) and link or gemLink
+    if extras then
+        local actual,base=clientStats(extras),clientStats(clean)
+        if not actual or not base then return nil,true end
+        score=score+B.scoreStats(actual,detail.weights)-B.scoreStats(base,detail.weights)
+    end
+    return {item=item,score=score}
 end
 
 local function formatScore(value,context)

@@ -301,6 +301,7 @@ function B.tooltipPlan()
 end
 
 local function rebuild()
+    B.refreshEquippedScores()
     if not panel or not panel:IsShown() then return end
     closedPlan=nil
     group=math.min(group or B.activeGroup(),groupCount())

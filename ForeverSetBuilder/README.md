@@ -18,6 +18,12 @@ The reminder follows your planned gear, including pinned picks and sets chosen w
 
 Winning a gear roll or picking up a matching item automatically checks off its slot in **Gear runs** and puts a green check beside the piece in the gear list. If your set uses two copies, the first fills one slot and the Need reminder stays active for the other. You can correct a checkmark with **Undo** in Gear runs.
 
+## Equipped BiS score
+
+Open your character page or inspect another player to see their equipped **BiS Score** beside their level and class. Hover over that line to see the scoring profile and activity. Both screens use the PvE or PvP setting saved for your active talent group. The score uses the displayed character’s level, talent tree and worn items, including their actual rolls, modeled applied enchants and active set bonuses. Both screens use the gear slots visible to Inspect. Bags, ammunition stacks and cosmetic slots are excluded. Uncatalogued equipment and enhancements contribute the stats the client exposes.
+
+Inspect waits for the selected character’s equipment. When talent data is unavailable, the hover text identifies the class default and any unavailable talent modifiers.
+
 ## Item tooltip scores
 
 Hover over gear to see a blue score line, for example **BIS Score: 64.6 - Beast Mastery - PvP - 19**. Comparison tooltips show each piece’s own score. The points include the planner’s recommended permanent enchant. With the planner open, the score uses the group you are editing. With it closed, the score uses the saved plan for your active talent group.
