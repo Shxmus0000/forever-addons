@@ -132,6 +132,59 @@ test('a wheel price check can take priority over a background recheck without re
     s.cleanup();FP.db.settings.disenchantWheelBuy=false
 end)
 
+test('missing gear recovery restores exact variants and yields to a wheel buy',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant')
+    local missing={[90001]={unit=100,rows=3},[90002]={unit=300,rows=1}}
+    FP.market.disenchantDeals.missingEquipment=missing
+    FP.db.settings.disenchantWheelBuy=false;FP.lastBuySearch=nil;FP.recentDisenchantQuotes={}
+    local lookup, count, sell, sample=C_AuctionHouse.GetItemSearchResultInfo,C_AuctionHouse.GetNumItemSearchResults,
+        C_AuctionHouse.SendSellSearchQuery,C_AuctionHouse.GetItemKeySampleLink
+    local exact=key(90001,20,3)
+    local second={itemKey=exact,auctionID=221,buyoutAmount=225,quantity=1,containsOwnerItem=false,containsAccountItem=false}
+    local third={itemKey=key(90001),itemLink='item:90001:0:0:0:0:0:7',auctionID=223,buyoutAmount=230,
+        quantity=1,containsOwnerItem=false,containsAccountItem=false}
+    local own={itemKey=s.key,auctionID=222,buyoutAmount=1,quantity=1,containsOwnerItem=true,containsAccountItem=true}
+    local broad={s.listings[1],s.listings[1],second,own,third}
+    C_AuctionHouse.GetItemSearchResultInfo=function(k,i) if (k.itemLevel or 0)==0 then return broad[i] end;return lookup(k,i) end
+    C_AuctionHouse.GetNumItemSearchResults=function(k) if (k.itemLevel or 0)==0 then return #broad end;return count(k) end
+    C_AuctionHouse.GetItemKeySampleLink=function(k) if k.itemSuffix==3 then return 'item:90001:0:0:0:0:0:3' end end
+    local requested
+    C_AuctionHouse.SendSellSearchQuery=function(k,_,separate) assert(separate);requested=k end
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(f.recover.enabled);Click(f.recover);s.tick()
+    local background=FP.scanner.job
+    assert(background and background.purpose=='gearRecovery' and requested.itemID==90001 and requested.itemLevel==0)
+    s.full=false;FP.SearchEvent(requested,false)
+    assert(background.more=='item' and missing[90001] and not FP.market.disenchantDeals.rows[FP.KeyString(exact)])
+    s.full=true;FP.SearchEvent(requested,false);FP.DisenchantDealsTick();FP.RefreshVendorDealsUI()
+    local db=FP.market.disenchantDeals
+    assert(not missing[90001] and missing[90002] and not FP.lastBuySearch)
+    near(db.rows[s.identity].unit,200);near(db.rows[s.identity].unitAvailable,1)
+    near(db.rows[FP.KeyString(exact)].unit,225)
+    near(db.rows[FP.KeyString(key(90001,20,7))].unit,230)
+    assert(FP.BeginDisenchantSearch(exact).recovered)
+    near(#s.buys,0)
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local purchase=FP.scanner.purchaseJob
+    assert(purchase and purchase.wheelCheck and FP.scanner.job==background)
+    s.respond();assert(purchase.completed and f.buyTop.enabled)
+    f.buyTop:GetScript('OnMouseWheel')(f.buyTop,-1)
+    near(#s.buys,1);near(s.buys[1].id,101);s.ack(101)
+    assert(FP.scanner.job==background)
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
+    C_AuctionHouse.GetItemSearchResultInfo,C_AuctionHouse.GetNumItemSearchResults=lookup,count
+    C_AuctionHouse.SendSellSearchQuery,C_AuctionHouse.GetItemKeySampleLink=sell,sample
+end)
+
 test('closing a live purchase price check cancels only its search and keeps the snapshot',function()
     local s=ConcurrentDealBuyFixture('disenchant',true);s.begin()
     assert(FP.StartDealBuy(s.identity,2));local purchase=FP.scanner.purchaseJob

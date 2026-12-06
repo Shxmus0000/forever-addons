@@ -1,6 +1,7 @@
 local _, FP = ...
 local queue, initialized
 local MATERIAL_FRESH_SECONDS = 600
+local RECOVERY_BATCH = 32
 
 function FP.DisenchantMaterialMaxAge()
     return math.min(MATERIAL_FRESH_SECONDS, FP.db.settings.maxAge)
@@ -72,7 +73,7 @@ function FP.CollectDisenchantDeal(scan, key, link, quantity, cost, uncertain, pu
     if not group then
         group = FP.NewObservation(key, scan.at, scan.source or "Full scan")
         group.key, group.link, group.name = key, link, facts.name or FP.ItemName(key.itemID)
-        group.minimums, group.sequence = {}, scan.sequence
+        group.minimums, group.sequence, group.recovered = {}, scan.sequence, scan.recovered
         scan.groups[identity] = group
     end
     local unit = cost / quantity
@@ -136,6 +137,7 @@ function FP.CommitDisenchantDeals(scan, identity, count)
         db.pricesDirty = nil
         db.equipmentOnly = scan.equipmentOnly
         db.partial = scan.partial
+        db.missingEquipment = scan.missingEquipment
         queue = nil; all(db)
     end
     initialized = db
@@ -149,7 +151,10 @@ function FP.BeginDisenchantSearch(key)
     if not identity or not ((db and (db.groups[identity] or db.watch[identity])) or FP.disenchantDealFocus == identity or
         (job and job.purpose == "disenchantDeals" and job.current and job.current.dealEquipment and
             FP.KeyString(job.current.key) == identity) or buying) then return end
-    local scan = FP.NewDisenchantDealScan(); scan.source = "Rechecked"; return scan
+    local scan = FP.NewDisenchantDealScan()
+    local previous = db and db.groups[identity]
+    scan.source, scan.recovered = "Rechecked", previous and previous.recovered
+    return scan
 end
 
 function FP.NotifyDisenchantPrice(observation)
@@ -182,9 +187,12 @@ end
 
 local function evaluate(db, group, getPrice)
     if not group.link then
-        local link = FP.ItemFacts(group.key.itemID).link
+        local link = group.recovered and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeySampleLink, group.key) or
+            FP.ItemFacts(group.key.itemID).link
         if link and FP.KeyString(FP.ItemKey(group.key.itemID, link)) == FP.KeyString(group.key) then group.link = link
-        else FP.Call(C_Item and C_Item.RequestLoadItemDataByID, group.key.itemID); return nil, "Item data is loading.", true end
+        elseif not (group.recovered and C_TooltipInfo and type(C_TooltipInfo.GetItemKey) == "function") then
+            FP.Call(C_Item and C_Item.RequestLoadItemDataByID, group.key.itemID); return nil, "Item data is loading.", true
+        end
     end
     local estimate, reason = FP.DisenchantEstimate(group.key, group.link, getPrice or FP.DisenchantMarketPrice)
     if not estimate then return nil, reason, reason == "Item data is loading." end
@@ -502,6 +510,34 @@ function FP.DisenchantDealProgress()
 end
 
 function FP.StartDisenchantDealScan() return FP.StartFullScan({equipmentOnly = true}) end
+
+function FP.CanRecoverDisenchantGear()
+    local db = database()
+    return db and db.missingEquipment and next(db.missingEquipment) ~= nil and
+        C_AuctionHouse and type(C_AuctionHouse.SendSellSearchQuery) == "function"
+end
+
+function FP.RecoverMissingDisenchantGear(firstBatch)
+    if not FP.CanRecoverDisenchantGear() then return false end
+    local targets = {}
+    for id, missing in pairs(database().missingEquipment) do
+        if not FP.IsDisenchantExcluded(id) then
+            targets[#targets + 1] = {itemID = id, key = {itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0},
+                recovery = missing}
+        end
+    end
+    table.sort(targets, function(a, b)
+        local left, right = a.recovery, b.recovery
+        local leftAt, rightAt = left.lastAttempt or 0, right.lastAttempt or 0
+        if leftAt ~= rightAt then return leftAt < rightAt end
+        if left.unit ~= right.unit then return left.unit < right.unit end
+        return a.itemID < b.itemID
+    end)
+    if firstBatch == true then
+        for i = #targets, RECOVERY_BATCH + 1, -1 do targets[i] = nil end
+    end
+    return FP.StartTargetScan("missing gear", nil, {targets = targets, purpose = "gearRecovery"})
+end
 
 function FP.HasDisenchantRecheck()
     local db = database()

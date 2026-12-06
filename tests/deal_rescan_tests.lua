@@ -218,6 +218,23 @@ test('DE equipment scanning reads each row once and skips links for unrelated ro
     s.finish(); near(reads,#s.rows); near(links,4); near(#FP.DisenchantDealRows(),1)
 end)
 
+test('an incomplete equipment snapshot saves one recovery candidate per base item',function()
+    local s=DisenchantDealsFixture({{id=90001,buyout=340},{id=90001,quantity=2,buyout=380}})
+    local link=C_AuctionHouse.GetReplicateItemLink
+    C_AuctionHouse.GetReplicateItemLink=function(i) if i<3 then return link(i) end end
+    s.finish()
+    local db=FP.market.disenchantDeals
+    near(db.partial.rows,2)
+    near(db.missingEquipment[90001].unit,190);near(db.missingEquipment[90001].rows,2)
+    local query=C_AuctionHouse.SendSellSearchQuery
+    C_AuctionHouse.SendSellSearchQuery=function() end
+    for id=90100,90159 do db.missingEquipment[id]={unit=id,rows=1} end
+    assert(FP.RecoverMissingDisenchantGear(true));near(#S.job.targets,32)
+    near(S.job.targets[1].key.itemID,90001);near(S.job.targets[1].key.itemLevel,0)
+    FP.CancelScan();assert(FP.RecoverMissingDisenchantGear());near(#S.job.targets,61)
+    FP.CancelScan();C_AuctionHouse.SendSellSearchQuery=query
+end)
+
 test('normal vendor full scans still cover every category after focused DE scans',function()
     local s=vendor();near(#FP.VendorDealRows(),1);assert(not FP.market.disenchantDeals.equipmentOnly)
 end)

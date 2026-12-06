@@ -100,7 +100,7 @@ local function resetTargetRequest(job)
 end
 
 local function dealRecheck(job)
-    return job.purpose == "vendorDeals" or job.purpose == "disenchantDeals"
+    return job.purpose == "vendorDeals" or job.purpose == "disenchantDeals" or job.purpose == "gearRecovery"
 end
 
 local function fullState()
@@ -124,6 +124,7 @@ function FP.BeginFullScanVisit()
     FP.recentDisenchantQuotes = {}
     S.openedAt, S.lateFull, S.fullFailure = clock(), nil, nil
     S.lastAuctionActivity = nil
+    S.recoverGear = nil
 end
 
 function FP.FullScanActive()
@@ -167,7 +168,7 @@ function FP.ScanTrafficEvent(event)
 end
 
 local progressTitles = {listed = "Undercut scan", selling = "Bag price scan", vendorDeals = "Vendor recheck",
-    disenchantDeals = "Disenchant recheck", recipeMarket = "Recipe prices", dealBuy = "Purchase price check",
+    disenchantDeals = "Disenchant recheck", gearRecovery = "Missing gear", recipeMarket = "Recipe prices", dealBuy = "Purchase price check",
     manualItem = "Item scan", shopping = "Shopping scan", recipe = "Recipe scan", recipes = "Recipe scan"}
 
 -- Read counters only: rendering progress must never walk listings, fetch item
@@ -277,6 +278,7 @@ function FP.CancelScan(reason, pauseAutomatic)
     S.job = nil -- Late events cannot resume or commit this job.
     S.purchaseJob = nil
     S.lateFull = nil
+    S.recoverGear = nil
     if pauseAutomatic ~= false and FP.PauseRecipeScan then FP.PauseRecipeScan() end
     if pauseAutomatic ~= false and FP.listed then FP.listed.paused = true end
     notify(reason or "Scan cancelled. Previously completed prices were kept.")
@@ -475,6 +477,7 @@ function FP.StartTargetScan(scope, recipeID, options)
     if options.automatic and FP.FullScanPending() then return false end
     local targets = options.targets or FP.ScanTargets(scope, recipeID)
     if #targets == 0 then notify("Nothing to scan. Read your recipes or add a recipe to the shopping list."); return false end
+    if options.purpose == "gearRecovery" then S.recoverGear = nil end
     if not alongside then FP.ReplaceLateFullScan() end
     if not options.automatic and not alongside then FP.ResumeRecipeScan() end
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
@@ -648,6 +651,72 @@ function FP.ReadSearchResults(itemKey, commodity)
     return FP.FinishObservation(observation), nil, count, unverified
 end
 
+local function recoveredGearKey(row, itemID, facts)
+    local exact, link = row.itemKey, row.itemLink
+    if link and (type(link) ~= "string" or tonumber(link:match("item:(%d+)")) ~= itemID) then return end
+    if (exact.itemLevel or 0) == 0 and link then
+        local getLevel = C_Item and C_Item.GetDetailedItemLevelInfo
+        if type(getLevel) == "function" and not FP.Positive(FP.Call(getLevel, link)) then return end
+        exact = FP.ItemKey(itemID, link, facts)
+    end
+    if exact and FP.Positive(exact.itemLevel) and exact.itemLevel == math.floor(exact.itemLevel) and
+        FP.Finite(exact.itemSuffix or 0) and (exact.itemSuffix or 0) == math.floor(exact.itemSuffix or 0) and
+        (exact.battlePetSpeciesID or 0) == 0 then return exact end
+end
+
+-- A sell search uses a base ID as its query key. Each result supplies its
+-- own exact key. Keep those variants separate and leave the purchase quote
+-- to the buyer's normal exact-item search.
+local function readRecoveredGear(key, job)
+    local api = C_AuctionHouse
+    local count = FP.Call(api.GetNumItemSearchResults, key)
+    if FP.Call(api.HasFullItemSearchResults, key) ~= true then return false, "partial", count end
+    if not FP.Finite(count) or count < 0 or count ~= math.floor(count) then return false, "unavailable" end
+    local scan = FP.NewDisenchantDealScan()
+    scan.source, scan.recovered = "Recovered gear", true
+    local seen, observations = {}, {}
+    local facts = FP.ItemFacts(key.itemID)
+    for index = 1, count do
+        local row = FP.Call(api.GetItemSearchResultInfo, key, index)
+        local exact = type(row) == "table" and row.itemKey
+        if type(exact) ~= "table" or exact.itemID ~= key.itemID or not FP.Finite(row.quantity) or row.quantity < 0 or
+            row.quantity ~= math.floor(row.quantity) then return false, "incomplete" end
+        local price = row.buyoutAmount
+        if price ~= nil and (not FP.Finite(price) or price < 0 or price ~= math.floor(price)) then return false, "incomplete" end
+        if row.quantity > 0 and FP.Positive(price) then
+            exact = recoveredGearKey(row, key.itemID, facts)
+            if not exact or type(row.containsOwnerItem) ~= "boolean" or type(row.containsAccountItem) ~= "boolean" or
+                not FP.Positive(row.auctionID) or row.auctionID ~= math.floor(row.auctionID) then return false, "incomplete" end
+            local identity, old = FP.KeyString(exact), seen[row.auctionID]
+            if old and (old.identity ~= identity or old.quantity ~= row.quantity or old.price ~= price or
+                old.owner ~= row.containsOwnerItem or old.account ~= row.containsAccountItem) then return false, "incomplete" end
+            if not old then
+                seen[row.auctionID] = {identity = identity, quantity = row.quantity, price = price,
+                    owner = row.containsOwnerItem, account = row.containsAccountItem}
+                local observation = observations[identity] or FP.NewObservation(FP.Copy(exact), scan.at, scan.source)
+                observations[identity] = observation
+                observation.nativeKey, observation.commodity = true, false
+                if not row.containsOwnerItem and not row.containsAccountItem then
+                    local unit, purchaseQuantity = FP.ItemAuctionAmounts(row, exact, facts)
+                    if not unit then return false, "incomplete" end
+                    FP.AddListing(observation, unit, row.quantity)
+                    FP.CollectDisenchantDeal(scan, observation.itemKey, row.itemLink, row.quantity, unit * row.quantity, false, purchaseQuantity)
+                end
+            end
+        end
+    end
+    for identity, observation in pairs(observations) do
+        FP.SaveObservation(FP.FinishObservation(observation))
+        FP.CommitDisenchantDeals(scan, identity)
+        if scan.groups[identity] then job.recoveredVariants = (job.recoveredVariants or 0) + 1 end
+    end
+    local db = FP.market.disenchantDeals
+    if db and db.missingEquipment and db.missingEquipment[key.itemID] == job.current.recovery then
+        db.missingEquipment[key.itemID] = nil
+    end
+    return true
+end
+
 function FP.SearchEvent(itemKey, commodity)
     if not FP.ahOpen or not itemKey then return end
     if commodity and not FP.Positive(itemKey) then return end
@@ -665,7 +734,13 @@ function FP.SearchEvent(itemKey, commodity)
         return
     end
     if matches and commodity then job.commodityResponse = key.itemID end
-    local observation, state, count, unverified = FP.ReadSearchResults(key, commodity)
+    local observation, state, count, unverified
+    if matches and job.current.recovery then
+        if commodity then targetFailed(job, "Missing gear lookup did not return equipment."); return end
+        local recovered
+        recovered, state, count = readRecoveredGear(key, job)
+        if recovered then advance(true); return end
+    else observation, state, count, unverified = FP.ReadSearchResults(key, commodity) end
     if observation then
         FP.SaveObservation(observation)
         -- This is a complete live search response, not a saved full-scan price.
@@ -810,7 +885,7 @@ local function replicateRow(job, index, buffered)
     -- their own level/suffix. Unresolved keys are never cached.
     local cacheKey = link or itemID
     if job.keyPending[cacheKey] and clock() < job.keyPending[cacheKey].at then
-        return false, itemID, job.keyPending[cacheKey].reason
+        return false, itemID, job.keyPending[cacheKey].reason, buyout / quantity
     end
     local key, reason = job.keys[cacheKey], "item key unavailable"
     if not key then
@@ -827,7 +902,7 @@ local function replicateRow(job, index, buffered)
     end
     if not key then
         requestFullItem(job, itemID); job.keyPending[cacheKey] = {at = clock() + .25, reason = reason}
-        return false, itemID, reason
+        return false, itemID, reason, buyout / quantity
     end
     job.keys[cacheKey] = key
     local identity = FP.KeyString(key)
@@ -843,13 +918,13 @@ local function replicateRow(job, index, buffered)
 end
 
 local function readFullRow(job, index, buffered)
-    local ok, itemID, reason = replicateRow(job, index, buffered)
+    local ok, itemID, reason, unit = replicateRow(job, index, buffered)
     if ok then
         if job.unresolved[index] then job.lastProgress = clock() end
         job.unresolved[index] = nil
     else
         local row = job.unresolved[index] or {}
-        row.itemID, row.reason = itemID, reason
+        row.itemID, row.reason, row.unit = itemID, reason, unit
         job.unresolved[index] = row
     end
     return ok
@@ -857,10 +932,16 @@ end
 
 local function incompleteSnapshot(job)
     local items, causes, samples, rows, unknown, count = {}, {}, {}, 0, 0, 0
+    local missingEquipment = {}
     for _, row in pairs(job.unresolved) do
         rows = rows + 1
         causes[row.reason] = (causes[row.reason] or 0) + 1
         if row.itemID then
+            if FP.Positive(row.unit) and (row.reason == "equipment link unavailable" or row.reason == "equipment level unavailable") then
+                local entry = missingEquipment[row.itemID] or {unit = row.unit, rows = 0}
+                entry.unit, entry.rows = math.min(entry.unit, row.unit), entry.rows + 1
+                missingEquipment[row.itemID] = entry
+            end
             if not items[row.itemID] then
                 items[row.itemID], count = true, count + 1
                 if #samples < 8 then samples[#samples + 1] = row.itemID end
@@ -873,13 +954,14 @@ local function incompleteSnapshot(job)
     if #samples > 0 then details[#details + 1] = "item IDs " .. table.concat(samples, ", ") end
     job.attempt.unresolved, job.attempt.incompleteItems, job.attempt.unknownRows = rows, count, unknown
     job.attempt.details = #details > 0 and table.concat(details, "; ") or nil
-    return items, rows, unknown, count
+    return items, rows, unknown, count, missingEquipment
 end
 
 local function publishSnapshot(job)
     if S.job ~= job then return end
-    local incomplete, unresolved, unknown, itemCount = incompleteSnapshot(job)
+    local incomplete, unresolved, unknown, itemCount, missingEquipment = incompleteSnapshot(job)
     local partial, shared = unresolved > 0, FP.AccountPlanning()
+    job.disenchantDeals.missingEquipment = missingEquipment
     local function newer(observation, identity)
         return FP.ObservationTime(observation) > job.at or
             (observation and job.concurrentPrices and job.concurrentPrices[identity] == observation)
@@ -928,6 +1010,7 @@ local function publishSnapshot(job)
         job.attempt.status, job.attempt.finished = partial and "partial" or "complete", time()
         job.attempt.reason, job.attempt.priced, job.completed = nil, count, true
         S.job, S.fullFailure, S.lateFull = nil, nil, nil
+        S.recoverGear = next(missingEquipment) and FP.market.disenchantDeals or nil
         notify(string.format("Equipment scan saved: %d equipment/material prices; %d listings unresolved.", count, unresolved))
         return
     end
@@ -1218,7 +1301,12 @@ local function targetTick(job, now, api)
             job.completed = true
             if S.purchaseJob == job then S.purchaseJob = nil else S.job = nil end
             if job.purpose == "listed" and FP.listed then FP.listed.nextCheck = clock() + 60 end
-            job.message = string.format("Scan complete: %d items updated, %d unavailable. Earlier prices for failures were kept.", job.done, job.failures)
+            if job.purpose == "gearRecovery" then
+                job.message = string.format("Gear recovery: %d item types checked, %d gear variants priced, %d checks failed.",
+                    job.done, job.recoveredVariants or 0, job.failures)
+            else
+                job.message = string.format("Scan complete: %d items updated, %d unavailable. Earlier prices for failures were kept.", job.done, job.failures)
+            end
             if not S.job and not S.lateFull then notify(job.message)
             elseif job.wheelCheck then FP.RefreshVendorDealsUI() end
             return
@@ -1267,14 +1355,17 @@ local function targetTick(job, now, api)
         local cached = FP.Call(api.HasSearchResults, job.current.key)
         local info = FP.Call(api.GetItemKeyInfo, job.current.key)
         job.coldCommodity = cached == false and info and info.isCommodity == true or nil
-        local kind = info and (info.isCommodity == true and "commodity" or info.isCommodity == false and "item")
+        local kind = job.current.recovery and "item" or info and (info.isCommodity == true and "commodity" or info.isCommodity == false and "item")
         local refresh = kind and (kind == "commodity" and api.RefreshCommoditySearchResults or api.RefreshItemSearchResults)
         job.refreshPending = cached == true and ((kind and type(refresh) == "function" and kind) or
             ((dealRecheck(job) or job.purpose == "dealBuy") and (kind or "unknown"))) or nil
         -- Read every page and sort price bands locally; no client-specific sort mode needed.
         -- Like the native Auctions tab, undercut checks need each owned auction
         -- separated from combined price bands so its ID/unit price are reliable.
-        local ok = invoke(api.SendSearchQuery, job.current.key, {}, job.purpose == "listed" or dealRecheck(job) or job.purpose == "dealBuy")
+        if job.current.recovery then job.current.recovery.lastAttempt = time() end
+        local query = api.SendSearchQuery
+        if job.current.recovery then query = api.SendSellSearchQuery end
+        local ok = invoke(query, job.current.key, {}, job.purpose == "listed" or dealRecheck(job) or job.purpose == "dealBuy")
         if not ok and FP.IsScanActive(job) and job.current then targetFailed(job, "The client could not send the item request.") end
     end
 end
@@ -1287,7 +1378,16 @@ function FP.ScanTick()
     local now, api = clock(), C_AuctionHouse
     if S.purchaseJob and resumeAfterSearch(S.purchaseJob, now, api) then targetTick(S.purchaseJob, now, api) end
     if S.lateFull then lateFullTick(S.lateFull, now, api or {}) end
-    local job = S.job; if not job then return end
+    local job = S.job
+    if not job then
+        if S.recoverGear and S.recoverGear ~= FP.market.disenchantDeals then S.recoverGear = nil end
+        if S.recoverGear and not S.purchaseJob and not S.lateFull and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and
+            FP.DisenchantDealsVisible() then
+            S.recoverGear = nil
+            FP.RecoverMissingDisenchantGear(true)
+        end
+        return
+    end
     if job.purchaseHold then
         if FP.DealBuyBusy() then return end
         FP.ReleasePurchaseScanHold()

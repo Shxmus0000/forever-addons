@@ -1,4 +1,4 @@
-# Forever Profit 0.52.0
+# Forever Profit 0.53.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,12 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.53.0
+
+**Scan equipment** now remembers which item types were missing exact auction data. While the **Disenchanting** panel is open, it follows up on up to 32 item types using live auction searches. **Recover gear** checks the rest and adds confirmed variants to the table as they are priced. Recovery can be stopped and resumed. Purchase checks get priority, and each buyout still requires its own exact listing and your input.
+
+Run a new **Scan equipment** after upgrading to collect the missing item types. The scan summary preserves the original snapshot's unresolved count.
 
 ## Changes in 0.52.0
 

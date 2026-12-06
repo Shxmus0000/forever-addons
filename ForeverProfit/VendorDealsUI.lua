@@ -86,7 +86,14 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     end)
     f.recheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.stop = button("Stop", 322, -58, 80, function() FP.CancelScan() end)
-    f.lastScan = label("", 420, -65, width(367), nil, muted)
+    if de then
+        f.recover = button("Recover gear", 412, -58, 126, FP.RecoverMissingDisenchantGear)
+        f.recover:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Recover gear", "Checks the remaining item types that need exact auction data. Run Scan equipment first to collect them. Buying takes priority, and you can stop and resume recovery.")
+        end)
+        f.recover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
+    f.lastScan = label("", de and 548 or 420, -65, width(de and 239 or 367), nil, muted)
     f.status = label("", 12, -89, width(775), nil, muted); f.status:SetWordWrap(false)
     label("Find", 12, -121, 35)
     f.search = FP.Entry(body, 49, y(-114), de and 103 or 135)
@@ -300,7 +307,8 @@ local function refresh(f)
     for _, number in pairs(live and live.missing or db and db.missing or {}) do missing = missing + number end
     local queued = 0
     if de then missing, queued = FP.DisenchantDealProgress() end
-    local provisional = live or de and queued > 0
+    local recovering = de and FP.scanner.job and FP.scanner.job.purpose == "gearRecovery"
+    local provisional = live or recovering or de and queued > 0
     f.summary:SetText(wheel and (count .. " single-item deals" .. (provisional and " so far" or "") ..
         (cap and (" / Max " .. FP.GoldCapText(cap) .. "g") or "")) or
         provisional and (FP.ColorText(count .. " found so far", "positive") .. " / Per-item estimates.") or
@@ -308,7 +316,8 @@ local function refresh(f)
     local sort = dealSorts[wheel and 1 or sortIndex(f.sortSetting)]
     f.sort:SetText("Sort: " .. (de and sort.deLabel or sort.label))
     local scanName = db and db.equipmentOnly and "Equipment scan" or "Full scan"
-    f.lastScan:SetText(provisional and FP.ColorText(live and "Best found so far / scan in progress" or "Best found so far / valuing gear", "warning") or
+    f.lastScan:SetText(provisional and FP.ColorText(recovering and "Recovering missing gear" or
+        live and "Best found so far" or "Valuing gear", "warning") or
         ((db and db.partial and FP.ColorText(scanName .. " (partial): ", "warning") or scanName .. ": ") .. age(db and db.fullAt)))
     local wait = FP.FullScanWait()
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
@@ -325,6 +334,7 @@ local function refresh(f)
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end
     f.recheck:SetEnabled(FP.ahOpen and not running and not busy and (de and FP.HasDisenchantRecheck() or not de and FP.HasVendorRecheck()))
     f.stop:SetEnabled(running or FP.FullScanPending())
+    if f.recover then f.recover:SetEnabled(FP.ahOpen and not running and not busy and FP.CanRecoverDisenchantGear()) end
     local status = FP.scanner.message
     if not FP.ahOpen then status = "Visit an auctioneer to scan or buy. These are cached opportunities."
     elseif not running and not db and not FP.scanner.fullFailure then
@@ -402,6 +412,13 @@ local function refresh(f)
         f.buy:SetEnabled(FP.ahOpen and not f.capError and not busy and not FP.Call(InCombatLockdown) and row ~= nil and quantity ~= nil)
         if not quantity and row then f.status:SetText("Enter a whole buy quantity from 1 to " .. FP.dealBuyLimit .. ".") end
     end
+end
+
+function FP.DisenchantDealsVisible()
+    local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
+    local embedded = host and host.disenchant
+    local standalone = FP.frame and FP.frame.disenchantDeals
+    return embedded and embedded:IsVisible() or standalone and standalone:IsVisible()
 end
 
 function FP.VisibleDisenchantWheelTop()
