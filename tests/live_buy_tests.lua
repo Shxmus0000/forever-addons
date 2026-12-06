@@ -147,6 +147,60 @@ test('an unfinished check of a better preview leaves the highest verified deal r
     s.ack(101);s.cleanup();FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=nil
 end)
 
+test('partial material prices can schedule a check but never flash as a wheel deal',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',true,true)
+    local settings=FP.db.settings
+    local minimum=settings.disenchantDealMinUnitProfit
+    settings.disenchantDealMinUnitProfit=300
+    settings.disenchantWheelBuy=true
+    s.rows[1].buyout=100000
+    s.rows[1801]={id=10940,quantity=100,buyout=10000}
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    local preview=FP.DisenchantDealRows('',300,true,nil,true)[1]
+    assert(preview and preview.averageProfit>300 and FP.DisenchantWheelMaterialPreview(preview))
+    assert(f.wheelArea.mouseWheel and not f.rows[1].data and not f.topDeal)
+    local scroll=f.wheelArea:GetScript('OnMouseWheel')
+    for _=1,5 do scroll(f.wheelArea,-1) end
+    near(#s.buys,0)
+    s.respond();assert(s.background.phase=='materials')
+    assert(not f.rows[1].data and not f.topDeal)
+    scroll(f.wheelArea,-1);near(#s.buys,0)
+    s.cleanup();settings.disenchantWheelBuy=false;settings.disenchantDealMinUnitProfit=minimum
+end)
+
+test('complete material quotes beat partial snapshot prices and scroll works over a blank part of the table',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FP.db.settings.disenchantWheelBuy=true
+    s.rows[1].buyout=100000
+    local show=StaticPopup_Show
+    StaticPopup_Show=function(...)
+        local popup=show(...)
+        popup.GetButton1=function(self) return self.button1 end
+        popup.button1.Click=function() s.accept() end
+        return popup
+    end
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    assert(s.background.phase=='materials' and f.rows[1].data.cachedMaterials)
+    near(f.rows[1].data.averageProfit,139.625)
+    s.respond();near(#s.counts,1);near(#s.buys,0)
+    assert(f.buyTop:GetText()=='Ready: scroll to buy' and f.wheelArea.mouseWheel and not f.rows[2].data)
+    local scroll=f.wheelArea:GetScript('OnMouseWheel')
+    s.ready=false
+    scroll(f.wheelArea,-1);near(#s.buys,0);near(#s.counts,1)
+    s.ready=true
+    FP.DealBuyTick();near(#s.buys,0)
+    for _=1,5 do scroll(f.wheelArea,-1) end
+    near(#s.buys,1);near(s.buys[1].id,101);near(s.buys[1].price,200)
+    s.ack(101);assert(FP.dealBuy.phase=='complete')
+    s.cleanup();FP.db.settings.disenchantWheelBuy=false
+end)
+
 test('a better deal found later is verified before the first scroll while the scan keeps reading',function()
     NewAH();FP.ahAttached=nil
     local s=ConcurrentDealBuyFixture('disenchant',false,true)

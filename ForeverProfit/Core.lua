@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.56.5"
+FP.version = "0.56.6"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)

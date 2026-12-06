@@ -576,6 +576,24 @@ test('a blocked wheel buy falls back to the visible native confirmation for the 
     FP.db.settings.disenchantWheelBuy=false;FP.frame:Hide();FP.cancelVisit=visit
 end)
 
+test('an auction that sold before the scroll releases the buyer and excludes that auction ID',function()
+    local s,f=wheelFixture({offer(101,200),offer(102,200)})
+    local errors=Enum.AuctionHouseError
+    Enum.AuctionHouseError={ItemNotFound=99}
+    f.wheel:SetChecked(true);Click(f.wheel)
+    local wheel=f.wheelArea:GetScript('OnMouseWheel')
+    wheel(f.wheelArea,-1);near(#s.buys,1);near(s.buys[1].id,101)
+    events.dispatch(nil,'AUCTION_HOUSE_SHOW_ERROR',Enum.AuctionHouseError.ItemNotFound)
+    s.tick()
+    assert(not FP.DealBuyBusy() and not s.popup:IsShown())
+    near(FP.IncomingPurchase(90001),0)
+    s.responses();s.tick()
+    near(#s.buys,1)
+    wheel(f.wheelArea,-1);near(#s.buys,2);near(s.buys[2].id,102)
+    s.ack(102);near(FP.IncomingPurchase(90001),1)
+    Enum.AuctionHouseError=errors;FP.db.settings.disenchantWheelBuy=false;FP.frame:Hide()
+end)
+
 FP.dealBuy=nil;FP.dealBuyAttempts=nil
 if FP.dealBuyFrame then FP.dealBuyFrame:Hide() end
 GetMoney,InCombatLockdown=originalMoney,originalCombat

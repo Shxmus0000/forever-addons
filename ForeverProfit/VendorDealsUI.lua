@@ -25,11 +25,14 @@ local function age(at)
 end
 
 local function buyTop(f)
-    if f.capError then return end
+    if f.capError or not FP.db.settings.disenchantWheelBuy then return end
     if f.page ~= 1 then
         f.page, f.selected = 1, nil
-    else FP.BuyDisenchantFromWheel(f.topDeal) end
-    FP.RefreshVendorDealsUI()
+        FP.RefreshVendorDealsUI()
+    elseif f.topDeal then FP.BuyDisenchantFromWheel(f.topDeal)
+    elseif f.wheelCandidate and not FP.DisenchantWheelWaiting() then
+        FP.CheckDisenchantWheelTop(f.wheelCandidate, true)
+    end
 end
 
 function FP.CreateVendorDealsPanel(parent, mode, embedded)
@@ -150,7 +153,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.wheel:SetScript("OnClick", function(self)
             FP.db.settings.disenchantWheelBuy = self:GetChecked() == true
             FP.RefreshVendorDealsUI()
-            if self:GetChecked() then FP.CheckDisenchantWheelTop(f.topDeal) end
+            if self:GetChecked() then FP.CheckDisenchantWheelTop(f.topDeal or f.wheelCandidate) end
         end)
         f.wheel:SetScript("OnEnter", function(self)
             FP.ShowHelpTooltip(self, "Scroll buys one", "Scroll down over the table or the buy button to buy one item from the top row. Verified deals move to the top while the scan checks other candidates. If the price changes, the list updates before you can buy again. WoW may require a confirmation click.")
@@ -193,6 +196,15 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         label(spec[1], spec[2], -174, spec[3], nil, gold):SetWordWrap(false)
     end
     f.rows = {}
+    if de then
+        f.wheelArea = CreateFrame("Frame", nil, body)
+        f.wheelArea:SetPoint("TOPLEFT", 12, y(-196))
+        f.wheelArea:SetSize(width(776), f.pageSize * 32)
+        f.wheelArea:EnableMouseWheel(false)
+        f.wheelArea:SetScript("OnMouseWheel", function(self, delta)
+            if delta < 0 and self:IsVisible() then buyTop(f) end
+        end)
+    end
     for i = 1, f.pageSize do
         local row = CreateFrame("Button", nil, body)
         row:SetPoint("TOPLEFT", 12, y(-196 - (i - 1) * 32)); row:SetSize(width(776), 31)
@@ -306,6 +318,15 @@ local function refresh(f)
         f.sort:SetEnabled(not wheel)
     end
     local rows = (de and FP.DisenchantDealRows or FP.VendorDealRows)(f.search:GetText(), minimum, affordable, cap, wheel)
+    local preview
+    if wheel then
+        local kept = 0
+        for _, row in ipairs(rows) do
+            if FP.DisenchantWheelMaterialPreview(row) then preview = preview or row
+            else kept = kept + 1; rows[kept] = row end
+        end
+        for i = #rows, kept + 1, -1 do rows[i] = nil end
+    end
     local count, missing = #rows, 0
     for _, number in pairs(live and live.missing or db and db.missing or {}) do missing = missing + number end
     local queued = 0
@@ -328,12 +349,12 @@ local function refresh(f)
     local busy = FP.CancelBatchBusy() or FP.DealBuyBusy()
     if de then
         local ready
-        f.wheelCandidate = wheel and rows[1] or nil
+        f.wheelCandidate = wheel and (rows[1] or preview) or nil
         if wheel then
             for index, row in ipairs(rows) do
                 if FP.DisenchantWheelRowReady(row) then
                     ready = true
-                    if index == 1 then f.wheelCandidate = rows[2] or row
+                    if index == 1 then f.wheelCandidate = preview and preview.averageProfit > row.averageProfit and preview or rows[2] or row
                     else table.insert(rows, 1, table.remove(rows, index)) end
                     break
                 end
@@ -342,12 +363,14 @@ local function refresh(f)
         local waiting = FP.DisenchantWheelInputWaiting() or FP.DisenchantWheelWaiting() and not ready
         f.topDeal = wheel and rows[1] or nil
         f.buyTop:SetShown(wheel)
+        f.wheelArea:EnableMouseWheel(wheel and FP.ahOpen)
         local buyer = FP.dealBuy
         local confirm = buyer and buyer.inline and buyer.phase == "confirming" and buyer.pending
         f.buyTop:SetText(confirm and "Click WoW Buyout" or busy and "Waiting for purchase..." or
             waiting and "Checking top deal..." or f.page > 1 and "Back to top deal" or
-            ready and "Ready: scroll to buy" or "Scroll to check price")
-        f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and f.topDeal ~= nil and not FP.Call(InCombatLockdown))
+            ready and "Ready: scroll to buy" or not f.topDeal and preview and "Checking materials..." or "Scroll to check price")
+        f.buyTop:SetEnabled(FP.ahOpen and not f.capError and not busy and not waiting and
+            (f.topDeal ~= nil or f.wheelCandidate ~= nil) and not FP.Call(InCombatLockdown))
     end
     f.scan:SetEnabled(FP.ahOpen and not running and not busy and wait == 0)
     if de then f.recheck:SetText(cap and "Recheck matches" or "Recheck deals") end

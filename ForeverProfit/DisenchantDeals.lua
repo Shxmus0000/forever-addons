@@ -396,13 +396,23 @@ local function liveMaterialPrice(job, itemID)
     if FP.ObservationTime(shared) > job.at or (shared and job.concurrentPrices and job.concurrentPrices[id] == shared) then
         return FP.DisenchantMarketPrice(itemID)
     end
+    local cached
+    if job.equipmentOnly and job.phase == "materials" then
+        -- A partially read list only knows its cheapest price so far. Keep
+        -- using a recent complete quote while the snapshot is still collecting.
+        cached = FP.DisenchantMarketPrice(itemID)
+        if cached and not cached.stale and cached.age <= FP.DisenchantMaterialMaxAge() then
+            cached.cached = true
+            return cached
+        end
+    end
     if observation and FP.Positive(observation.unit) then
         local age = time() - observation.at
         return {unit = observation.unit, at = observation.at, age = age, source = "Live scan (partial)",
             stale = age < 0 or age > FP.db.settings.maxAge, live = true}
     end
     if job.equipmentOnly and job.materials[itemID] and job.phase ~= "materials" then return end
-    local cached = FP.DisenchantMarketPrice(itemID)
+    cached = cached or FP.DisenchantMarketPrice(itemID)
     if job.equipmentOnly and cached and (cached.stale or cached.age > FP.DisenchantMaterialMaxAge()) then return end
     if cached then cached.cached = true end
     return cached
@@ -427,6 +437,15 @@ function FP.LiveDisenchantRowCurrent(row)
         if not price or price.stale or price.unit ~= previous.unit or price.at ~= previous.at then return false end
     end
     return true
+end
+
+function FP.DisenchantWheelMaterialPreview(row)
+    local job = FP.scanner.job
+    if not row.liveScan or not job or job.phase ~= "materials" then return false end
+    for _, outcome in ipairs(row.estimate.outcomes) do
+        if outcome.price.live then return true end
+    end
+    return false
 end
 
 local function liveTick(job)

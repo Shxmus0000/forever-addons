@@ -1272,7 +1272,11 @@ local function fullTick(job, now, api)
             if #rows > 0 then return end
             job.equipmentRows = nil
         else
-            local cap = job.equipmentOnly and FP.db.settings.disenchantDealMaxUnitPrice
+            local settings = FP.db.settings
+            local cap = job.equipmentOnly and settings.disenchantDealMaxUnitPrice
+            if job.equipmentOnly and settings.disenchantWheelBuy then
+                cap = math.min(cap or math.huge, FP.Call(GetMoney) or 0)
+            end
             if cap then
                 local checked = readEquipment(job, start, EARLY_EQUIPMENT_LIMIT, cap)
                 if checked > 0 and start and debugprofilestop() - start >= READ_BUDGET_MS then return end
