@@ -636,8 +636,8 @@ function FP.DisenchantEvent(event, unit, cast, spellID)
     end
 end
 
-function FP.DisenchantMaterials(key, link)
-    local model = FP.DisenchantOutcomes(key, link)
+function FP.DisenchantMaterials(key, link, mode)
+    local model = FP.DisenchantOutcomes(key, link, mode)
     local ids = {}; for _, outcome in ipairs(model and model.outcomes or {}) do ids[#ids + 1] = outcome.itemID end
     return ids
 end

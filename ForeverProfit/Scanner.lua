@@ -125,6 +125,7 @@ function FP.BeginFullScanVisit()
     S.openedAt, S.lateFull, S.fullFailure = clock(), nil, nil
     S.lastAuctionActivity = nil
     S.recoverGear = nil
+    S.quickGearUsed = nil
 end
 
 function FP.FullScanActive()
@@ -168,7 +169,7 @@ function FP.ScanTrafficEvent(event)
 end
 
 local progressTitles = {listed = "Undercut scan", selling = "Bag price scan", vendorDeals = "Vendor recheck",
-    disenchantDeals = "Disenchant recheck", gearRecovery = "Missing gear", recipeMarket = "Recipe prices", dealBuy = "Purchase price check",
+    disenchantDeals = "Disenchant recheck", disenchantBrowse = "Quick scan", gearRecovery = "Missing gear", recipeMarket = "Recipe prices", dealBuy = "Purchase price check",
     manualItem = "Item scan", shopping = "Shopping scan", recipe = "Recipe scan", recipes = "Recipe scan"}
 
 -- Read counters only: rendering progress must never walk listings, fetch item
@@ -361,6 +362,10 @@ local function resumeAfterSearch(job, now, api)
     elseif job.kind == "full" and job.phase == "request" then
         -- Foreground activity does not spend the full scan's readiness timeout.
         job.started, job.readySince = job.started + now - external.started, nil
+    elseif job.kind == "disenchantBrowse" then
+        -- Another search can replace or interrupt the browse pages. Restart
+        -- discovery from a clean query when the foreground releases the AH.
+        FP.ResetDisenchantBrowse(job, now)
     elseif job.kind == "recipeBrowse" then
         if job.phase == "resolve" then
             local elapsed = now - external.started
@@ -481,7 +486,8 @@ function FP.StartTargetScan(scope, recipeID, options)
     if not alongside then FP.ReplaceLateFullScan() end
     if not options.automatic and not alongside then FP.ResumeRecipeScan() end
     local job = { kind = "targets", targets = targets, index = 0, failures = 0, done = 0,
-        automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(), wheelCheck = options.wheelCheck }
+        automatic = options.automatic, purpose = options.purpose, scope = scope, lastProgress = clock(),
+        wheelCheck = options.wheelCheck, quickGear = options.quickGear }
     if alongside then
         S.purchaseJob = job
         FP.HoldScanForPurchase()
@@ -756,7 +762,9 @@ function FP.SearchEvent(itemKey, commodity)
         if matches then
             if unverified and unverified[job.purpose] then targetFailed(job, "Seller ownership data was incomplete; previous deals kept.")
             else
-                if job.wheelCheck and job.current.dealEquipment then FP.RefreshCheckedDisenchantDeal(FP.KeyString(observation.itemKey)) end
+                if (job.wheelCheck or job.quickGear) and job.current.dealEquipment then
+                    FP.RefreshCheckedDisenchantDeal(FP.KeyString(observation.itemKey))
+                end
                 advance(true)
             end
         else FP.Refresh() end
@@ -1397,6 +1405,10 @@ function FP.ScanTick()
         fullTick(job, now, api); return
     end
     if not resumeAfterSearch(job, now, api) then return end
+    if job.kind == "disenchantBrowse" then
+        if not S.purchaseJob then FP.DisenchantBrowseTick(job) end
+        return
+    end
     if job.kind == "recipeBrowse" then FP.RecipeBrowseTick(job); return end
     -- A secondary purchase search owns all result callbacks until it finishes.
     if not S.purchaseJob then targetTick(job, now, api) end

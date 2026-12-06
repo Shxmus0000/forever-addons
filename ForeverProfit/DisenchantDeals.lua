@@ -217,7 +217,8 @@ function FP.BeginDisenchantSearch(key)
             FP.KeyString(job.current.key) == identity) or buying) then return end
     local scan = FP.NewDisenchantDealScan()
     local previous = db and db.groups[identity]
-    scan.source, scan.recovered = "Rechecked", previous and previous.recovered
+    local quick = job and job.quickGear and job.current and job.current.dealEquipment and FP.KeyString(job.current.key) == identity
+    scan.source, scan.recovered = quick and "Quick scan" or "Rechecked", quick or previous and previous.recovered
     return scan
 end
 

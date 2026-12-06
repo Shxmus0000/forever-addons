@@ -1,0 +1,76 @@
+local function browseItem(itemID, price, suffix)
+    return {itemKey=key(itemID,20,suffix),minPrice=price,totalQuantity=5}
+end
+
+local function quickFixture()
+    NewAH();FP.ahAttached=nil
+    local s=DealBuyFixture()
+    local api=C_AuctionHouse
+    local send,read,has,page=api.SendBrowseQuery,api.GetBrowseResults,api.HasFullBrowseResults,api.RequestMoreBrowseResults
+    s.pages,s.browseRequests,s.browseRows,s.browseFull=0,0,{},false
+    api.SendBrowseQuery=function(query) s.browseRequests=s.browseRequests+1;s.query=query end
+    api.GetBrowseResults=function() return s.browseRows end
+    api.HasFullBrowseResults=function() return s.browseFull end
+    api.RequestMoreBrowseResults=function() s.pages=s.pages+1 end
+    FP.db.settings.disenchantWheelBuy=false;FP.db.settings.disenchantDealMaxUnitPrice=230
+    function s.cleanup()
+        FP.CancelScan()
+        api.SendBrowseQuery,api.GetBrowseResults,api.HasFullBrowseResults,api.RequestMoreBrowseResults=send,read,has,page
+        FP.db.settings.disenchantDealMaxUnitPrice=nil
+    end
+    return s
+end
+
+test('Quick scan works on full cooldown and only displays buyouts verified by exact item searches',function()
+    local s=quickFixture()
+    assert(FP.FullScanWait()>0)
+    FACTS[90002]={name='Second armor',class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+    for i, listing in ipairs(s.listings) do listing.buyoutAmount=270+i end
+    s.otherListings={{auctionID=201,itemKey=key(90002,20),itemLink='item:90002',quantity=1,buyoutAmount=190,
+        containsOwnerItem=false,containsAccountItem=false}}
+    FP.SharedObservation(FP.KeyString(key(10940))).at=NOW-601
+    FP.Navigate('deals','disenchant')
+    local pane=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    assert(pane.quickScan.enabled and not pane.scan.enabled)
+    Click(pane.quickScan);s.tick()
+    assert(s.query and s.query.itemClassFilters[1].classID==2 and s.query.itemClassFilters[2].classID==4)
+    s.browseRows={browseItem(90001,90)}
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');s.tick();near(s.pages,1)
+    s.browseFull=true
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED',{browseItem(90001,90),browseItem(90002,100),browseItem(90002,250)})
+    s.tick()
+    local scan=FP.scanner.job
+    near(#scan.targets,3);near(scan.targets[1].itemID,10940);near(#s.buys,0)
+    assert(not FP.SharedObservation(FP.KeyString(key(90002,20))))
+    assert(not pane.rows[1].data)
+    s.responses();FP.RefreshVendorDealsUI()
+    near(#s.counts,3);near(s.counts[2],90001);near(s.counts[3],90002)
+    near(#s.buys,0);assert(scan.completed and pane.rows[1].data.itemID==90002 and pane.buy.enabled)
+    near(pane.rows[1].data.unit,190)
+    s.cleanup()
+end)
+
+test('Quick scan ignores native browse results, deduplicates variants and caps its search work',function()
+    local s=quickFixture()
+    assert(FP.StartDisenchantBrowse());s.tick()
+    local job=FP.scanner.job
+    FP.YieldScanToSearch('SendBrowseQuery')
+    FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED',{browseItem(90001,50)})
+    near(#job.rows,0)
+    FP.ScanForegroundEvent('browse');s.tick(2);near(s.browseRequests,2)
+    for page=1,8 do
+        local rows={browseItem(90001,80,1),browseItem(90001,90,2),browseItem(90001,100,3)}
+        for i=1,3 do
+            local id=90100+page*3+i
+            FACTS[id]={name='Armor '..id,class=4,quality=2,level=20,equip='INVTYPE_CHEST',gear=true}
+            rows[#rows+1]=browseItem(id,110+i)
+        end
+        FP.DisenchantBrowseEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED',rows)
+        s.tick()
+    end
+    local scan=FP.scanner.job
+    near(s.pages,7);near(#scan.targets,16)
+    near(scan.targets[1].key.itemSuffix,1);near(scan.targets[2].key.itemSuffix,2)
+    assert(scan.targets[3].itemID~=90001 and #s.buys==0)
+    s.cleanup()
+end)

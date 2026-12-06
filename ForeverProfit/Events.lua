@@ -208,8 +208,13 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.ObserveAuctionBrowse()
         FP.ScanForegroundEvent("browse")
         FP.RecipeBrowseEvent(event, name)
+        FP.DisenchantBrowseEvent(event, name)
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-        if not FP.ScanForegroundEvent("error") and FP.scanner.job and FP.scanner.job.kind == "recipeBrowse" then FP.CancelScan("The recipe browse failed. Previous prices were kept.") end
+        local job = FP.scanner.job
+        if not FP.ScanForegroundEvent("error") and job and (job.kind == "recipeBrowse" or job.kind == "disenchantBrowse") then
+            FP.CancelScan(job.kind == "recipeBrowse" and "The recipe browse failed. Previous prices were kept." or
+                "Quick scan could not browse equipment. Previous deals were kept.")
+        end
     elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
         FP.SearchEvent(name, true)
     elseif event == "COMMODITY_SEARCH_RESULTS_RECEIVED" then
