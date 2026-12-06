@@ -42,13 +42,13 @@ C_Item.GetItemCount=function() return 0 end
 ForeverSetBuilderDB.prices={}
 local state={}
 local plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
-check(plan.runs[1].group=="Wailing Caverns","group dungeon runs")
+check(plan.runs[1]==plan.ammo and plan.runs[2].group=="Wailing Caverns","group dungeon runs")
 check(#plan.enchants==1 and plan.enchants[1].detail:find("+3 Ranged Weapon Damage • Accurate Scope",1,true),"enchant plan includes the scope bonus")
 check(plan.unknown>0 and plan.subtotal==0,"unknown prices cannot become free")
 local mats=B.recipes[4407].mats
 for _,r in ipairs(plan.shopping) do if r.editable then check(B.savePrice(r.key,"1.25"),"save unit price") end end
 plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
-local expected=2 -- one craft service and one application
+local expected=2+200 -- one craft service, one application and one stack of arrows
 for i=2,#mats,2 do expected=expected+mats[i] end
 check(plan.unknown==0 and plan.subtotal==expected*12500,"exact aggregate recipe cost")
 check(not B.savePrice("invalid","-1") and not B.savePrice("invalid","nan"),"invalid prices rejected")
@@ -57,10 +57,10 @@ check(B.unitPrice({key="zero"})==0,"zero retained")
 check(B.savePrice("zero","") and B.unitPrice({key="zero"})==nil,"clear manual override")
 state.done[plan.enchants[1].key]=true
 plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
-check(#plan.shopping==0,"applied enchant removes pending spend")
+check(#plan.shopping==1 and plan.shopping[1].id==3464,"applied enchant leaves only ammunition")
 state={buyFinished=true}
 plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
-check(#plan.shopping==2,"buy kit plus application")
+check(#plan.shopping==3,"buy kit, application and arrows")
 C_Item.GetItemCount=function(id) return id==4407 and 1 or 0 end
 state.useOwned=true
 plan=B.runPlan({[18]=single},ctx,profile,"PvP",state)
@@ -100,8 +100,30 @@ for _,card in ipairs(panel.children) do
     end
 end
 check(displayed,"a gear recommendation displays an enchant")
-Click(panel.runButton)
+check(panel.ammo:IsShown() and panel.ammo:GetText():find("Feathered Arrow"),"gear window shows recommended arrows")
+Click(panel.ammo)
 local window=panel.runWindow
+local ammoRow=window.rows[1]
+check(ammoRow.entry.id==3464 and ammoRow.addAmmo:IsShown() and ammoRow.waypoint:IsShown(),"gear ammo button opens the restock row")
+Click(ammoRow.addAmmo)
+check(ForeverSetBuilderShopping.Rows()[1].remaining==200 and not ammoRow.action:IsShown(),"queue a stack without acquiring permanent gear")
+Click(window.savedSets); Click(panel.savedSets.all)
+check(panel.savedSets.rows[1].entry.id==3464 and panel.savedSets.rows[1].mark:IsShown(),"standalone list works before saving an outfit")
+Click(panel.savedSets.rows[1].mark)
+check(ForeverSetBuilderShopping.Rows()[1].remaining==0,"standalone purchase can be marked bought")
+Click(panel.savedSets.rows[1].mark); Click(panel.savedSets.close); Click(panel.ammo)
+Click(ammoRow.addAmmo)
+check(#ForeverSetBuilderShopping.Rows()==0,"remove standalone restock")
+local oldMenu=MenuUtil
+local choices={}
+MenuUtil={CreateContextMenu=function(_,populate)
+    populate(nil,{CreateButton=function(_,title,fn) choices[title]=fn end})
+end}
+Click(ammoRow.chooseAmmo); choices["Sharp Arrow • +3.5 DPS"]()
+check(ammoRow.entry.id==2515 and panel.ammo:GetText():find("Sharp Arrow"),"select vendor ammunition from the gear run")
+Click(ammoRow.chooseAmmo);choices["Feathered Arrow • +9.5 DPS (best)"]()
+check(not window.info.state.ammoID and ammoRow.entry.id==3464,"return to automatic best ammo")
+MenuUtil=oldMenu
 check(window:IsShown() and window.plan.runs[1],"open gear plan")
 Click(window.enchants)
 check(window.rows[1].entry.title and window.tab=="enchants","enchant tab")
@@ -166,7 +188,8 @@ local scoped=B.snapshotSet(fi,"Scope")
 check(not scoped.purchases[B.priceKey(6469)] and #scoped.pieces==1,"bound boss bow excluded")
 for i=1,#mats,2 do check(scoped.purchases[B.priceKey(mats[i])].quantity==mats[i+1],"scope materials included") end
 fi.state.done={[B.runPlan(fi.set,ctx,profile,"PvP",fi.state).enchants[1].key]=true}
-check(not next(B.snapshotSet(fi,"Applied").purchases),"applied scope materials omitted")
+local applied=B.snapshotSet(fi,"Applied").purchases
+for key in pairs(applied) do check(key==B.priceKey(3464),"applied scope materials omitted") end
 fi.state={buyFinished=true}
 check(B.snapshotSet(fi,"Kit").purchases[B.priceKey(4407)].quantity==1,"finished kit uses one shopping row")
 local src={quest=737,label="Quest: Forbidden Knowledge"}
@@ -212,7 +235,7 @@ local previousInfo=window.info
 local source={quest=1144,label="Quest: Willix the Importer"}
 window.info={set={[18]={item=single.item,source=source,sources={source}}},ctx=ctx,profile=profile,mode="PvP",state={}}
 window:Show(); Click(window.runs)
-local row=window.rows[1]
+local row=window.rows[2]
 check(row.waypoint:GetText()=="Entrance" and row.waypoint.menuIcon.texture==B.menuIcons.entrance,"dungeon button")
 check(not row.fishing:IsShown(),"dungeon quests have no fishing waypoint")
 Click(row.waypoint)
@@ -227,6 +250,7 @@ local hat=B.buildSet(B.rankItems(ctx,profile,"PvP"),{[1]=19972})[1]
 check(hat.item.id==19972 and hat.source.quest==8221,"level 19 Hunter can plan the Lucky Fishing Hat")
 window.info.set={[1]=hat}
 Click(window.runs)
+row=window.rows[1]
 local eventText=row.detail:GetText()
 check(eventText:find("Sundays 14:00–16:00 realm time",1,true) and eventText:find("School of Tastyfish",1,true)
     and eventText:find("Keefer's Angelfish",1,true) and eventText:find("Wild Shore",1,true),"schedule and fishing instructions on gear row")

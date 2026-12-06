@@ -45,6 +45,7 @@ function B.unitPrice(row)
             return quote.unit,"Recent AH estimate"
         end
     end
+    if row.vendorUnit then return row.vendorUnit,"Base vendor estimate" end
     local base=row.kind=="vendor" and B.basePrices[row.id]
     if base then return base[1]/base[2],"Base vendor estimate" end
     return nil,"Price unknown"
@@ -83,6 +84,7 @@ function B.runPlan(set,ctx,profile,mode,state)
             demands[key]=r
         end
         r.quantity=r.quantity+quantity
+        return r
     end
     local function materials(mats,count)
         for i=1,#(mats or {}),2 do
@@ -194,6 +196,27 @@ function B.runPlan(set,ctx,profile,mode,state)
         if a.group~=b.group then return a.group<b.group end
         return a.slot<b.slot
     end)
+    local options,index=B.ammoOptions(ctx,set,state.ammoID)
+    local ammo=options[index]
+    if ammo then
+        local detail,quest=B.ammoSource(ammo,ctx,set)
+        local key=B.priceKey(ammo.id)
+        local purchase
+        if not ammo.pickup then
+            purchase=add(key,ammo.id,ammo.name,B.ammoStack,detail,ammo.stackPrice and "vendor" or "purchase")
+            purchase.icon=ammo.icon
+            if ammo.stackPrice then
+                purchase.vendorUnit=ammo.stackPrice/B.ammoStack
+                purchase.packSize=B.ammoStack
+                purchase.detail=detail..(" • Sold in packs of %d"):format(B.ammoStack)
+            end
+        end
+        local entry={ammo=ammo,options=options,index=index,id=ammo.id,icon=ammo.icon,itemName=ammo.name,
+            title=("%s • +%g ranged DPS"):format(ammo.name,ammo.dps),group="Ammunition",
+            detail=detail,questSource=quest,source=quest,purchase=purchase,key=key}
+        table.insert(plan.runs,1,entry)
+        plan.ammo=entry
+    end
     for _,r in pairs(demands) do
         local owned=0
         if state.useOwned and not ctx.foreign and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
@@ -202,13 +225,14 @@ function B.runPlan(set,ctx,profile,mode,state)
         end
         r.owned=math.min(owned,r.quantity)
         r.need=math.max(0,r.quantity-r.owned)
+        if r.packSize then r.buyQuantity=math.ceil(r.need/r.packSize)*r.packSize end
         if r.kind=="currency" or r.kind=="collect" or r.kind=="prerequisite" then
             r.priceLabel=r.kind=="currency" and "Earn in game" or "Collect in game"
         else
             r.unit,r.priceLabel=B.unitPrice(r)
             r.editable=true
             if r.unit then
-                r.total=r.unit*r.need
+                r.total=r.unit*(r.buyQuantity or r.need)
                 plan.subtotal=plan.subtotal+r.total
             elseif r.need>0 then plan.unknown=plan.unknown+1 end
         end

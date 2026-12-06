@@ -68,11 +68,14 @@ end
 -- A candidate keeps all eligible routes. A second copy of a one-time reward
 -- is only possible if another nonexclusive source exists.
 local ammoSubclass={[2]=2,[18]=2,[3]=3} -- Bow and crossbow use arrows, gun uses bullets.
+function B.ammoSubclass(weapon)
+    return weapon and weapon.cls==2 and ammoSubclass[weapon.sub]
+end
+
 local function routeFor(row,slot,set)
     if slot==B.ammoBagSlot then
         local weapon=set[18] and set[18].item
-        if not weapon or weapon.cls~=2 then return end
-        if row.item.sub~=ammoSubclass[weapon.sub] then return end
+        if row.item.sub~=B.ammoSubclass(weapon) then return end
     end
     if slot==17 and set[16] and set[16].item.slot==17 then return end
     if slot==16 and row.item.slot==17 and set[17] then return end

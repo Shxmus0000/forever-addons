@@ -2,9 +2,13 @@
 
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the purple helm beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the purple helm to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
-## Hunter quivers and ammo pouches
+## Hunter ammunition, quivers and pouches
 
 The **Ammo bag** row follows your planned ranged weapon. Bows and crossbows use arrow quivers. Guns use bullet pouches. For your level, faction and sources, Set Builder ranks matching bags by ranged attack speed, then by capacity. Pick or pin an alternative by clicking the row. **Gear runs + costs** shows where to get it, and saving the set includes the bag.
+
+The **Ammo** button shows the highest added ranged DPS available for your level and planned weapon. Click it for the source in **Gear runs + costs**, or use **Change ammo** to choose a vendor supply or another eligible round. Quest-only pickup opportunities are shown alongside trade routes when available. A bind-on-pickup dungeon drop can be tracked as a source. Choose a purchasable alternative to restock through the shopping list.
+
+**Add to list** queues one stack of 200. **Subtract bags + bank** reduces that target by the rounds your Hunter already owns. Vendor costs and purchases round up to a full pack. Review or mark the purchase in **Saved sets → Shopping list** or in Forever Profit. Adding a saved set also includes its purchasable ammo. A direct restock and a listed set can share the same stack.
 
 ## Group loot rolls
 

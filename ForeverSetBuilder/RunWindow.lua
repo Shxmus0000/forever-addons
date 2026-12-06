@@ -144,6 +144,10 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         f.tab,f.page,f.route=tab,1,nil
         render()
     end
+    f.showAmmo=function()
+        f:Show()
+        selectTab("runs")
+    end
     f.runs=button(f,"Gear runs",8,8,100,"route",function() selectTab("runs") end)
     f.enchants=button(f,"Enchants",110,8,100,"enchant",function() selectTab("enchants") end)
     f.shopping=button(f,"Shopping",212,8,100,"shopping",function() selectTab("shopping") end)
@@ -190,9 +194,27 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 local planned=entry.slot and f.info.set[entry.slot]
                 if planned then
                     if B.modifiedGearClick(planned) then return end
-                elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.title) then return end
+                elseif B.modifiedItemClick(B.itemString(entry.id,entry.bonusID),entry.itemName or entry.title) then return end
             end
             navigate()
+        end)
+        r.addAmmo=button(r,"Add to list",630,5,132,"shopping",function()
+            if r.entry and r.entry.purchase then B.toggleAmmoPurchase(r.entry.purchase); render() end
+        end)
+        r.chooseAmmo=button(r,"Change ammo",494,42,140,"ranged",function(self)
+            local entry=r.entry
+            if not entry or not entry.ammo then return end
+            local function choose(i)
+                f.info.state.ammoID=i~=1 and entry.options[i].id or nil
+                B.refreshAcquiredGear()
+            end
+            if MenuUtil and MenuUtil.CreateContextMenu then
+                MenuUtil.CreateContextMenu(self,function(_,menu)
+                    for i,item in ipairs(entry.options) do
+                        menu:CreateButton(("%s • +%g DPS%s"):format(item.name,item.dps,i==1 and " (best)" or ""),function() choose(i) end)
+                    end
+                end)
+            else choose(entry.index%#entry.options+1) end
         end)
         r.fishing=button(r,"Find pool",526,40,110,"fishing",function()
             if r.pickup and r.pickup.pools then showRoute(navigateFishing(r.pickup)) end
@@ -293,6 +315,9 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r:Show()
                 local text=entry.detail
                 if f.tab=="runs" then text=entry.group.."\n"..text end
+                if entry.ammo then
+                    text=("One stack • %d rounds\n%s"):format(B.ammoStack,entry.detail)
+                end
                 if f.tab=="shopping" then
                     text=("%d needed (%d total, %d owned) • %s%s\n%s"):format(entry.need,entry.quantity,
                         entry.owned,entry.priceLabel,entry.total and " • "..B.money(entry.total) or "",text)
@@ -319,12 +344,21 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 end
                 local fishing=f.tab=="runs" and r.pickup and r.pickup.pools~=nil
                 r.fishing:SetShown(fishing)
-                r.detail:SetWidth(fishing and 472 or 507)
+                r.detail:SetWidth((fishing or entry.ammo) and 438 or 507)
                 r.title:SetWidth(f.tab=="shopping" and 714 or 596)
                 r.title:SetText((entry.done and "|cff80d990Done • |r" or "")..entry.title)
                 r.detail:SetText(text)
                 r.fullDetail=text
-                r.action:SetShown(entry.key and f.tab~="shopping")
+                r.addAmmo:SetShown(entry.purchase~=nil)
+                if entry.purchase then
+                    local queued=ForeverSetBuilderDB.ammoShopping and ForeverSetBuilderDB.ammoShopping[entry.key]
+                    local listed=queued and not queued.bought
+                    r.addAmmo:SetText(listed and "Remove ammo" or "Add to list")
+                    r.addAmmo.menuIcon:SetTexture(listed and B.menuIcons.remove or B.menuIcons.shopping)
+                    r.addAmmo:SetEnabled(listed or entry.purchase.need>0)
+                end
+                r.chooseAmmo:SetShown(entry.ammo and #entry.options>1)
+                r.action:SetShown(entry.key and not entry.ammo and f.tab~="shopping")
                 r.action:SetText(entry.done and "Undo" or (f.tab=="enchants" and "Applied" or "Acquired"))
                 r.action.menuIcon:SetTexture(entry.done and B.menuIcons.reset or B.menuIcons.apply)
                 r.nextEnchant:SetShown(f.tab=="enchants" and entry.enchant and #entry.options>1)

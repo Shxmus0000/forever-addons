@@ -210,6 +210,14 @@ local function draw()
     panel.equippedButton.link=equipped
     panel.equippedIcon:SetTexture(equipped and B.itemIcon(equipped) or B.slotIcon(slot))
     panel.equipped:SetText(viewedClass and ("Planning gear for "..className) or ("Equipped   "..(equipped or "Empty")))
+    local ammoOptions,ammoIndex=B.ammoOptions(ctx,set,planState.ammoID)
+    local ammo=ammoOptions[ammoIndex]
+    panel.ammo:SetShown(ammo~=nil)
+    panel.explanation:SetHeight(ammo and 28 or 48)
+    if ammo then
+        panel.ammo:SetText(("Ammo • %s (+%g ranged DPS)"):format(ammo.name,ammo.dps))
+        panel.ammo.menuIcon:SetTexture(ammo.icon)
+    end
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
@@ -452,6 +460,9 @@ local function createPanel()
     panel.explanation=label(panel,"GameFontHighlightSmall",351,521,427,muted)
     panel.explanation:SetHeight(48)
     panel.explanation:SetJustifyV("TOP")
+    panel.ammo=button(panel,"Ammunition",350,550,436,"ranged",function()
+        panel.runWindow.showAmmo()
+    end)
     picker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
     surface(picker,"inset")
     picker:SetWidth(201)
@@ -513,7 +524,7 @@ local function createPanel()
         local key=table.concat({class,s.profileID,s.mode,s.level},"/")
         pref.sets[key]={}
         for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
-        local state={buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
+        local state={ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
         for k,v in pairs(s.enchants) do state.enchants[k]=v end
         for k,v in pairs(s.done) do state.done[k]=v end
         local previous=not otherCharacter and pref.plans and pref.plans[key]
