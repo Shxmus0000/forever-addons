@@ -4,7 +4,7 @@ local function integer(value) return FP.Positive(value) and value == math.floor(
 
 -- Commodities buy from the cheapest price bands in order. Stop before an
 -- unprofitable or ownership-uncertain band; it cannot be skipped by the buyer.
-local function commodityPlan(rows, key, quantity, gold, vendor)
+local function commodityPlan(rows, key, quantity, gold, vendor, maxUnitPrice)
     local plan = {items = {}, quantity = 0, cost = 0, profit = 0, requested = quantity}
     if not FP.DealBuyQuantity(quantity) or not FP.Finite(gold) then return plan end
     local bands = {}
@@ -14,7 +14,7 @@ local function commodityPlan(rows, key, quantity, gold, vendor)
     end
     table.sort(bands, function(a, b) return a.unitPrice < b.unitPrice end)
     for _, row in ipairs(bands) do
-        if not integer(row.quantity) or (vendor and row.unitPrice >= vendor) or
+        if not integer(row.quantity) or (vendor and row.unitPrice >= vendor) or (maxUnitPrice and row.unitPrice > maxUnitPrice) or
             row.containsOwnerItem ~= false or row.containsAccountItem ~= false then break end
         local count = math.min(row.quantity, quantity - plan.quantity, math.floor((gold - plan.cost) / row.unitPrice))
         if count <= 0 then break end
@@ -33,8 +33,8 @@ function FP.CommodityDealPurchasePlan(rows, key, vendor, quantity, gold)
     return commodityPlan(rows, key, quantity, gold, vendor)
 end
 
-function FP.CommodityMaterialPurchasePlan(rows, key, quantity, gold)
-    return commodityPlan(rows, key, quantity, gold)
+function FP.CommodityMaterialPurchasePlan(rows, key, quantity, gold, maxUnitPrice)
+    return commodityPlan(rows, key, quantity, gold, nil, maxUnitPrice)
 end
 
 function FP.OpenCommodityDealBuy(job, offer)

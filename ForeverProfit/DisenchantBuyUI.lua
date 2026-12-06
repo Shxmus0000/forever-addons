@@ -1,5 +1,12 @@
 local _, FP = ...
 
+function FP.SetBuyWheelAction(button, action)
+    button:EnableMouseWheel(action ~= nil)
+    button:SetScript("OnMouseWheel", action and function(self, delta)
+        if delta < 0 and self:IsVisible() and self:IsEnabled() then action() end
+    end or nil)
+end
+
 function FP.ShowDealBuyUI()
     local f = FP.dealBuyFrame
     if not f then
@@ -29,6 +36,7 @@ function FP.ShowDealBuyUI()
         f.skipMaterial = FP.Button(f, "Skip material", 402, -340, 148, function() FP.SkipCurrentPlanMaterial() end)
         f:HookScript("OnHide", function() if not f.suspended then FP.StopDealBuy() end end)
     end
+    FP.SetBuyWheelAction(f.buy, FP.dealBuy.maxUnitPrice and FP.BuyNextDealAuction or nil)
     f:Show();FP.RefreshDealBuyUI()
 end
 
@@ -43,11 +51,14 @@ function FP.RefreshDealBuyUI()
     if not f:IsVisible() then return end
     f.chain:SetChecked(FP.db.settings.chainBuyConfirmations == true)
     f.chain:SetEnabled(not job.commodity)
+    f.chain:SetShown(not job.maxUnitPrice)
+    f.chainLabel:SetShown(not job.maxUnitPrice)
     f.skipMaterial:SetShown(job.checkout ~= nil)
     f.skipMaterial:SetEnabled(not job.pending and job.phase ~= "complete" and job.phase ~= "stopped")
-    f.title:SetText(job.checkout and "Buy profession plan" or job.mode == "item" and "Buy quantity" or job.mode == "vendor" and "Buy for vendoring" or "Buy for disenchanting")
+    f.title:SetText(job.maxUnitPrice and "Buy wishlist deal" or job.checkout and "Buy profession plan" or job.mode == "item" and "Buy quantity" or job.mode == "vendor" and "Buy for vendoring" or "Buy for disenchanting")
     f.fpTitleIcon:SetTexture(FP.ThemeIcon(job.mode == "item" and "shopping" or job.mode == "vendor" and "vendor" or "disenchant"))
-    f.footer:SetText(job.checkout and "Confirm the shown cost in WoW. Your next material opens after the purchase receipt." or
+    f.footer:SetText(job.maxUnitPrice and ("Maximum " .. FP.CostText(job.maxUnitPrice) .. " per item\nClick Buy or scroll down over it. Confirm the total in WoW.") or
+        job.checkout and "Confirm the shown cost in WoW. Your next material opens after the purchase receipt." or
         job.mode == "item" and "Cheapest whole auctions first. Confirm each buyout in WoW; collect purchases from mail." or
         job.mode == "vendor" and "Confirm each purchase in WoW. Collect the items from mail, then sell to a vendor." or
         "Confirm each buyout in WoW. Purchases arrive by mail. DE values are estimates.")

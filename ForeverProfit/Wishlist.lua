@@ -1,5 +1,27 @@
 local _, FP = ...
 local limit = 200
+local maxCap, dealQuoteAge = 1000000000000, 120
+
+local function priceCap(value)
+    return FP.Positive(value) and value <= maxCap and value == math.floor(value) and value or nil
+end
+
+local function capInput(value)
+    if type(value) ~= "string" then return false, "Enter the cap as a gold amount." end
+    local text = value:match("^%s*(.-)%s*$")
+    if text == "" then return true end
+    local gold, fraction = text:match("^(%d*)%.(%d+)$")
+    if not gold then gold, fraction = text:match("^(%d+)$"), "" end
+    if gold and #fraction <= 4 then
+        local cap = priceCap((tonumber(gold) or 0) * 10000 + (tonumber(fraction) or 0) * 10 ^ (4 - #fraction))
+        if cap then return true, cap end
+    end
+    return false, "Enter a positive cap in gold (up to four decimals), or clear it."
+end
+
+local function capText(cap)
+    return cap and (string.format("%.4f", cap / 10000):gsub("0+$", ""):gsub("%.$", "")) or ""
+end
 
 local function records()
     if type(FP.db.wishlist) ~= "table" then FP.db.wishlist = {} end
@@ -29,7 +51,7 @@ function FP.WishlistEntry(key)
 end
 
 -- Re-saving sets the desired quantity; it never silently adds duplicates.
-function FP.SaveWishlistItem(key, quantity, link)
+function FP.SaveWishlistItem(key, quantity, link, capGold)
     key, quantity = validKey(key), FP.DealBuyQuantity(quantity)
     if not key or not quantity then return false, "Choose an item and enter a whole quantity from 1 to 200." end
     local db, identity = records(), FP.KeyString(key)
@@ -37,10 +59,16 @@ function FP.SaveWishlistItem(key, quantity, link)
     for id, entry in pairs(db) do if validRecord(id, entry) then count = count + 1 end end
     if not validRecord(identity, old) and count >= limit then return false, "Wishlist full (200 items). Remove an item first." end
     old = validRecord(identity, old) and old or nil
+    local cap = old and priceCap(old.maxUnitPrice)
+    if capGold ~= nil then
+        local ok, value = capInput(capGold)
+        if not ok then return false, value end
+        cap = value
+    end
     local facts = FP.ItemFacts(key.itemID)
     -- Never substitute a base-item hyperlink for a random variant/pet.
     if type(link) ~= "string" or FP.KeyString(FP.ItemKey(key.itemID, link)) ~= identity then link = nil end
-    db[identity] = {key = key, quantity = quantity, link = link or (type(old) == "table" and old.link or nil),
+    db[identity] = {key = key, quantity = quantity, maxUnitPrice = cap, link = link or (old and old.link),
         name = facts.name or (old and old.name), addedAt = old and old.addedAt or time(), updatedAt = time()}
     FP.Refresh()
     return true, identity
@@ -83,11 +111,13 @@ function FP.WishlistRows(search)
     return rows
 end
 
-function FP.ScanWishlist()
+function FP.ScanWishlist(targetsOnly)
     if not FP.ahOpen or FP.scanner.job or FP.FullScanActive() then return false end
     local targets = {}
     for _, row in ipairs(FP.WishlistRows()) do
-        targets[#targets + 1] = {itemID = row.entry.key.itemID, key = FP.Copy(row.entry.key), link = row.entry.link}
+        if not targetsOnly or priceCap(row.entry.maxUnitPrice) then
+            targets[#targets + 1] = {itemID = row.entry.key.itemID, key = FP.Copy(row.entry.key), link = row.entry.link}
+        end
     end
     if #targets == 0 then return false end
     return FP.StartTargetScan("wishlist", nil, {targets = targets, purpose = "wishlist"})
@@ -134,10 +164,10 @@ function FP.CreateWishlistPanel(parent)
     f:SetSize(784, 472); FP.Background(f); f.page = 1; f.rows = {}; FP.wishlistFrame = f
     f.title = FP.PageTitle(f, "Wishlist", "wishlist")
     FP.Surface(f, 10, -133, 762, 23, "header")
-    FP.Label(f, "Save items for later. This character's list is kept between sessions.", 12, -37, 756, nil, FP.Palette.muted)
+    FP.Label(f, "Set a Cap (g) per item, then press Enter to save it. Scan targets to check capped items.", 12, -37, 756, nil, FP.Palette.muted)
     FP.Label(f, "Item / link", 12, -69, 74)
-    f.input = FP.Entry(f, 90, -61, 360); f.input:SetMaxLetters(512)
-    FP.Label(f, "Qty", 466, -69, 30); f.quantity = FP.Entry(f, 502, -61, 48, "1")
+    f.input = FP.Entry(f, 90, -61, 290); f.input:SetMaxLetters(512)
+    FP.Label(f, "Qty", 392, -69, 30); f.quantity = FP.Entry(f, 424, -61, 48, "1")
     f.quantity:SetMaxLetters(3)
     local function add()
         local ok, message = FP.WishlistInput(f.input:GetText(), f.quantity:GetText())
@@ -145,7 +175,7 @@ function FP.CreateWishlistPanel(parent)
         else f.message = message end
         FP.RefreshWishlistUI()
     end
-    f.add = FP.Button(f, "Add", 566, -61, 86, add)
+    f.add = FP.Button(f, "Add", 484, -61, 61, add)
     f.input:SetScript("OnEnterPressed", add)
     f.input:SetScript("OnEnter", function(self)
         FP.ShowHelpTooltip(self, "Save an item", "Paste an item link or item ID, or drag an item here.\nYou can also use the wishlist star on AH listing pages.\nQuantity: 1-200. Saving again replaces the desired quantity.")
@@ -155,11 +185,12 @@ function FP.CreateWishlistPanel(parent)
         local kind, id, link = FP.Call(GetCursorInfo)
         if kind == "item" and FP.Positive(id) then f.input:SetText(link or tostring(id)); FP.Call(ClearCursor) end
     end)
-    f.scan = FP.Button(f, "Scan wishlist", 660, -61, 112, function() FP.ScanWishlist(); FP.RefreshWishlistUI() end)
+    f.scan = FP.Button(f, "Scan wishlist", 553, -61, 108, function() FP.ScanWishlist(); FP.RefreshWishlistUI() end)
+    f.scanTargets = FP.Button(f, "Scan targets", 668, -61, 104, function() FP.ScanWishlist(true); FP.RefreshWishlistUI() end)
     FP.Label(f, "Find", 12, -110, 30); f.search = FP.Entry(f, 53, -102, 210); f.search:SetMaxLetters(100)
     f.search:SetScript("OnTextChanged", function() f.page = 1; FP.RefreshWishlistUI() end)
     f.status = FP.Label(f, "", 280, -108, 490, nil, FP.Palette.muted)
-    for _, spec in ipairs({{"ITEM", 18, 236}, {"QTY", 264, 52}, {"AH / ITEM", 326, 105}, {"TOTAL COST", 442, 112}}) do
+    for _, spec in ipairs({{"ITEM", 18, 185}, {"QTY", 218, 41}, {"CAP (G)", 265, 66}, {"AH / ITEM", 338, 80}, {"TOTAL COST", 421, 80}}) do
         FP.Label(f, spec[1], spec[2], -140, spec[3], nil, FP.Palette.heading)
     end
     for i = 1, 7 do
@@ -167,23 +198,32 @@ function FP.CreateWishlistPanel(parent)
         row:SetPoint("TOPLEFT", 12, -160 - (i - 1) * 37); row:SetSize(760, 36)
         FP.StyleRow(row, i)
         row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetPoint("TOPLEFT", 5, -5); row.icon:SetSize(26, 26); row.icon:SetTexCoord(.07, .93, .07, .93)
-        row.name = FP.Label(row, "", 37, -3, 199); row.name:SetWordWrap(false)
-        row.status = FP.Label(row, "", 37, -20, 199, "GameFontDisableSmall", FP.Palette.muted); row.status:SetWordWrap(false)
-        row.quantity = FP.Entry(row, 252, -6, 48); row.quantity:SetMaxLetters(3)
-        local function updateQuantity(self)
+        row.name = FP.Label(row, "", 37, -3, 164); row.name:SetWordWrap(false)
+        row.status = FP.Label(row, "", 37, -20, 164, "GameFontDisableSmall", FP.Palette.muted); row.status:SetWordWrap(false)
+        row.quantity = FP.Entry(row, 206, -6, 41); row.quantity:SetMaxLetters(3)
+        row.cap = FP.Entry(row, 253, -6, 66); row.cap:SetMaxLetters(15)
+        local function saveEdits(includeCap)
             if not row.data then return end
             local entry = row.data.entry
-            local ok, message = FP.SaveWishlistItem(entry.key, self:GetText(), entry.link)
-            if not ok then f.message = message; self:SetText(tostring(entry.quantity)) end
-            self:ClearFocus(); FP.RefreshWishlistUI(); return ok
+            local ok, message = FP.SaveWishlistItem(entry.key, row.quantity:GetText(), entry.link, includeCap and row.cap:GetText() or nil)
+            f.message = not ok and message or nil
+            row.quantity:ClearFocus()
+            if includeCap then row.cap:ClearFocus() end
+            FP.RefreshWishlistUI()
+            return ok
         end
-        row.quantity:SetScript("OnEnterPressed", updateQuantity)
+        row.quantity:SetScript("OnEnterPressed", function() saveEdits(false) end)
         row.quantity:SetScript("OnEscapePressed", function(self) self:SetText(tostring(row.data.entry.quantity)); self:ClearFocus() end)
-        row.unit = FP.Label(row, "", 314, -10, 108); row.unit:SetWordWrap(false)
-        row.total = FP.Label(row, "", 430, -10, 110); row.total:SetWordWrap(false)
-        row.find = FP.Button(row, "Find on AH", 550, -5, 113, function()
+        row.cap:SetScript("OnEnterPressed", function() saveEdits(true) end)
+        row.cap:SetScript("OnEscapePressed", function(self) self:SetText(capText(priceCap(row.data.entry.maxUnitPrice))); self:ClearFocus() end)
+        row.cap:SetScript("OnEnter", function(self) FP.ShowHelpTooltip(self, "Max buyout per item",
+            "Enter a gold amount, such as 0.50 for 50 silver. Press Enter to save, or clear the field to remove the cap.") end)
+        row.cap:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row.unit = FP.Label(row, "", 326, -10, 80); row.unit:SetWordWrap(false)
+        row.total = FP.Label(row, "", 409, -10, 83); row.total:SetWordWrap(false)
+        row.find = FP.Button(row, "Find on AH", 496, -5, 102, function()
             local key = FP.Copy(row.data.entry.key)
-            if not updateQuantity(row.quantity) then return end
+            if not saveEdits(false) then return end
             -- Saving refreshes the list; newly loaded item names may reorder it.
             local entry = FP.WishlistEntry(key)
             if not entry then return end
@@ -191,14 +231,27 @@ function FP.CreateWishlistPanel(parent)
                 f.message = FP.scanner.message; FP.RefreshWishlistUI()
             end
         end)
-        row.remove = FP.Button(row, "Remove", 673, -5, 81, function() FP.RemoveWishlistItem(row.data.identity) end)
+        local function buyDeal()
+            if not row.data then return end
+            local key = FP.Copy(row.data.entry.key)
+            if not saveEdits(true) then return end
+            local entry = FP.WishlistEntry(key)
+            if entry and priceCap(entry.maxUnitPrice) then FP.StartCappedAuctionBuy(entry) end
+            FP.RefreshWishlistUI()
+        end
+        row.buy = FP.Button(row, "Buy deal", 604, -5, 83, buyDeal)
+        FP.SetBuyWheelAction(row.buy, buyDeal)
+        row.buy:SetScript("OnEnter", function(self) FP.ShowHelpTooltip(self, "Buy at your cap",
+            "Click or scroll down over this button to check current buyouts. Confirm the quantity and total in WoW.") end)
+        row.buy:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row.remove = FP.Button(row, "Remove", 693, -5, 61, function() FP.RemoveWishlistItem(row.data.identity) end)
         row:SetScript("OnEnter", showItem); row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     f.empty = FP.Label(f, "", 24, -230, 736, "GameFontHighlight")
     f.pages = FP.Label(f, "", 12, -430, 490, nil, FP.Palette.muted)
     f.prev = FP.Button(f, "Previous", 574, -421, 92, function() f.page = f.page - 1; FP.RefreshWishlistUI() end)
     f.next = FP.Button(f, "Next", 676, -421, 92, function() f.page = f.page + 1; FP.RefreshWishlistUI() end)
-    FP.Label(f, "Totals use scanned price bands where available. Find on AH checks current listings; purchases need confirmation.", 12, -453, 758, nil, FP.Palette.muted)
+    FP.Label(f, "Scroll down over Buy deal to review a buyout. Totals shown here are scanned estimates.", 12, -453, 758, nil, FP.Palette.muted)
     f:SetScript("OnShow", FP.RefreshWishlistUI)
     return f
 end
@@ -212,27 +265,40 @@ function FP.RefreshWishlistUI()
     f.prev:SetEnabled(f.page > 1); f.next:SetEnabled(f.page < pages)
     local busy = FP.scanner.job or FP.FullScanActive() or FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown)
     f.scan:SetEnabled(FP.ahOpen and not busy and next(records()) ~= nil)
+    local hasTarget = false
+    for identity, entry in pairs(records()) do
+        if validRecord(identity, entry) and priceCap(entry.maxUnitPrice) then hasTarget = true; break end
+    end
+    f.scanTargets:SetEnabled(FP.ahOpen and not busy and hasTarget)
     f.status:SetText(FP.scanner.job and FP.scanner.job.purpose == "wishlist" and FP.scanner.message or
         f.message or "Edit a quantity, then press Enter to save.")
+    local canBuy = FP.ahOpen and FP.ScanAllowsDealBuy() and not FP.DealBuyBusy() and not FP.CancelBatchBusy() and not FP.Call(InCombatLockdown)
     for i, row in ipairs(f.rows) do
         local data = rows[(f.page - 1) * 7 + i]
-        if not data or not row.data or row.data.identity ~= data.identity then row.quantity:ClearFocus() end
+        if not data or not row.data or row.data.identity ~= data.identity then row.quantity:ClearFocus(); row.cap:ClearFocus() end
         row.data = data; row:SetShown(data ~= nil)
         if data then
             local entry = data.entry
             local price = FP.GetAuctionPrice(entry.key.itemID, entry.link, entry.key)
+            local cap = priceCap(entry.maxUnitPrice)
+            local freshDealPrice = cap and price and price.incomplete == false and not price.stale and price.age <= dealQuoteAge
+            local atCap = freshDealPrice and price.unit <= cap
+            if freshDealPrice then FP.NotePriceDeadline(time() - price.age + dealQuoteAge + 1) end
             local total, covered
             if price then total, covered = FP.QuoteCost(price, entry.quantity) end
             row.name:SetText(data.name); row.icon:SetTexture(FP.ItemIcon(entry.key.itemID, entry.link))
             FP.PaintRow(row, data.identity == f.selected, i)
             if not row.quantity:HasFocus() then row.quantity:SetText(tostring(entry.quantity)) end
-            row.unit:SetText(FP.MoneyText(price and price.unit, price and price.stale and "warning" or "price"))
+            if not row.cap:HasFocus() then row.cap:SetText(capText(cap)) end
+            row.unit:SetText(FP.MoneyText(price and price.unit, price and price.stale and "warning" or atCap and "positive" or "price"))
             row.total:SetText(FP.CostText(covered and total or nil))
             local status = not price and "No scanned buyout price" or price.stale and "Old / incomplete price" or
+                atCap and "Scanned within cap" or freshDealPrice and "Scanned over cap" or cap and "Scan to check your cap" or
                 not covered and "Not enough scanned supply" or "Scanned " .. (price.age and math.floor(math.max(0, price.age) / 60) .. "m ago" or "price")
             if (entry.key.itemSuffix or 0) ~= 0 then status = "Variant " .. entry.key.itemSuffix .. " / " .. status end
             row.status:SetText(status)
             row.find:SetEnabled(FP.ahOpen and not FP.CancelBatchBusy() and not FP.Call(InCombatLockdown))
+            row.buy:SetEnabled(cap ~= nil and canBuy)
         end
     end
     f.empty:SetShown(#rows == 0)

@@ -556,7 +556,7 @@ function FP.ReadSearchResults(itemKey, commodity)
     observation.nativeKey, observation.commodity = true, commodity == true
     local competition, seen, matchedRows, mismatched = {}, {}, 0, false
     local facts = not commodity and FP.ItemFacts(itemKey.itemID)
-    local buyRows = FP.WantsDealBuyResults(itemKey) and {}
+    local buyRows = FP.WantsDealBuyResults(itemKey, commodity) and {}
     local vendorDeals = FP.BeginVendorSearch(itemKey)
     local disenchantDeals = not commodity and FP.BeginDisenchantSearch(itemKey)
     local ownershipMissing = false

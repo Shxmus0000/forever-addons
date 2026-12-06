@@ -1,4 +1,4 @@
-# Forever Profit 0.44.0
+# Forever Profit 0.45.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,14 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.45.0
+
+Open **Wishlist** with `/fprofit wishlist`, or use the star beside **Scan item** on an auction listing. Add the items you want and enter a **Cap (g)** per item. For example, `0.50` sets a 50 silver cap. Press Enter to save it, or clear the field and press Enter to remove the cap.
+
+Click **Scan targets** to check only the items with caps. Recent prices within your cap turn green. Click **Buy deal** or hover over it and scroll down to review the live buyout. When the helper needs a fresh search, wait for its Buy button to enable, then click or scroll down over it. Accept the quantity and total in WoW's purchase confirmation.
+
+The cap applies to each commodity price band and to the per-item price of whole auctions. The helper buys up to your saved quantity and may offer fewer items if the cap, whole-stack sizes, or your gold limit what fits.
 
 ## Changes in 0.44.0
 

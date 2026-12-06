@@ -47,12 +47,13 @@ local function update(job, message)
     if FP.RefreshDealBuyUI then FP.RefreshDealBuyUI() end
     if FP.RefreshAuctionBuyControls then FP.RefreshAuctionBuyControls() end
     if (job.phase == "complete" or job.phase == "stopped") and FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
+    if job.maxUnitPrice and (job.phase == "complete" or job.phase == "stopped") then FP.RefreshWishlistUI() end
 end
 FP.UpdateDealBuy = update
 
 -- Individual auctions are indivisible. Choose the greatest affordable quantity
 -- up to the request, then the cheapest combination of whole auctions for it.
-function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow)
+function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow, maxUnitPrice)
     local plan = {items = {}, quantity = 0, cost = 0, profit = 0, requested = quantity}
     if not FP.DealBuyQuantity(quantity) then return plan end
     local identity, candidates, seen = FP.KeyString(key), {}, {}
@@ -65,6 +66,7 @@ function FP.ItemPurchasePlan(rows, key, quantity, gold, excluded, valueForRow)
         local value = valueForRow and valueForRow(row)
         local eligible = unit and integer(row.quantity) and row.quantity <= quantity and
             integer(row.buyoutAmount) and row.buyoutAmount <= gold and
+            (not maxUnitPrice or row.buyoutAmount <= maxUnitPrice * row.quantity) and
             (not valueForRow or (FP.Positive(value) and row.buyoutAmount < value * row.quantity)) and
             row.containsOwnerItem == false and row.containsAccountItem == false and
             (not row.itemKey or FP.KeyString(row.itemKey) == identity) and not (excluded and excluded[row.auctionID])
@@ -132,19 +134,22 @@ function FP.DealPurchasePlan(rows, key, net, quantity, gold, excluded, valueForR
         valueForRow or function() return net end)
 end
 
-function FP.WantsDealBuyResults(key)
+function FP.WantsDealBuyResults(key, commodity)
     if not FP.DealBuyBusy() then return false end
     local job, identity = FP.dealBuy, FP.KeyString(key)
-    if (job.mode == "vendor" or job.checkout) and FP.KeyString(FP.AuctionKey(job.key)) == identity then
+    local keyType
+    if job.maxUnitPrice then keyType = commodity end
+    if (job.mode == "vendor" or job.checkout or job.maxUnitPrice) and
+        FP.KeyString(FP.AuctionKey(job.key, keyType)) == identity then
         job.key, job.identity = FP.Copy(key), identity
     end
     return job.identity == identity
 end
 
 function FP.CaptureDealBuyResults(key, rows, commodity)
-    if not FP.WantsDealBuyResults(key) then return end
+    if not FP.WantsDealBuyResults(key, commodity) then return end
     local job = FP.dealBuy
-    if (job.mode == "vendor" or job.checkout) and type(commodity) == "boolean" then job.commodity = commodity end
+    if (job.mode == "vendor" or job.checkout or job.maxUnitPrice) and type(commodity) == "boolean" then job.commodity = commodity end
     job.rows, job.quotedAt, job.dirty = rows, GetTime(), true
 end
 
@@ -176,9 +181,9 @@ local function replan(job)
     end
     job.estimate = result
     if job.mode == "item" and job.commodity then
-        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney))
+        job.plan = FP.CommodityMaterialPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.maxUnitPrice)
     elseif job.mode == "item" then
-        job.plan = FP.ItemPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.attempted)
+        job.plan = FP.ItemPurchasePlan(job.rows, job.key, job.requested - job.done, FP.Call(GetMoney), job.attempted, nil, job.maxUnitPrice)
     elseif job.commodity then
         job.plan = FP.CommodityDealPurchasePlan(job.rows, job.key, result.net, job.requested - job.done, FP.Call(GetMoney))
     else
@@ -192,16 +197,21 @@ local function replan(job)
     end
     job.dirty = nil
     if job.plan.quantity == 0 then
-        job.phase = "paused";update(job, job.mode == "item" and
+        job.phase = "paused";update(job, job.maxUnitPrice and
+            "No current buyouts fit your price cap, quantity and available gold. Refresh prices to check again." or job.mode == "item" and
             "No whole auctions fit your remaining quantity and available gold. Refresh prices, or close to change the quantity." or
             "No profitable whole auctions fit your remaining quantity and available gold. Refresh prices or close.")
     else
         job.phase = "ready"
-        update(job, job.plan.quantity < job.requested - job.done and
+        if job.maxUnitPrice then
+            local partial = job.plan.quantity < job.requested - job.done
+            update(job, partial and "Only part of your quantity fits your cap, available listings and gold." or
+                "Ready to review the buyout in WoW.")
+        else update(job, job.plan.quantity < job.requested - job.done and
             (job.mode == "item" and "Only part of your quantity fits the available whole auctions and your gold. No extra items will be bought." or
                 "Only part of your quantity fits the profitable auctions and available gold. Each Buy button shows its exact cost.") or
             (job.commodity and "Ready. Click Buy to review this quantity in WoW's purchase confirmation." or
-                "Ready. Click Buy, then accept WoW's buyout confirmation. The next auction is prepared after purchase."))
+                "Ready. Click Buy, then accept WoW's buyout confirmation. The next auction is prepared after purchase.")) end
     end
     return job.phase == "ready"
 end
@@ -324,7 +334,7 @@ local function startBuy(group, quantity, mode, identity, reviewNow)
         FP.dealBuyAttempts = attempts
     end
     FP.dealBuy = {identity = identity, key = FP.Copy(group.key), link = group.link, name = group.name,
-        mode = mode, commodity = group.commodity == true, checkout = group.checkout,
+        mode = mode, commodity = group.commodity == true, checkout = group.checkout, maxUnitPrice = group.maxUnitPrice,
         requested = quantity, done = 0, spent = 0, phase = "paused", attempted = attempts.ids,
         market = FP.marketKey, character = FP.CharacterKey(), visit = FP.cancelVisit}
     FP.HoldScanForPurchase()
@@ -355,6 +365,15 @@ function FP.StartAuctionItemBuy(key, quantity, reviewNow)
     local info = identity and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
     if not info or info.isCommodity ~= false then return false end
     return startBuy({key = key, name = info.itemName or FP.ItemName(key.itemID)}, quantity, "item", identity, reviewNow)
+end
+
+function FP.StartCappedAuctionBuy(entry)
+    if not entry or not integer(entry.maxUnitPrice) then return false end
+    local key = FP.AuctionKey(entry.key)
+    if not key then return false end
+    local info = FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo, key)
+    return startBuy({key = key, link = entry.link, name = entry.name, maxUnitPrice = entry.maxUnitPrice,
+        commodity = info and info.isCommodity}, entry.quantity, "item", FP.KeyString(key), true)
 end
 
 function FP.StartPlanMaterialBuy(id, quantity, checkout)
@@ -408,7 +427,7 @@ function FP.BuyNextDealAuction()
     end
     job.nextConfirmation = nil
     local nextOffer
-    if not job.commodity then
+    if not job.commodity and not job.maxUnitPrice then
         -- Grouped auctions expose a new auction ID after each receipt. Recheck
         -- those groups and only offer another copy at the same or lower price.
         nextOffer = fresh.grouped and FP.Copy(fresh) or job.plan.items[2] and FP.Copy(job.plan.items[2])
