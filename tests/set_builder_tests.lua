@@ -68,7 +68,10 @@ for class,profiles in pairs(B.profiles) do
                     local opts=B.options(ranked,slot,locks)
                     check(#opts>=1 and #opts<=3,"option count")
                     for i=2,#opts do
-                        check((opts[i-1].pairScore or opts[i-1].score)>=(opts[i].pairScore or opts[i].score),"unordered options")
+                        local before,after=opts[i-1],opts[i]
+                        local a=math.floor((before.pairScore or before.score)*100000+.5)
+                        local b=math.floor((after.pairScore or after.score)*100000+.5)
+                        check(a>=b,"unordered options")
                     end
                 end
                 plans=plans+1

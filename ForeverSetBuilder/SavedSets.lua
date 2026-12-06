@@ -21,6 +21,43 @@ local function ownerKey()
     return (UnitGUID and UnitGUID("player")) or label,label
 end
 
+local function copyTree(value)
+    if type(value)~="table" then return value end
+    local result={}
+    for k,v in pairs(value) do result[k]=copyTree(v) end
+    return result
+end
+
+-- Store only settings that can change a recommendation. Per-character loot and
+-- shopping state belongs to its owner even while another character is browsing.
+local function plannerGroups(groups)
+    local result={}
+    for group,pref in pairs(groups or {}) do
+        result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,
+            professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
+    end
+    return result
+end
+
+function B.recordedCharacters(class)
+    local records={}
+    for _,record in pairs(ForeverSetBuilderAccountDB or {}) do
+        if record.class==class and record.character then records[#records+1]=record end
+    end
+    table.sort(records,function(a,b)
+        if a.updated~=b.updated then return a.updated>b.updated end
+        return a.label<b.label
+    end)
+    return records
+end
+
+function B.characterPreview(record)
+    if record then
+        return {label=record.label,character=record.character,group=record.group,groups=plannerGroups(record.groups),
+            groupCount=record.groupCount}
+    end
+end
+
 local function snapshotCharacter(ctx)
     local skills={}
     for _,entry in ipairs(B.professions) do
@@ -52,7 +89,31 @@ function B.shareSavedSets()
         end
     end
     ForeverSetBuilderAccountDB=ForeverSetBuilderAccountDB or {}
-    ForeverSetBuilderAccountDB[key]={label=label,class=character.class,sets=sets}
+    local facts=snapshotCharacter(character)
+    facts.completedQuests,facts.ownedRewards,facts.abilities={},{},{}
+    local checked={}
+    for _,item in ipairs(B.items) do
+        if item.skill and facts.skills[item.skill]==nil then facts.skills[item.skill]=B.skillRank(character,item.skill) end
+        if item.ability and C_SpellBook and C_SpellBook.IsSpellKnown then
+            facts.abilities[item.ability]=C_SpellBook.IsSpellKnown(item.ability) or nil
+        end
+        for _,source in ipairs(item.sources) do
+            local quest=B.sources[source].quest
+            if quest then
+                if not checked[quest] then
+                    checked[quest]=true
+                    facts.completedQuests[quest]=C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and
+                        C_QuestLog.IsQuestFlaggedCompleted(quest) or nil
+                end
+                if facts.completedQuests[quest] and C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(item.id,true) or 0)>0 then
+                    facts.ownedRewards[item.id]=true
+                end
+            end
+        end
+    end
+    local db=ForeverSetBuilderDB
+    ForeverSetBuilderAccountDB[key]={label=label,class=character.class,sets=sets,character=facts,
+        updated=time and time() or 0,groups=plannerGroups(db.groups),group=db.lootGroup or B.activeGroup(),groupCount=B.groupCount()}
 end
 
 local function visibleSets(class)
@@ -83,7 +144,7 @@ local function tradable(id)
 end
 
 function B.snapshotSet(info,name)
-    local snap={name=name,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
+    local snap={name=name,owner=info.ctx.owner,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
     snap.enchants,snap.done={},{}

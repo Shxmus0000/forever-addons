@@ -9,8 +9,9 @@ B.inventorySlots = {
     [21]={16},[22]={17},[23]={17},[25]={18},[26]={18},[28]={18},
 }
 
-local function rank(a,b)
-    if a.score ~= b.score then return a.score>b.score end
+function B.rankBefore(a,b)
+    local left,right=B.scoreOrder(a.score),B.scoreOrder(b.score)
+    if left~=right then return left>right end
     local x,y = a.item,b.item
     if x.ilvl ~= y.ilvl then return x.ilvl>y.ilvl end
     if x.quality ~= y.quality then return x.quality>y.quality end
@@ -40,11 +41,13 @@ local function sourceList(item,ctx,completed)
         if included and s.level<=ctx.level and (not s.faction or s.faction==ctx.faction)
             and B.maskAllows(s.classes,ctx.bit) and B.maskAllows(s.races,ctx.race) then
             local done = false
-            if s.quest and not ctx.foreign and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+            if s.quest and ctx.foreign then done=ctx.completedQuests and ctx.completedQuests[s.quest]
+            elseif s.quest and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
                 if completed[s.quest]==nil then completed[s.quest]=C_QuestLog.IsQuestFlaggedCompleted(s.quest) or false end
                 done=completed[s.quest]
             end
-            if not done or (C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(item.id,true) or 0)>0) then
+            if not done or (ctx.foreign and ctx.ownedRewards and ctx.ownedRewards[item.id]) or
+                (not ctx.foreign and C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(item.id,true) or 0)>0) then
                 list[#list+1]=s
             end
         end
@@ -92,7 +95,7 @@ function B.bestRoll(item, weights, rolls)
         local best={score=0}
         for _,option in ipairs(B.rolls[item.roll]) do
             local score=B.scoreStats(option[2],weights)
-            if score>best.score then best={score=score,name=option[1],stats=option[2],bonusID=option[3]} end
+            if B.scoreOrder(score)>B.scoreOrder(best.score) then best={score=score,name=option[1],stats=option[2],bonusID=option[3]} end
         end
         rolls[item.roll]=best
     end
@@ -119,7 +122,7 @@ end
 
 function B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
     local score,breakdown=B.itemScore(item,slot,profile,weights,ctx.level,mode,roll,ctx.class)
-    local enchant,bonus=B.bestEnchant(item,slot,ctx,profile,mode,enchants)
+    local enchant,bonus=B.bestEnchant(item,slot,ctx,profile,mode,enchants,breakdown.weights)
     breakdown.enchant=bonus
     return score+bonus,breakdown,enchant
 end
@@ -146,7 +149,7 @@ function B.rankItems(ctx, profile, mode, weights)
             end
         end
     end
-    for _,list in pairs(lists) do table.sort(list,rank) end
+    for _,list in pairs(lists) do table.sort(list,B.rankBefore) end
     -- Keep the public slot arrays iterable without exposing metadata as a slot.
     setmetatable(lists,{__index={context={ctx=ctx,profile=profile,mode=mode,weights=weights}}})
     return lists
@@ -163,13 +166,13 @@ local function weapons(lists,set)
     local ceiling = set[17] and set[17].score or (lists[17][1] and lists[17][1].score or 0)
     local fixedOff = set[17]
     for _,row in ipairs(lists[16]) do
-        if row.score+ceiling<=best then break end
+        if B.scoreOrder(row.score+ceiling)<=B.scoreOrder(best) then break end
         local source=routeFor(row,16,set)
         if source and row.score>0 then
             set[16]=selection(row,source)
             local partner=fixedOff or (row.item.slot~=17 and first(lists[17],17,set))
             local total=row.score+(partner and partner.score or 0)
-            if total>best then best,main,off=total,set[16],partner end
+            if B.scoreOrder(total)>B.scoreOrder(best) then best,main,off=total,set[16],partner end
             set[16]=nil
         end
     end
@@ -201,7 +204,7 @@ function B.options(lists,slot,locked)
     local byPair=slot==16 and not others[17]
     local maxOff=byPair and lists[17][1] and lists[17][1].score or 0
     for _,row in ipairs(lists[slot]) do
-        if byPair and #result==3 and row.score+maxOff<result[3].pairScore then break end
+        if byPair and #result==3 and B.scoreOrder(row.score+maxOff)<B.scoreOrder(result[3].pairScore) then break end
         local source=routeFor(row,slot,others)
         if source and row.score>0 then
             local candidate=selection(row,source)
@@ -212,8 +215,9 @@ function B.options(lists,slot,locked)
                 others[16]=nil
                 candidate.pairScore=row.score+(off and off.score or 0)
                 table.sort(result,function(a,b)
-                    if a.pairScore~=b.pairScore then return a.pairScore>b.pairScore end
-                    return rank(a,b)
+                    local left,right=B.scoreOrder(a.pairScore),B.scoreOrder(b.pairScore)
+                    if left~=right then return left>right end
+                    return B.rankBefore(a,b)
                 end)
                 result[4]=nil
             elseif #result==3 then break end

@@ -47,7 +47,9 @@ With Forever Profit enabled, **Open Profit list** shows the purchases in its **S
 
 In the gear view, **All sources** cycles through PvE and PvP acquisition routes. PvP activity changes stat weights; its gear can still come from dungeons. The level control can select another target or **Follow current level**. Levels keep separate pins and acquisition checklists.
 
-Use the class selector at the top of **/fsb** to plan gear for another class. Select **Hunter** on your Rogue to browse Hunter roles and gear at your chosen level. **Saved sets** shows snapshots for that class, including the owner’s character and realm for sets saved on alts. Log in to each alt once with the update, then log out or switch characters to share its existing sets. **Load saved gear** opens a local plan using the saved pieces, role, enchants and checklist. Your character’s loot reminders continue tracking its own selected set.
+To see your Hunter’s recommendations on your Rogue, log in to the Hunter once with 1.15.0 or later and then switch characters. Open **/fsb** and select **Hunter**. If you have several recorded Hunters, choose the character by name and realm. The header shows whose plan you are viewing. Gear and alternatives use that character’s last shared role, PvE/PvP activity, target level, Talented rank, professions, quest eligibility and pins. Changes you try in this preview last until you select the character again. A class without a recorded character opens as a generic class preview.
+
+**Saved sets** shows named outfits for the chosen class, including their owner and realm. **Load saved gear** opens the saved pieces, role, enchants and checklist. Loot reminders follow the currently logged-in character’s selected set.
 
 With the Auction House open, Shift-click an item in the planner, run list, saved set or outfit preview to fill the search field. Random-suffix gear uses the full item name. Ctrl-click wearable gear to try it on in the Dressing Room.
 
@@ -117,6 +119,8 @@ The enchant snapshot has incomplete coverage for profession-exclusive upgrades a
 The specialization button in the gear view can also override the recommendation. For example, select **Feral • Bear** for a tanking set or **Feral • Cat** for melee damage.
 
 ## How the rankings work
+
+A ranged Hunter’s melee weapons contribute passive stats. From level 18, the ranged-weapon comparison also values average damage per shot for Multi-Shot. A Combat Rogue’s main hand similarly gains value for Sinister Strike. The tooltip shows the assumed attack frequency. The scorer accounts for selected weapon-damage talents in the applicable hand. Unrestricted spell damage covers the spec’s strongest school, and combined spell power grants the healing and damage contributions of the equivalent separate stats. The [BiS methods review](https://github.com/Shxmus0000/forever-addons/blob/ForeverSetBuilder-v1.15.0/ForeverSetBuilder/BiS-methods.md) compares the published Forever addons and explains the scoring assumptions.
 
 The planner scores individual stats, spell schools, weapon damage and supported effects using the policy in `Profiles.lua` and `Scoring.lua`. It compares both hands together. Unique items, shared equip limits and competing choices from the same quest reserve their places across the set. Rings and trinkets can use two copies when both equip rules and acquisition permit it. Duplicate copies count only once toward a set bonus.
 

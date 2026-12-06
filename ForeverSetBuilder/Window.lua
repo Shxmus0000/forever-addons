@@ -1,6 +1,6 @@
 local addon, B = ...
 local panel, launcher, picker, levelPicker, group, active, ctx, profileID, lists, pins, set, locked, planState
-local viewedClass, classPicker
+local viewedClass, classPicker, preview
 local slot = 1
 local browsing,page=false,1
 local buttons, cards = {},{}
@@ -13,7 +13,9 @@ local unpack = unpack or table.unpack
 local function saved()
     ForeverSetBuilderDB=ForeverSetBuilderDB or {}
     local db=ForeverSetBuilderDB
-    if viewedClass then
+    if preview then
+        db=preview
+    elseif viewedClass then
         db.classPlans=db.classPlans or {}
         db.classPlans[viewedClass]=db.classPlans[viewedClass] or {}
         db=db.classPlans[viewedClass]
@@ -21,6 +23,11 @@ local function saved()
     db.groups=db.groups or {}
     db.groups[group]=db.groups[group] or {mode="PvE",sets={}}
     return db.groups[group]
+end
+
+local function groupCount()
+    if viewedClass then return preview and preview.groupCount or 2 end
+    return B.groupCount()
 end
 
 local surface = B.SuiteUI.surface
@@ -117,7 +124,7 @@ local function draw()
     local detection=pref.override and "Selected role" or "Recommended build"
     panel.context:SetText(("Level %d  •  %s  •  %s"):format(ctx.level,className,detection))
     if viewedClass then
-        panel.context:SetText(("Planning %s • Level %d • %s"):format(className,ctx.level,detection))
+        panel.context:SetText(("%s • Level %d • %s"):format(preview and preview.label or className.." preview",ctx.level,detection))
     elseif ctx.planning then
         panel.context:SetText(("Target level %d • Character level %d • %s • %s"):format(
             ctx.level,ctx.currentLevel,UnitClass("player"),detection))
@@ -127,7 +134,7 @@ local function draw()
     panel.spec.menuIcon:SetTexture(B.profileIcon(ctx.class,profileID))
     B.SuiteUI.selectButton(panel.primary, group == 1)
     B.SuiteUI.selectButton(panel.secondary, group == 2)
-    panel.secondary:SetEnabled(ctx.foreign or B.groupCount()>1)
+    panel.secondary:SetEnabled(groupCount()>1)
     B.SuiteUI.selectButton(panel.pve, pref.mode == "PvE")
     B.SuiteUI.selectButton(panel.pvp, pref.mode == "PvP")
     panel.filter:SetText(ctx.filter=="All" and "All sources" or ctx.filter.." sources")
@@ -191,7 +198,7 @@ local function draw()
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
-    panel.planInfo={ctx=ctx,pref=pref,group=group,
+    panel.planInfo={ctx=ctx,pref=pref,group=group,groupCount=groupCount(),
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
@@ -202,13 +209,21 @@ local function planContext(pref,class)
     local character=B.character()
     if not character or character.level<1 or character.level>60 then return end
     local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
-    local source=class and pref.character or {}
+    local snapshot=class and pref.character
+    local owner=class and preview and preview.character
+    local source=snapshot or owner or {}
+    local target=pref.target
     if class then
-        character={class=class,bit=B.classBits[class],level=character.level,faction=source.faction or character.faction,
-            race=source.race,knownSkills=source.skills,foreign=true}
+        character={class=class,bit=B.classBits[class],level=source.level or character.level,
+            faction=source.faction or character.faction,owner=preview and preview.label,race=source.race,dual=source.dual,knownSkills=source.skills,
+            completedQuests=source.completedQuests or (owner and owner.completedQuests),
+            ownedRewards=source.ownedRewards or (owner and owner.ownedRewards),
+            abilities=source.abilities or (owner and owner.abilities),foreign=true}
+        if not owner and not target then target=character.level end
     end
-    local ctx=B.targetContext(character,pref.target or (class and character.level),profession[1])
-    if source.level==ctx.level then
+    local ctx=B.targetContext(character,target,profession[1])
+    if snapshot and snapshot.level==ctx.level then
+        ctx.skills=ctx.skills or {}
         if source.dual~=nil then ctx.dual=source.dual end
         if source.profession==ctx.plannedProfession then
             for skill,rank in pairs(source.skills or {}) do ctx.skills[skill]=rank end
@@ -264,7 +279,7 @@ end
 local function rebuild()
     if not panel or not panel:IsShown() then return end
     closedPlan=nil
-    group=math.min(group or B.activeGroup(),viewedClass and 2 or B.groupCount())
+    group=math.min(group or B.activeGroup(),groupCount())
     local pref=saved()
     local plan,id=planContext(pref,viewedClass)
     if not plan then
@@ -465,7 +480,15 @@ local function createPanel()
     panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s,otherCharacter)
         local class=s.class or B.TalentClass()
         viewedClass=(otherCharacter or class~=B.TalentClass()) and class or nil
-        group=math.min(s.group,viewedClass and 2 or B.groupCount())
+        preview=nil
+        if viewedClass then
+            for _,record in ipairs(B.recordedCharacters(class)) do
+                if record.label==(s.owner or otherCharacter) then preview=B.characterPreview(record); break end
+            end
+            preview=preview or {label=s.owner or otherCharacter or B.TalentData.classes[class].name.." preview",groups={},groupCount=2}
+            preview.groupCount=math.max(preview.groupCount,s.group)
+        end
+        group=math.min(s.group,groupCount())
         local pref=saved()
         if viewedClass then pref.character=s.character end
         pref.target,pref.override,pref.mode,pref.legacy=s.level,s.profileID,s.mode,s.legacy
@@ -501,14 +524,26 @@ local function createPanel()
     local classes={}
     for class in pairs(B.profiles) do classes[#classes+1]=class end
     table.sort(classes)
+    local function selectClass(class,record)
+        viewedClass=class~=B.TalentClass() and class or nil
+        preview=B.characterPreview(record)
+        group=viewedClass and (preview and preview.group or 1) or ForeverSetBuilderDB.lootGroup or B.activeGroup()
+        classPicker:Hide()
+        panel.wizard.setStep(4)
+        slot,page,browsing=1,1,false
+        rebuild()
+    end
     for i,class in ipairs(classes) do
         local choice=button(classPicker,B.TalentData.classes[class].name,4,4+(i-1)*25,146,"talents",function()
-            viewedClass=class~=B.TalentClass() and class or nil
-            group=viewedClass and 1 or ForeverSetBuilderDB.lootGroup or B.activeGroup()
-            classPicker:Hide()
-            panel.wizard.setStep(4)
-            slot,page,browsing=1,1,false
-            rebuild()
+            local records=class~=B.TalentClass() and B.recordedCharacters(class) or {}
+            if #records>1 and MenuUtil and MenuUtil.CreateContextMenu then
+                classPicker:Hide()
+                MenuUtil.CreateContextMenu(panel.classButton,function(_,menu)
+                    for _,record in ipairs(records) do
+                        menu:CreateButton(record.label,function() selectClass(class,record) end)
+                    end
+                end)
+            else selectClass(class,records[1]) end
         end)
         choice.menuIcon:SetTexture(B.profileIcon(class))
     end
@@ -530,7 +565,7 @@ local function createPanel()
     end)
     panel.wizard=B.createWizard(panel,label,button,surface,function() return panel.planInfo end,function(key,value)
         if key=="group" then
-            group=math.min(value,viewedClass and 2 or B.groupCount())
+            group=math.min(value,groupCount())
         else saved()[key]=value end
         rebuild()
     end)
@@ -552,7 +587,7 @@ end
 
 function B.openTalentStep()
     if not panel then createPanel() end
-    viewedClass=nil
+    viewedClass,preview=nil,nil
     active=B.activeGroup(); group=active
     if panel:IsShown() then rebuild() else panel:Show() end
     panel.wizard.setStep(3)
@@ -560,7 +595,11 @@ end
 
 function B.toggle()
     if not panel then createPanel() end
-    if panel:IsShown() then panel:Hide() else active=B.activeGroup(); group=active; panel:Show() end
+    if panel:IsShown() then panel:Hide() else
+        active=B.activeGroup()
+        if not viewedClass then group=ForeverSetBuilderDB.lootGroup or active end
+        panel:Show()
+    end
 end
 
 local function makeLauncher()
@@ -624,7 +663,7 @@ events:SetScript("OnEvent",function(_,event)
     C_Timer.After(.15,function()
         pending=false
         local now=B.activeGroup()
-        if active and active~=now then group=now end
+        if not viewedClass and active and active~=now then group=now end
         active=now
         rebuild()
     end)

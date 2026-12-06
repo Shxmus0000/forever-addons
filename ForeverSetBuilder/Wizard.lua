@@ -82,7 +82,7 @@ function B.createWizard(parent,label,button,surface,read,change)
         f.headingIcon:SetShown(f.step~=3)
         f.headingIcon:SetTexture(B.menuIcons[stepIcons[f.step]])
         f.back:SetEnabled(f.step>1)
-        f.group:SetEnabled(ctx.foreign or B.groupCount()>1)
+        f.group:SetEnabled(info.groupCount>1)
         f.group:SetText(info.group==1 and "Primary plan" or "Secondary plan")
         f.group.menuIcon:SetTexture(info.group==1 and B.menuIcons.primary or B.menuIcons.secondary)
         f.continue:SetText(({"Choose level","Open talent guide","Show gear + enchants"})[f.step] or "Continue")
@@ -97,7 +97,7 @@ function B.createWizard(parent,label,button,surface,read,change)
             f.description:SetText(("Planning level %d • Character level %d • %s"):format(ctx.level,ctx.currentLevel or ctx.level,pref.mode))
             for n,b in ipairs(f.level.buttons) do B.SuiteUI.selectButton(b, n == ctx.level) end
             local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
-            f.level.profession:SetText(ctx.foreign and profession[1]==0 and "No planned profession" or "Plan: "..profession[2])
+            f.level.profession:SetText(ctx.foreign and not ctx.knownSkills and profession[1]==0 and "No planned profession" or "Plan: "..profession[2])
             f.level.profession.menuIcon:SetTexture(B.professionIcon(profession[1]))
             f.level.professionNote:SetText(profession[1]>0 and
                 ("Assumes %s trained to %d by level %d. Eligible profession gear is included before you train it. Click to change."):format(

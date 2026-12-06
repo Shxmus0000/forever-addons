@@ -147,9 +147,9 @@ function B.planOptions(lists,slot,locked,set)
         end
     end
     table.sort(options,function(a,b)
-        if math.abs(a.planDelta-b.planDelta)>.00001 then return a.planDelta>b.planDelta end
-        if a.score~=b.score then return a.score>b.score end
-        return a.item.id<b.item.id
+        local left,right=B.scoreOrder(a.planDelta),B.scoreOrder(b.planDelta)
+        if left~=right then return left>right end
+        return B.rankBefore(a,b)
     end)
     return {options[1],options[2],options[3]}
 end

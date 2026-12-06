@@ -3,15 +3,22 @@ local class,name="HUNTER","Tracker"
 UnitClass=function() return B.TalentData.classes[class].name,class end
 UnitFullName=function() return name,"TestRealm" end
 UnitGUID=function() return "Player-"..name end
-UnitLevel=function() return 19 end
+UnitLevel=function() return class=="HUNTER" and 25 or 42 end
 UnitRace=function() return "Night Elf","NightElf",4 end
-UnitFactionGroup=function() return "Alliance" end
+UnitFactionGroup=function() return class=="HUNTER" and "Alliance" or "Horde" end
+C_SkillInfo={GetSkillLineInfoByID=function(id)
+    return {rank=class=="HUNTER" and id==202 and 45 or 0}
+end}
+C_QuestLog={IsQuestFlaggedCompleted=function(id) return class=="HUNTER" and id%2==0 end}
+C_Item.GetItemCount=function(id) return class=="HUNTER" and id%3==0 and 1 or 0 end
 GetNumSpecGroups=function() return 1 end
 CanDualWield=function() return true end -- preserve the capability the client reported for this saved set
 C_Traits=nil
 ForeverSetBuilderAccountDB={}
 local function login()
-    ForeverSetBuilderDB={}
+    ForeverSetBuilderDB=class=="HUNTER" and {
+        talentedRank=5,groups={{mode="PvP",target=19,sets={["HUNTER/1/PvP/19"]={[16]=890}},filters={PvP="PvE"}}}
+    } or {talentedRank=0,classPlans={HUNTER={groups={{target=19,override=2,mode="PvE",sets={}}}}}}
     B.InitTalentGuide(ForeverSetBuilderDB)
     B.shareSavedSets()
     B.OpenTalents()
@@ -19,6 +26,28 @@ local function login()
 end
 login()
 local panel=ForeverSetBuilderFrame
+local function recommendations()
+    local info=panel.runWindow.info
+    local result={}
+    local function record(slot,row)
+        result[#result+1]=row and table.concat({slot,row.item.id,row.roll and row.roll.bonusID or 0,
+            row.source.label,row.enchant and row.enchant.spell or 0,("%.6f"):format(row.score),
+            ("%.6f"):format(row.planDelta or 0)},"/") or "-"
+    end
+    local context=B.tooltipPlan()
+    local lists=B.rankItems(info.ctx,info.profile,info.mode,context.weights)
+    local set,locked=B.buildSet(lists,panel.planInfo.pref.sets["HUNTER/1/PvP/19"])
+    for _,slot in ipairs(B.slots) do
+        record(slot,info.set[slot])
+        for _,row in ipairs(B.planOptions(lists,slot,locked,set)) do record(slot,row) end
+        for _,row in ipairs(lists[slot]) do
+            result[#result+1]=slot.."/"..row.item.id.."/"..("%.6f"):format(row.score)
+            for _,source in ipairs(row.sources) do result[#result+1]=source.label end
+        end
+    end
+    return table.concat(result,"\n")
+end
+local native=recommendations()
 local book=panel.savedSets
 Click(panel.savedButton)
 book.name:SetText("Hunter kit"); Click(book.save)
@@ -40,9 +69,35 @@ local function chooseClass(title)
     end
     error("Missing class choice "..title)
 end
+-- Old account-wide files contained only named sets; a class with no recorded
+-- planner still opens as a generic preview. Multiple recorded Hunters are selectable.
+ForeverSetBuilderAccountDB["Old-Mage"]={class="MAGE",label="Old Mage",sets={}}
+chooseClass("Mage")
+assert(panel.planInfo.ctx.class=="MAGE" and panel.context:GetText():find("preview"))
+local owner=ForeverSetBuilderAccountDB["Player-Tracker"]
+ForeverSetBuilderAccountDB["Second-Hunter"]={class="HUNTER",label="Second Hunter",character=owner.character,
+    updated=owner.updated+1,group=1,groupCount=1,sets={},groups={{target=40,mode="PvE",sets={}}}}
+local choices={}
+MenuUtil={CreateContextMenu=function(_,populate)
+    populate(nil,{CreateButton=function(_,label,select) choices[label]=select end})
+end}
 chooseClass("Hunter")
+assert(choices["Second Hunter"] and choices["Tracker-TestRealm"])
+choices["Second Hunter"]()
+assert(panel.planInfo.ctx.level==40)
+choices["Tracker-TestRealm"]()
+ForeverSetBuilderAccountDB["Second-Hunter"]=nil
+MenuUtil=nil
 assert(panel.planInfo.ctx.class=="HUNTER" and panel.planInfo.ctx.foreign and panel.runWindow.info.set[18])
-assert(B.currentLootPlan()==rogue and B.skillRank(panel.planInfo.ctx,165)==0)
+local target=panel.runWindow.info
+assert(target.ctx.level==19 and target.ctx.currentLevel==25 and target.ctx.legacy==5 and target.ctx.filter=="PvE")
+assert(target.profileID==1 and target.mode=="PvP" and target.ctx.race==8 and target.ctx.faction=="A")
+assert(B.skillRank(target.ctx,202)==150 and B.currentLootPlan()==rogue)
+assert(target.set[16].item.id==890 and recommendations()==native,"Hunter picks, alternatives, scores or routes differ on Rogue")
+Click(panel.pve)
+assert(ForeverSetBuilderAccountDB["Player-Tracker"].groups[1].mode=="PvP")
+chooseClass("Hunter")
+assert(panel.runWindow.info.mode=="PvP" and panel.context:GetText():find("Tracker%-TestRealm"))
 Click(panel.savedButton)
 assert(book.title:GetText():find("Hunter kit • Tracker%-TestRealm") and not book.delete:IsEnabled())
 Click(book.shop)
