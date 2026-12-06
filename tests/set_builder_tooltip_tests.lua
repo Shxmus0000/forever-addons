@@ -15,11 +15,17 @@ for _,item in ipairs(B.items) do catalog[item.id]=item end
 local context=B.tooltipPlan()
 local loose=catalog[1602]
 local function points(item,slot,roll)
-    return B.planItemScore(item,slot,context.ctx,context.profile,context.weights,context.mode,roll,{})
+    local score=B.planItemScore(item,slot,context.ctx,context.profile,context.weights,context.mode,roll,{})
+    return score
 end
-local function expected(n) return ("%.1f pts"):format(n) end
+local function expected(n,target)
+    return ("BIS Score: %.1f - Fury - PvE - %d"):format(n,target or 60)
+end
 local tip={lines={}}
-function tip:AddLine(s) self.lines[#self.lines+1]=s end
+function tip:AddLine(s,r,g,b)
+    check(r==0.4 and g==0.75 and b==1,"score line uses bright blue")
+    self.lines[#self.lines+1]=s
+end
 function tip:IsForbidden() return self.forbidden end
 function tip:IsShown() return true end
 function tip:GetProcessingTooltipInfo() return self.info end
@@ -39,7 +45,7 @@ for _,getter in ipairs({"GetBagItem","GetLootItem","GetMerchantItem","GetQuestIt
     "GetMailItem","GetTradeTargetItem","GetRecipeResultItem","GetItemKey","GetItemByID","GetHyperlink"}) do
     local args=getter=="GetHyperlink" and {"item:1602"} or {}
     local line=display(getter,{id=1602},args)
-    check(line:find(main,1,true) and line:find("Fury · PvE · Level 60",1,true),getter)
+    check(line==main,getter)
     check(#tip.lines==1,"one score per item")
 end
 check(display("GetInventoryItem",{id=1602},{"target",17}):find(off,1,true),"inspected off hand")
@@ -63,7 +69,7 @@ local visible="|cffffffff|Hitem:1608::::::-101|h["..rolled.name.." "..option[1].
 check(display("GetHyperlink",{id=1608},{visible}):find(expected(points(rolled,16,{stats=option[2]})),1,true),"actual named roll")
 local bestRoll=B.bestRoll(rolled,context.weights,{})
 local generic=display("GetItemByID",{id=1608},{1608})
-check(generic:find(expected(points(rolled,16,bestRoll)),1,true) and generic:find("Target ",1,true),"generic preview labels target roll")
+check(generic==expected(points(rolled,16,bestRoll)),"generic preview scores the target roll in the compact format")
 local statLink
 C_Item.GetItemStats=function(link)
     statLink=link
@@ -105,21 +111,21 @@ display("GetItemByID",{id=99999,dataInstanceID=333},{})
 ready=true
 afterLoad()
 local unknown={id=99999,slot=13,cls=2,sub=7,ilvl=55,level=45,stats={str=9,dps=20}}
-check(tip.rebuilt==1 and tip.lines[1]:find(expected(points(unknown,16)),1,true) and tip.lines[1]:find("Stat estimate",1,true),"uncatalogued gear refreshes in place")
+check(tip.rebuilt==1 and tip.lines[1]==expected(points(unknown,16)),"uncatalogued gear refreshes in place")
 Item=originalItem
 C_Item.GetItemLocation=nil
 
 active=2
 events.dispatch(nil,"ACTIVE_TALENT_GROUP_CHANGED")
-check(display("GetBagItem",{id=1602},{}):find("Protection · PvP · Level 39",1,true),"closed UI follows saved active group")
+check(display("GetBagItem",{id=1602},{}):match("^BIS Score: [%d.]+ %- Protection %- PvP %- 39$"),"closed UI follows saved active group")
 level=19; active=1
 events.dispatch(nil,"PLAYER_LEVEL_UP")
 local outside=display("GetMerchantItem",{id=1602},{})
-check(outside:find("Level 19",1,true) and outside:find("Outside plan",1,true),"future gear stays scored at current target")
+check(outside:match("^BIS Score: [%d.]+ %- Fury %- PvE %- 19$"),"future gear stays scored at current target")
 -- The planner's own gear rows preserve the selected slot, even on an uncached native hyperlink.
 local linesBefore=#tip.lines
 B.addItemScore(tip,1602,nil,nil,{score=12.75})
-check(#tip.lines==linesBefore+1 and tip.lines[#tip.lines]:find(expected(12.75),1,true),"planner row uses its displayed score")
+check(#tip.lines==linesBefore+1 and tip.lines[#tip.lines]==expected(12.75,19),"planner row uses its displayed score")
 ForeverSetBuilderDB=nil
 events.dispatch(nil,"PLAYER_ENTERING_WORLD")
 print(("Passed %d universal Set Builder tooltip checks."):format(checks))

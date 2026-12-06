@@ -70,14 +70,14 @@ for order=1,2 do
     for _, expanded in ipairs({false,true,false}) do
         shift=expanded
         tip:RebuildFromTooltipInfo()
-        assert(count("Set Builder score")==1 and count("Forever Profit / per item")==1, "one contribution from each addon")
+        assert(count("BIS Score:")==1 and count("Forever Profit / per item")==1, "one contribution from each addon")
         assert(count("Hold Shift for full breakdown.")==(shift and 0 or 1), "one shared detail hint")
         assert(count("Why this score")==(shift and 1 or 0), "gear breakdown survives native rebuilds")
-        assert(count(card.row.source.label)>=1 and tip.lines[1]==FP.ItemName(id), "native title and plan source survive")
+        assert((count(card.row.source.label)>0)==shift and tip.lines[1]==FP.ItemName(id), "native title stays visible and Shift shows the plan source")
         if not shift then
             assert(position("AH sale price")<position("AH craft cost / item"))
             assert(position("AH craft cost / item")<position("Strange Dust"))
-            assert(position("Strange Dust")<position("Set Builder score"))
+            assert(position("Strange Dust")<position("BIS Score:"))
             assert(count("Vendor sale")==0 and count("AH sale price")==1 and count("AH craft cost / item")==1)
         end
     end
@@ -99,7 +99,7 @@ for order=1,2 do
     showComparison()
     local lines=table.concat(compare.lines,"\n")
     assert(compare.lines[1]=="Currently Equipped")
-    assert(assert(lines:find("Forever Profit / per item",1,true))<assert(lines:find("Set Builder score",1,true)))
+    assert(assert(lines:find("Forever Profit / per item",1,true))<assert(lines:find("BIS Score:",1,true)))
     local _,sections=lines:gsub("Forever Profit / per item","")
     assert(sections==1)
     callbacks[1],callbacks[2]=callbacks[2],callbacks[1]
@@ -140,10 +140,10 @@ board.detailOwner:GetScript("OnHyperlinkLeave")(board.detailOwner)
 assert(not tip:IsShown())
 FP.db.settings.bagTooltips=false
 orderRow:GetScript("OnEnter")(orderRow)
-assert(count("AH sale price")==0 and count("Set Builder score")==1)
+assert(count("AH sale price")==0 and count("BIS Score:")==1)
 FP.db.settings.bagTooltips=true
 tip:SetHyperlink("item:123456")
-assert(count("Set Builder score")==0 and count("No cached price")==1, "unpriced reagent has an explicit scan status")
+assert(count("BIS Score:")==0 and count("No cached price")==1, "unpriced reagent has an explicit scan status")
 local launcher=ForeverPartyQuestMinimapButton
 launcher:GetScript("OnEnter")(launcher)
 card:GetScript("OnLeave")(card)

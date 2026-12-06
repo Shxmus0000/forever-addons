@@ -125,12 +125,14 @@ do
         gear:GetScript("OnEnter")(gear)
         local count=0
         for _,line in ipairs(tip.lines) do
-            if line:find("Set Builder score",1,true) then
-                check(line:find(("%.1f pts"):format(gear.row.score),1,true),"gear tooltip matches displayed card")
+            if line:find("BIS Score:",1,true) then
+                local plan=B.tooltipPlan()
+                check(line==("BIS Score: %.1f - %s - %s - %d"):format(gear.row.score,plan.profile[1],plan.mode,plan.ctx.level),"gear tooltip matches displayed card")
                 count=count+1
             end
         end
         check(count==1,"one score on cached and uncached planner card")
+        check(not table.concat(tip.lines,"\n"):find(gear.row.source.label,1,true),"source is shown on Shift")
     end
     local oldShift=IsShiftKeyDown
     IsShiftKeyDown=function() return true end

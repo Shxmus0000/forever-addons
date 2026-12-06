@@ -12,9 +12,9 @@ Winning a gear roll or picking up a matching item automatically checks off its s
 
 ## Item tooltip scores
 
-Hover an item in your bags, on a character, at a vendor or auction, in a loot or quest window, or through a chat link to see **Set Builder score**. Comparison tooltips show each piece’s own score. The number uses the same item points and recommended permanent enchant as the planner. The line names the role, activity and target level. Opening the planner uses the group you are editing. Closing it uses the saved plan for your active talent group, even if you have never opened the window.
+Hover over gear to see a blue score line, for example **BIS Score: 64.6 - Beast Mastery - PvP - 19**. Comparison tooltips show each piece’s own score. The points include the planner’s recommended permanent enchant. With the planner open, the score uses the group you are editing. With it closed, the score uses the saved plan for your active talent group.
 
-Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available. A generic item preview labels the planner’s target roll. **Outside plan** identifies gear that does not fit the chosen level, role or character. **Stat estimate** identifies equipment outside the bundled catalogue, scored from stats supplied by the client. Score lines appear only on equipment with a supported slot and available stats. In the planner, hold **Shift** over a piece for alternate sources, enchant instructions and the score breakdown.
+Equipped weapons use their actual hand. Loose weapons use their best eligible hand. A specific random roll uses its own stats when available, and a generic preview uses the planner’s target roll. Equipment outside the catalogue uses stats supplied by the client. Gear above your target level can still have a score. In the planner, hold **Shift** over a piece for sources, equip requirements, enchant instructions and the score breakdown.
 
 Hover a planned random-suffix piece to see its full name and stats. For example, **Wild Leather Cloak of Power** shows the cloak’s 33 Armor and the suffix’s 24 Attack Power.
 

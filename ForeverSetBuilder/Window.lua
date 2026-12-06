@@ -65,17 +65,16 @@ end
 
 function B.addPlanDetails(tip, row, displayed)
     local ui = B.SuiteUI
-    local expanded = IsShiftKeyDown and IsShiftKeyDown()
     if row.roll and row.roll.name and displayed == row.item.name then
         ui.tooltipBody(tip, B.gearItemName(row), "heading")
         B.addGearStats(tip,row.roll.stats)
     end
+    if not (IsShiftKeyDown and IsShiftKeyDown()) then return end
     ui.tooltipBody(tip, row.source.label)
     if row.item.gate then ui.tooltipBody(tip, "Requires "..row.item.gate) end
     if row.enchant then
         ui.tooltipBody(tip, "Enchant: "..B.enchantLabel(row.enchant))
     end
-    if not expanded then ui.detailsHint(tip); return end
     if row.roll and row.roll.name then ui.tooltipBody(tip, "Target random suffix: "..row.roll.name) end
     for _, source in ipairs(row.sources) do
         if source ~= row.source then ui.tooltipBody(tip, source.label, "muted") end
