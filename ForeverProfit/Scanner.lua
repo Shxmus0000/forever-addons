@@ -60,10 +60,12 @@ end
 
 function FP.NoteScanPurchase(itemID)
     if FP.lastBuySearch and FP.lastBuySearch.key.itemID == itemID then FP.lastBuySearch = nil end
+    FP.InvalidatePartialFlipItem(itemID)
     local job = S.job and S.job.kind == "full" and S.job or S.lateFull
     if not job or job.phase == "request" then return end
     job.purchasedItems = job.purchasedItems or {}
     job.purchasedItems[itemID] = true
+    if job.flipPreview then job.flipPreview.changed = true end
     if job.liveDeals then job.liveDeals.purchasedItems = job.purchasedItems; job.liveDeals.changed = true end
     for _, scan in ipairs({job.vendorDeals or {}, job.disenchantDeals or {}}) do
         for _, row in pairs(scan.rows or scan.groups or {}) do
@@ -711,13 +713,13 @@ end
 
 local function replicateRow(job, index)
     local api = C_AuctionHouse
-    local values = { pcall(api.GetReplicateItemInfo, index) }
-    if not values[1] then return false, nil, "row unavailable" end
-    local quantity, buyout, itemID, status = values[4], values[11], values[18], values[17]
+    local ok, _, _, quantity, _, _, _, _, _, _, buyout, _, _, _, owner, fullName, status, itemID, hasAllInfo =
+        pcall(api.GetReplicateItemInfo, index)
+    if not ok then return false, nil, "row unavailable" end
     -- hasAllInfo also covers optional display data. Prices do not need a name,
     -- texture or seller name, and bid-only/sold/own rows need no item metadata.
     if buyout == 0 or (status and status ~= 0) then return true end
-    if job.player and (values[15] == job.player or values[16] == job.fullPlayer) then return true end
+    if job.player and (owner == job.player or fullName == job.fullPlayer) then return true end
     local link = FP.Call(api.GetReplicateItemLink, index)
     local linkID = tonumber((link or ""):match("item:(%d+)"))
     if not FP.Positive(itemID) then itemID = linkID end
@@ -763,7 +765,7 @@ local function replicateRow(job, index)
             local species = tonumber((link or ""):match("battlepet:(%d+)"))
             if FP.Positive(species) then key = {itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = species}
             else reason = "pet identity unavailable" end
-        else key = FP.ItemKey(itemID, link) end
+        else key = FP.ItemKey(itemID, link, facts) end
     end
     if not key then
         requestFullItem(job, itemID); job.keyPending[cacheKey] = {at = clock() + .25, reason = reason}
@@ -775,10 +777,11 @@ local function replicateRow(job, index)
     job.snapshot[identity] = observation
     local previousUnit = observation.unit
     FP.AddListing(observation, buyout / quantity, quantity)
+    FP.QueueFlipPreview(job, identity)
     if observation.unit ~= previousUnit then FP.NotifyLiveDealPrice(job, key.itemID) end
-    FP.CollectVendorReplicate(job.vendorDeals, key, link, quantity, buyout, values[15], values[16])
-    FP.CollectDisenchantReplicate(job.disenchantDeals, key, link, quantity, buyout, values[15], values[16])
-    if values[19] == false then job.attempt.optionalDetails = (job.attempt.optionalDetails or 0) + 1 end
+    FP.CollectVendorReplicate(job.vendorDeals, key, link, quantity, buyout, owner, fullName)
+    FP.CollectDisenchantReplicate(job.disenchantDeals, key, link, quantity, buyout, owner, fullName)
+    if hasAllInfo == false then job.attempt.optionalDetails = (job.attempt.optionalDetails or 0) + 1 end
     return true
 end
 
@@ -820,6 +823,7 @@ local function publishSnapshot(job)
     if S.job ~= job then return end
     local incomplete, unresolved, unknown, itemCount = incompleteSnapshot(job)
     local partial, shared = unresolved > 0, FP.AccountPlanning()
+    FP.SavePartialFlipPreview(job, incomplete, partial)
     local function newer(observation, identity)
         return FP.ObservationTime(observation) > job.at or
             (observation and job.concurrentPrices and job.concurrentPrices[identity] == observation)
@@ -939,6 +943,7 @@ local function commitSnapshot(job)
         if not identity then publishSnapshot(job); return end
         job.prepareCursor = identity
         if observation.tiers then FP.FinishObservation(observation) end
+        if job.flipPreview and job.flipPreview.queued[identity] then FP.RecordFlipPreview(job, identity) end
         job.prepared[identity] = FP.PreparePriceObservation(observation)
         job.preparedCount = job.preparedCount + 1
         if started and count % 8 == 0 and debugprofilestop() - started >= READ_BUDGET_MS then break end

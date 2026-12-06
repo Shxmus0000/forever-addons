@@ -1,10 +1,7 @@
 local _, FP = ...
 local SNAPSHOT_AGE, MIN_PROFIT, MIN_RETURN = 900, 500, 0.20
 
-function FP.FlipEstimate(observation, limit)
-    if not observation.complete then return end
-    local levels = observation.levels or {}
-    local cheap, comparison, support = levels[1], levels[2], levels[3]
+local function estimateFlip(observation, cheap, comparison, support, limit)
     if not cheap or not comparison or not support or not FP.Positive(cheap.unit) or not FP.Positive(cheap.quantity) or
         not FP.DealBuyQuantity(math.min(cheap.quantity or 0, FP.dealBuyLimit)) or
         not FP.Positive(comparison.unit) or not FP.Positive(support.unit) or
@@ -24,8 +21,19 @@ function FP.FlipEstimate(observation, limit)
         quantity = quantity, cost = cost, resale = resale, profit = profit}
 end
 
+function FP.FlipEstimate(observation, limit)
+    if not observation.complete then return end
+    local levels = observation.levels or {}
+    return estimateFlip(observation, levels[1], levels[2], levels[3], limit)
+end
+
 function FP.FlipSnapshotFresh(at)
     return FP.Positive(at) and time() >= at and time() - at <= math.min(SNAPSHOT_AGE, FP.db.settings.maxAge)
+end
+
+local function rankFlips(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return a.identity < b.identity
 end
 
 function FP.FlipRows(at)
@@ -40,11 +48,115 @@ function FP.FlipRows(at)
             end
         end
     end
-    table.sort(rows, function(a, b)
-        if a.profit ~= b.profit then return a.profit > b.profit end
-        return a.identity < b.identity
-    end)
+    table.sort(rows, rankFlips)
     return rows
+end
+
+function FP.QueueFlipPreview(job, identity)
+    local preview = job.flipPreview
+    if not preview or preview.queued[identity] then return end
+    preview.tail = preview.tail + 1
+    preview.queue[preview.tail], preview.queued[identity] = identity, true
+end
+
+function FP.ActiveFlipPreview()
+    local job = FP.scanner.job
+    if not job or job.kind ~= "full" or job.equipmentOnly or not job.liveDeals or job.liveDeals.market ~= FP.market or
+        not FP.FlipSnapshotFresh(job.at) then return end
+    local preview = job.flipPreview
+    if not preview then
+        -- Opening the panel midway through a scan also picks up the resolved rows.
+        preview = {queue = {}, queued = {}, offers = {}, rows = {}, head = 1, tail = 0,
+            nextRefresh = 0, cut = FP.db.settings.cut}
+        job.flipPreview = preview
+        for identity in pairs(job.snapshot) do FP.QueueFlipPreview(job, identity) end
+    end
+    return preview, job
+end
+
+local function previewEstimate(observation)
+    if observation.complete then return FP.FlipEstimate(observation) end
+    -- Only three bands are needed. Inspect the collecting observation without
+    -- sorting it or converting it to a complete market price.
+    local low, middle, high = math.huge, math.huge, math.huge
+    local tiers = observation.tiers or {}
+    for unit in pairs(tiers) do
+        if unit < low then low, middle, high = unit, low, middle
+        elseif unit < middle then middle, high = unit, middle
+        elseif unit < high then high = unit end
+    end
+    if high == math.huge then return end
+    return estimateFlip(observation, {unit = low, quantity = tiers[low]}, {unit = middle}, {unit = high})
+end
+
+function FP.RecordFlipPreview(job, identity)
+    local preview, quote = job.flipPreview, job.snapshot[identity]
+    if not preview or not quote then return end
+    local offer
+    if not (job.purchasedItems and job.purchasedItems[quote.itemKey.itemID]) then offer = previewEstimate(quote) end
+    if offer then offer.identity = identity end
+    if preview.offers[identity] or offer then preview.changed = true end
+    preview.offers[identity] = offer
+end
+
+local function previewRows(preview, excluded, purchased)
+    local rows = {}
+    for _, offer in pairs(preview.offers) do
+        local id = offer.key.itemID
+        if not (excluded and excluded[id]) and not (purchased and purchased[id]) then rows[#rows + 1] = offer end
+    end
+    table.sort(rows, rankFlips)
+    return rows
+end
+
+function FP.FlipPreviewTick()
+    local panel = FP.flipFrame
+    if not panel or not panel:IsVisible() then return end
+    local preview, job = FP.ActiveFlipPreview()
+    if not preview then return end
+    if preview.cut ~= FP.db.settings.cut then
+        preview.cut = FP.db.settings.cut
+        for identity in pairs(job.snapshot) do FP.QueueFlipPreview(job, identity) end
+    end
+    local start = type(debugprofilestop) == "function" and debugprofilestop()
+    local limit = math.min(preview.tail, preview.head + 119)
+    while preview.head <= limit do
+        local identity = preview.queue[preview.head]
+        preview.queue[preview.head], preview.queued[identity] = nil, nil
+        preview.head = preview.head + 1
+        FP.RecordFlipPreview(job, identity)
+        if start and debugprofilestop() - start >= 2 then break end
+    end
+    if preview.head > preview.tail then preview.queue, preview.head, preview.tail = {}, 1, 0 end
+    local now = GetTime()
+    if now >= preview.nextRefresh then
+        preview.nextRefresh = now + .4
+        if preview.changed then preview.rows, preview.changed = previewRows(preview, nil, job.purchasedItems), nil end
+        FP.RefreshFlipUI()
+    end
+end
+
+function FP.SavePartialFlipPreview(job, incomplete, partial)
+    local preview = job.flipPreview
+    if not preview then return end
+    -- A partial snapshot may be unsuitable for the shared price cache. Keep
+    -- the resolved variants available in Flips for fresh per-item checks.
+    FP.partialFlipPreview = partial and {market = FP.market, visit = FP.cancelVisit, at = job.at, cut = preview.cut,
+        rows = previewRows(preview, incomplete, job.purchasedItems)} or nil
+end
+
+function FP.PartialFlipPreview(at)
+    local preview = FP.partialFlipPreview
+    if preview and preview.market == FP.market and preview.visit == FP.cancelVisit and preview.at == at and preview.cut == FP.db.settings.cut and
+        FP.FlipSnapshotFresh(at) then return preview end
+end
+
+function FP.InvalidatePartialFlipItem(itemID)
+    local preview = FP.partialFlipPreview
+    if not preview or preview.market ~= FP.market then return end
+    for index = #preview.rows, 1, -1 do
+        if preview.rows[index].key.itemID == itemID then table.remove(preview.rows, index) end
+    end
 end
 
 function FP.FlipLiveEstimate(job)

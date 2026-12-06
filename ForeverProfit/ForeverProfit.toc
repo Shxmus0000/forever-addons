@@ -3,7 +3,7 @@
 ## Notes: Guided scan, buy, collect, craft and sell workflow; profession profits, shopping, accounting and selling tools.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1810721
-## Version: 0.47.0
+## Version: 0.48.0
 ## SavedVariablesPerCharacter: ForeverProfitDB
 ## SavedVariables: ForeverProfitAccountDB
 ## IconTexture: Interface\AddOns\ForeverProfit\Media\Logo

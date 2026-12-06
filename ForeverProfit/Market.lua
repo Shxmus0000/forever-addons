@@ -94,8 +94,8 @@ function FP.ObserveAuctionBrowse()
     end
 end
 
-function FP.ItemKey(itemID, link)
-    local facts = FP.ItemFacts(itemID)
+function FP.ItemKey(itemID, link, facts)
+    facts = facts or FP.ItemFacts(itemID)
     local key = { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
     local remembered = FP.AccountPlanning().auctionKeys
     local exact = remembered and remembered[itemID]

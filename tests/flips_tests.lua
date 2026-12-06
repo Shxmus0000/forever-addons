@@ -1,6 +1,7 @@
 local originalMoney, originalCombat = GetMoney, InCombatLockdown
 local originalPopup, originalShow = StaticPopup_FindVisible, StaticPopup_Show
 local originalAPI = FP.Copy(C_AuctionHouse)
+local originalInstant, originalDetailed, originalProfile = C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo, debugprofilestop
 
 local function observation(k, prices)
     local quote = FP.NewObservation(k, NOW, 'Full AH scan')
@@ -45,6 +46,41 @@ test('a full market scan discovers and ranks unrelated flips without a wishlist'
     assert(f:IsVisible() and #f.rows==1 and f.rows[1].key.itemID==80001)
     near(f.rows[1].profit,1490); assert(f.lines[1].review:IsEnabled() and f.arm:IsEnabled())
     assert(not FP.flipBatch and not FP.dealBuy)
+end)
+
+test('flip candidates appear before the full read and update when a later price band invalidates them',function()
+    local rows={{id=80001,buyout=600},{id=80001,buyout=2200},{id=80001,buyout=2500}}
+    for index=4,420 do rows[index]={id=80002,buyout=0} end
+    rows[201]={id=80001,buyout=700}
+    rows[420]={id=80002,buyout=100,missingQuantity=true}
+    local s=FullMetadataFixture(rows)
+    FP.db.settings.cut=.05
+    FP.Navigate('flips',nil,true)
+    assert(TestSendFullScan()); FP.ReplicateEvent()
+    s.tick(); FP.FlipPreviewTick()
+    local job, f=FP.scanner.job,FP.flipFrame
+    assert(job.phase=='reading' and job.cursor<job.count and not FP.market.lastFullScan)
+    near(#f.rows,1); near(f.rows[1].profit,1490); assert(f.lines[1].review:IsEnabled())
+    assert(f.pages:GetText():find('preliminary',1,true))
+    s.tick(); FP.FlipPreviewTick()
+    assert(FP.scanner.job==job and job.phase=='reading'); near(#f.rows,0)
+    FP.CancelScan(); assert(not FP.ActiveFlipPreview() and not FP.flipBatch)
+end)
+
+test('a partial snapshot retains resolved flip candidates during metadata loading and after finalization',function()
+    local s=FullMetadataFixture({{id=80001,buyout=600},{id=80001,buyout=2200},{id=80001,buyout=2500},
+        {id=80002,buyout=300},{id=80002,buyout=2400},{id=80002,buyout=2500},{id=80002,buyout=200,missingQuantity=true},
+        {buyout=10,missingLink=true}})
+    FP.db.settings.cut=.05
+    FP.Navigate('flips',nil,true); s.begin(); FP.FlipPreviewTick()
+    local f=FP.flipFrame
+    assert(FP.scanner.job.phase=='loading'); near(#f.rows,2)
+    near(FP.scanner.job.attempt.responseEvents,1); assert(not FP.flipBatch and not FP.dealBuy)
+    CLOCK=CLOCK+16; NOW=NOW+16; FP.ScanTick()
+    assert(not FP.scanner.job and FP.market.lastPartialScan)
+    assert(not FP.SharedObservation(FP.KeyString(key(80001))))
+    near(#f.rows,1); near(f.rows[1].key.itemID,80001); assert(f.lines[1].review:IsEnabled())
+    FP.NoteScanPurchase(80001); FP.RefreshFlipUI(); near(#f.rows,0)
 end)
 
 test('old quotes, inadequate comparisons and a lower history estimate cannot promote flips',function()
@@ -126,8 +162,9 @@ test('the flip wheel can submit the verified commodity batch in one input',funct
     assert(not FP.flipBatch); near(#s.buys,1)
 end)
 
-FP.StopFlipBatch(); FP.flipBatchMessage=nil; FP.dealBuy=nil; FP.lastBuySearch=nil
+FP.StopFlipBatch(); FP.flipBatchMessage=nil; FP.dealBuy=nil; FP.lastBuySearch=nil; FP.partialFlipPreview=nil
 if FP.frame then FP.frame:Hide() end
 GetMoney,InCombatLockdown=originalMoney,originalCombat
 StaticPopup_FindVisible,StaticPopup_Show=originalPopup,originalShow
 C_AuctionHouse=originalAPI; FP.ScannerHooks()
+C_Item.GetItemInfoInstant,C_Item.GetDetailedItemLevelInfo,debugprofilestop=originalInstant,originalDetailed,originalProfile

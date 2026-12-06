@@ -68,8 +68,13 @@ function FP.RefreshFlipUI()
     local market, cut = FP.market, FP.db.settings.cut
     local at = market.lastFullScan or market.lastPartialScan
     local fresh = FP.FlipSnapshotFresh(at)
-    if market ~= f.market or market.quotes ~= f.quotes or fresh ~= f.fresh or at ~= f.at or cut ~= f.cut then
-        f.market, f.quotes, f.fresh, f.at, f.cut = market, market.quotes, fresh, at, cut
+    local live = FP.ActiveFlipPreview()
+    local preview = live or (market.lastPartialScan and FP.PartialFlipPreview(at))
+    if preview then
+        if preview ~= f.preview then f.page = 1 end
+        f.preview, f.rows = preview, preview.rows
+    elseif f.preview or market ~= f.market or market.quotes ~= f.quotes or fresh ~= f.fresh or at ~= f.at or cut ~= f.cut then
+        f.preview, f.market, f.quotes, f.fresh, f.at, f.cut = nil, market, market.quotes, fresh, at, cut
         f.rows, f.page = FP.FlipRows(at), 1
     end
     local pages = math.max(1, math.ceil(#f.rows / #f.lines))
@@ -81,7 +86,8 @@ function FP.RefreshFlipUI()
     f.arm:SetEnabled(available and #f.rows > 0)
     f.prev:SetEnabled(f.page > 1); f.next:SetEnabled(f.page < pages)
     local message = batch and "Scroll buying is armed. Use the purchase strip to buy or stop." or FP.flipBatchMessage or f.message
-    if scan and scan.kind == "full" then message = FP.scanner.message
+    if live then message = #f.rows .. " found so far. " .. FP.scanner.message
+    elseif scan and scan.kind == "full" then message = FP.scanner.message
     elseif not message then
         message = not FP.ahOpen and "Visit an auctioneer to scan and buy." or
             not at and "Scan market to discover flips." or not fresh and "Market snapshot expired. Scan again." or
@@ -90,7 +96,7 @@ function FP.RefreshFlipUI()
     end
     if cooldown > 0 and not scan then message = message .. " Full scan cooldown " .. math.ceil(cooldown / 60) .. "m." end
     f.status:SetText(message)
-    f.pages:SetText(#f.rows .. " candidates / page " .. f.page .. " of " .. pages)
+    f.pages:SetText(#f.rows .. (live and " preliminary candidates" or " candidates") .. " / page " .. f.page .. " of " .. pages)
     for i, line in ipairs(f.lines) do
         local offer = f.rows[(f.page - 1) * #f.lines + i]
         line.offer = offer; line:SetShown(offer ~= nil)
