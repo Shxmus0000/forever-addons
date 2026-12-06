@@ -163,7 +163,7 @@ local function estimate(job)
         if FP.Positive(facts.sellPrice) then return {net = facts.sellPrice, complete = true} end
         return nil, "Vendor value is still loading. Refresh prices before buying."
     end
-    local result, reason = FP.DisenchantEstimate(job.key, job.link, FP.DisenchantMarketPrice)
+    local result, reason = FP.DisenchantDealEstimate(job.key, job.link)
     if not result or not result.complete or not FP.Positive(result.net) then
         return nil, reason or "Refresh enchanting material prices before buying."
     end

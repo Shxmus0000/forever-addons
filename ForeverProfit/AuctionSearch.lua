@@ -68,7 +68,7 @@ function FP.AuctionDisenchantResult(row, materials, pendingItems)
     local key = row.itemKey
     local eligible = FP.DisenchantEligibility(key, nil, nil, "metadata")
     if eligible == false then return end
-    local estimate, reason = FP.DisenchantEstimate(key, nil, FP.DisenchantMarketPrice)
+    local estimate, reason = FP.DisenchantDealEstimate(key)
     if not estimate then
         if reason == "Item data is loading." then pendingItems[key.itemID] = true; return nil, "data" end
         return

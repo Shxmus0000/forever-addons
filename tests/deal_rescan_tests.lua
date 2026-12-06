@@ -87,7 +87,7 @@ end)
 
 test('material notifications coalesce and do not rebuild unrelated yield groups',function()
     local s=DisenchantDealsFixture({{id=90001,buyout=100},{id=90002,buyout=100}})
-    FACTS[90002]={name='Rare armor',quality=3,class=4,level=20,equip='INVTYPE_CHEST',gear=true}
+    FACTS[90002]={name='Rare armor',quality=3,class=4,level=21,equip='INVTYPE_CHEST',gear=true}
     s.finish();local db=FP.market.disenchantDeals;local revision=db.pricingRevision
     local old=FP.DisenchantEstimate;local reads=0
     FP.DisenchantEstimate=function(...) reads=reads+1;return old(...) end

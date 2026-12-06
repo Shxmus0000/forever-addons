@@ -36,6 +36,13 @@ local function database()
             end
         end
     end
+    if db and db.yieldVersion ~= FP.disenchantYieldVersion then
+        -- Exact auction prices survive a loot-table change; derived profits do not.
+        db.yieldVersion, db.rows, db.unresolved, db.materials = FP.disenchantYieldVersion, {}, {}, {}
+        for _, group in pairs(db.groups) do group.materialIDs = nil end
+        for _, candidate in pairs(db.watch) do candidate.materialIDs, candidate.profit = nil, nil end
+        initialized = nil
+    end
     return db
 end
 
@@ -146,7 +153,8 @@ local function materialValuesMatch(row)
 end
 
 function FP.CommitDisenchantDeals(scan, identity, count)
-    local db = database() or {groups = {}, checked = {}, rows = {}, unresolved = {}, materials = {}, watch = {}, pricingRevision = 0}
+    local db = database() or {groups = {}, checked = {}, rows = {}, unresolved = {}, materials = {}, watch = {},
+        pricingRevision = 0, yieldVersion = FP.disenchantYieldVersion}
     FP.market.disenchantDeals = db
     if identity then
         if (db.checked[identity] or 0) > scan.sequence then return end
@@ -253,6 +261,14 @@ function FP.DisenchantMarketPrice(id)
         stale = age < 0 or age > FP.db.settings.maxAge, at = observation.at}
 end
 
+function FP.DisenchantDealEstimate(key, link, getPrice)
+    local estimate, reason = FP.DisenchantEstimate(key, link, getPrice or FP.DisenchantMarketPrice)
+    if estimate and estimate.source == "Observed" then
+        return nil, "Only limited disenchant observations are available for this item."
+    end
+    return estimate, reason
+end
+
 local function evaluate(db, group, getPrice)
     if group.cachedRecovery and not recoveryFresh(group.at, time()) then return end
     if not group.link then
@@ -263,7 +279,7 @@ local function evaluate(db, group, getPrice)
             FP.Call(C_Item and C_Item.RequestLoadItemDataByID, group.key.itemID); return nil, "Item data is loading.", true
         end
     end
-    local estimate, reason = FP.DisenchantEstimate(group.key, group.link, getPrice or FP.DisenchantMarketPrice)
+    local estimate, reason = FP.DisenchantDealEstimate(group.key, group.link, getPrice)
     if not estimate then return nil, reason, reason == "Item data is loading." end
     for _, outcome in ipairs(estimate.outcomes) do db.materials[outcome.itemID] = true end
     group.materialIDs = {}; for _, outcome in ipairs(estimate.outcomes) do group.materialIDs[#group.materialIDs + 1] = outcome.itemID end
@@ -550,8 +566,8 @@ function FP.DisenchantDealsTick()
 end
 
 function FP.DisenchantDealRows(search, minimum, affordable, cap, wheel)
+    local db = database()
     local source, rows = FP.DealDisplayRows("disenchantDeals"), {}
-    local db = FP.market.disenchantDeals
     search = (search or ""):lower(); minimum = FP.Finite(minimum) and math.max(0, minimum) or 0
     local money = FP.Call(GetMoney) or 0
     for _, row in pairs(source) do

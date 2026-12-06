@@ -182,11 +182,13 @@ function FP.IsDisenchantExcluded(itemID) return excludedItems[itemID] == true en
 -- Base Forever yields, by ITEM level (not the character level required to equip).
 -- Independently implemented from published game-data analysis; sources and assumptions
 -- are documented in addons/README.md. This is an estimate, not a server loot query.
+FP.disenchantYieldVersion = 1
 local bands = {
     {max = 15, dust = 10940, dustMin = 1, dustMax = 2, essence = 10938, essenceMax = 2},
     {max = 20, dust = 10940, dustMin = 2, dustMax = 3, essence = 10939, essenceMax = 2, shard = 10978},
-    {max = 25, dust = 10940, dustMin = 4, dustMax = 6, essence = 10998, essenceMax = 2, shard = 10978},
-    {max = 30, dust = 11083, dustMin = 1, dustMax = 2, essence = 11082, essenceMax = 2, shard = 11084},
+    {max = 25, dust = 10940, dustMin = 4, dustMax = 6, essence = 10998, weaponEssence = 10939, essenceMax = 2,
+        shard = 10978, armorShardChance = 0.10},
+    {max = 30, dust = 11083, dustMin = 1, dustMax = 2, essence = 11082, weaponEssence = 10939, essenceMax = 2, shard = 11084},
     {max = 35, dust = 11083, dustMin = 2, dustMax = 5, essence = 11134, essenceMax = 2, shard = 11138},
     {max = 40, dust = 11137, dustMin = 1, dustMax = 2, essence = 11135, essenceMax = 2, shard = 11139},
     {max = 45, dust = 11137, dustMin = 2, dustMax = 5, essence = 11174, essenceMax = 2, shard = 11177},
@@ -311,11 +313,14 @@ function FP.DisenchantOutcomes(key, link, mode)
             minimum = minimum, maximum = maximum, average = chance * (minimum + maximum) / 2}
     end
     if band and facts.quality == 2 then
-        local main = band.shard and 0.75 or 0.80
-        add(band.dust, facts.classID == 2 and 0.20 or main, band.dustMin, band.dustMax)
-        add(band.essence, facts.classID == 2 and main or 0.20, 1, band.essenceMax)
-        if band.shard then add(band.shard, 0.05, 1, 1) end
-    elseif band and facts.quality == 3 and band.shard then
+        local weapon = facts.classID == 2
+        local primaryChance = band.shard and 0.75 or 0.80
+        local shardChance = band.shard and (not weapon and band.armorShardChance or 0.05) or 0
+        local secondaryChance = 1 - primaryChance - shardChance
+        add(band.dust, weapon and secondaryChance or primaryChance, band.dustMin, band.dustMax)
+        add(weapon and band.weaponEssence or band.essence, weapon and primaryChance or secondaryChance, 1, band.essenceMax)
+        if band.shard then add(band.shard, shardChance, 1, 1) end
+    elseif band and facts.quality == 3 and level >= 21 then
         add(band.shard, level >= 56 and 0.995 or 1, 1, 1)
         if level >= 56 then add(20725, 0.005, 1, 1) end
     elseif band and facts.quality == 4 and level >= 40 then
@@ -329,7 +334,12 @@ function FP.DisenchantOutcomes(key, link, mode)
             if FP.Positive(quantity) then model.outcomes[#model.outcomes + 1] = {itemID = id, average = quantity / sample.count} end
         end
     end
-    if #model.outcomes == 0 then return nil, "No supported disenchant yield for this item level and quality." end
+    if #model.outcomes == 0 then
+        if band and facts.quality == 3 and level >= 16 and level <= 20 then
+            return nil, "Forever drops vary for this blue gear. A reliable average yield is unavailable.", true
+        end
+        return nil, "No supported disenchant yield for this item level and quality."
+    end
     return model
 end
 
@@ -648,6 +658,7 @@ function FP.DisenchantScanMaterials()
     for _, band in ipairs(bands) do
         materials[band.dust], materials[band.essence] = true, true
         if band.shard then materials[band.shard] = true end
+        if band.weaponEssence then materials[band.weaponEssence] = true end
     end
     for _, sample in pairs(account().outcomes) do
         for id in pairs(sample.materials or {}) do if FP.Positive(id) then materials[id] = true end end

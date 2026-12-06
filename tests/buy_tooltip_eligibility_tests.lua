@@ -151,7 +151,7 @@ test('material hovers cannot remove prices from disenchant returns',function()
     commodityQuote(10998,500)
     TEST_INV[0][2]={itemID=10998,stackCount=3,hyperlink='item:10998',itemKey=key(10998,20)}
     tip:SetBagItem(0,2);assert(line(tip,'AH sale price')=='5s 0c')
-    tip:SetItemKey(200,25,0);assert(line(tip,'Disenchant value after AH cut')=='~5s 46c')
+    tip:SetItemKey(200,25,0);assert(line(tip,'Disenchant value after AH cut')=='~5s 58c')
     near(FP.GetPrice(10998).unit,500)
 end)
 

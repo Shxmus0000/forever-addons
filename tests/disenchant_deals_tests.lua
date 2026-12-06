@@ -78,6 +78,20 @@ test('DE legacy cached rows wait for valuation and projections follow material a
     near(only().averageProfit,163.25);near(only().profit100,16325)
 end)
 
+test('a yield update discards cached profit and revalues the same checked gear price',function()
+    local s=DisenchantDealsFixture();local facts=FACTS[90001]
+    facts.class,facts.level,facts.equip=2,23,'INVTYPE_WEAPON'
+    s.finish()
+    local row=only();local identity=row.identity
+    local db=FP.market.disenchantDeals;local group=db.groups[identity]
+    db.yieldVersion=nil;group.materialIDs={10998};row.averageProfit=9999
+    near(#FP.DisenchantDealRows(),0)
+    assert(db.groups[identity]==group and not group.materialIDs)
+    FP.DisenchantDealsTick()
+    row=only();near(row.unit,300);near(row.averageProfit,270);near(s.requests,1)
+    near(db.groups[identity].materialIDs[2],10939)
+end)
+
 test('DE per-item settings do not reuse aggregate minimums and survive initialization',function()
     DisenchantDealsFixture();FP.db.settings.disenchantDealMinProfit=10000
     FP.db.settings.disenchantDealMinUnitProfit=nil;FP.db.settings.disenchantDealSort=nil;FP.Init()

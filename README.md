@@ -1,4 +1,4 @@
-# Forever Profit 0.56.0
+# Forever Profit 0.56.1
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -7,6 +7,10 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.56.1
+
+Green weapons at item levels 21–30 now value Greater Magic Essence. Green armor at item levels 21–25 uses the updated shard and essence estimates. Item-level 16–20 blues have varied drops in Forever, so they stay out of the Disenchanting buy table until there is a reliable yield model. Existing auction prices are reused when profit is recalculated.
 
 ## Changes in 0.56.0
 
@@ -711,9 +715,11 @@ Disenchanting values are available from **built-in yield estimates**, with **no 
 
 The displayed proceeds deduct your configured AH cut and exclude failed deposits on the materials. Character bonuses are excluded and actual drops vary. Greens use average material quantities, with separate armor/weapon probabilities. Blues use shards and include a small crystal chance at higher levels. Epic quantities are uncertain, so the displayed amount is explicitly a **conservative one-shard/crystal estimate**, not a measured average. Some unusual items and low-level blues lack a supported yield; they remain unresolved rather than receiving a guessed loot table. Non-equipment, low-quality gear, shirts, tabards and items the client marks as not disenchantable are excluded.
 
-Built-in data was implemented independently from the published [Forever disenchant guide](https://www.wow-professions.com/forever/disenchanting-guide) and [Forever Mastery's item-level analysis and methodology](https://forevermastery.com/en/tools/disenchant). The model uses range midpoints; greens use 75%/20%/5% for dominant material/other material/shard, or 80%/20% in the first band without shards. For high-level blues it assumes a 0.5% crystal replacement chance. These are base-yield estimates, not a query of the live server's loot rolls. No code, data file or runtime dependency from another addon is included.
+The built-in model uses range midpoints. Most greens use 75%/20%/5% for dominant material, other material and shard. Greens in the first band use 80%/20%. Green armor at item levels 21–25 uses 75%/15%/10%. High-level blues use an estimated 0.5% crystal chance. All calculations run within Forever Profit. [Forever disenchant guide](https://www.wow-professions.com/forever/disenchanting-guide) · [Forever Mastery methodology](https://forevermastery.com/en/tools/disenchant)
 
-Disenchant **advice** still requires a known enchanter on the same realm/faction, complete fresh material prices, and a built-in estimate above both vendor and first-sale AH proceeds. Log in on an enchanter with Forever Profit enabled to register that capability. Values remain visible without one. Recorded disenchants are preserved as supplemental evidence; they do not replace the built-in model. Where no built-in yield exists, even one observation can show a clearly labelled observed average, but that fallback cannot trigger Disenchant advice. Recording requires a successful cast, exactly one item removed and all observed loot received. The addon does not cast or destroy items. Observations/capabilities, AH prices and assigned crafting plans remain shared within a region/realm/faction. Recipe ownership stays attached to its character.
+Player-recorded Forever drops inform the updates to green weapon materials and the uncertainty around low-level blue yields. [Forever loot observations](https://github.com/TankerALane/Tradebook/blob/main/Tradebook/Data/CommunityDisenchants.lua) · [Item-level bands](https://github.com/TankerALane/Tradebook/blob/main/Tradebook/Data/DisenchantBands.lua)
+
+Disenchant **advice** still requires a known enchanter on the same realm/faction, complete fresh material prices, and a built-in estimate above both vendor and first-sale AH proceeds. Log in on an enchanter with Forever Profit enabled to register that capability. Values remain visible without one. Individual records supplement the built-in model. Where a model is unavailable, the tooltip can show a labelled average from local samples. The buy table and selling advice require a built-in yield estimate. Recording requires a successful cast, exactly one item removed and all observed loot received. Observations/capabilities, AH prices and assigned crafting plans remain shared within a region/realm/faction. Recipe ownership stays attached to its character.
 
 ## Filling data gaps automatically
 
