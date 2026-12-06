@@ -2,7 +2,7 @@ local _, B = ...
 local UI = B.SuiteUI
 local PAGE = 13
 local icon = "Interface\\Icons\\INV_Misc_Book_09"
-local panel, entry, selected, book, results, first
+local panel, tab, selected, book, results, first
 
 local function label(parent, x, y, width, font)
     local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
@@ -12,9 +12,8 @@ local function label(parent, x, y, width, font)
     return text
 end
 
-local function button(parent, text, x, y, w, h, onClick)
+local function button(parent, text, w, h, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetPoint("TOPLEFT", x, y)
     b:SetSize(w, h)
     b:SetText(text)
     b:SetScript("OnClick", onClick)
@@ -28,6 +27,23 @@ local function row(parent, x, y, width, height)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
     b.text = label(b, 5, -3, width - 9)
     return b
+end
+
+local function listRow(parent, y, width, height)
+    local r = row(parent, 4, y, width, height)
+    r.text:SetHeight(height - 3)
+    r.text:SetJustifyV("MIDDLE")
+    r.selection = UI.region(r, 0, 0, width, height, "selected")
+    r.selection:Hide()
+    r.marker = UI.region(r, 0, 0, 2, height, "heading")
+    r.marker:Hide()
+    return r
+end
+
+local function markRow(r, active)
+    r.selection:SetShown(active)
+    r.marker:SetShown(active)
+    r.text:SetTextColor(unpack(active and UI.colors.heading or UI.colors.body))
 end
 
 local function hover(owner)
@@ -53,8 +69,9 @@ local function nativeRecipe()
     end
     if ProfessionsUtil and ProfessionsUtil.OpenProfessionFrameToRecipe then
         if ProfessionsUtil.OpenProfessionFrameToRecipe(recipeID) then
-            panel:Hide()
-            EventRegistry:TriggerEvent("Professions.ShowSelectedCraftingPage")
+            -- The native event only switches pages when its overview is shown.
+            ProfessionsFrame.CraftingPage:Show()
+            ProfessionsFrame:RefreshRightTabs()
         else
             panel.status:SetText("The crafting page is unavailable for this recipe.")
         end
@@ -64,6 +81,8 @@ end
 local function refreshDetails()
     panel.detailsTitle:SetText(selected and selected.name or "No matching recipes")
     panel.category:SetText(selected and (B.categories[selected.category] or book.name) or "")
+    panel.materialHeading:SetShown(selected ~= nil)
+    panel.scroll:SetShown(selected ~= nil)
     panel.output:Hide()
     panel.native:SetShown(selected ~= nil)
     panel.status:SetText("")
@@ -72,21 +91,31 @@ local function refreshDetails()
     if not selected then return end
     if selected.output > 0 then
         panel.output.link = "item:" .. selected.output
-        panel.output.text:SetText(B.ItemName(selected.output))
+        panel.output.text:SetText("Creates: " .. B.ItemName(selected.output))
+        panel.output:SetHeight(math.max(22, panel.output.text:GetStringHeight() + 8))
         panel.output:Show()
     end
+    panel.materialHeading:ClearAllPoints()
+    panel.materialHeading:SetPoint("TOPLEFT", panel.output:IsShown() and panel.output or panel.category, "BOTTOMLEFT", 0, -13)
     local slots = B.Materials(selected)
-    local used = 0
+    local used, height = 0, 0
+    local width = math.max(10, panel.scroll:GetWidth())
     local function material(text, id)
         used = used + 1
         local r = panel.materialRows[used]
         if not r then
-            r = row(panel.materials, 0, -(used - 1) * 37, 218, 36)
+            r = row(panel.materials, 0, 0, width, 22)
             bindHover(r)
             panel.materialRows[used] = r
         end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -height)
+        r:SetWidth(width)
+        r.text:SetWidth(width - 9)
         r.link = id and ("item:" .. id)
         r.text:SetText(text)
+        r:SetHeight(math.max(22, r.text:GetStringHeight() + 8))
+        height = height + r:GetHeight()
         r:Show()
     end
     for _, slot in ipairs(slots) do
@@ -100,7 +129,7 @@ local function refreshDetails()
         end
     end
     if used == 0 then material("No item reagents listed.") end
-    panel.materials:SetHeight(math.max(1, used * 37))
+    panel.materials:SetSize(width, math.max(1, height))
     if ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost and #slots > 0 then
         local total = B.MaterialQuote(slots)
         panel.status:SetText(total and ("Materials: " .. GetMoneyString(total))
@@ -115,7 +144,7 @@ local function drawList()
         r.link = recipe and (recipe.output > 0 and "item:" .. recipe.output or "spell:" .. recipe.id)
         r.text:SetText(recipe and recipe.name or "")
         r:SetShown(recipe ~= nil)
-        if selected and recipe == selected then r:LockHighlight() else r:UnlockHighlight() end
+        markRow(r, selected ~= nil and recipe == selected)
     end
     panel.prev:SetEnabled(first > 1)
     panel.next:SetEnabled(first + PAGE <= #results)
@@ -136,7 +165,7 @@ local function selectBook(nextBook)
     B.db.profession = book.id
     if panel.search:GetText() ~= "" then panel.search:SetText("") end
     for _, r in ipairs(panel.books) do
-        if r.book == book then r:LockHighlight() else r:UnlockHighlight() end
+        markRow(r, r.book == book)
     end
     search()
 end
@@ -149,78 +178,170 @@ local function page(delta)
     refreshDetails()
 end
 
-local function attach(frame)
-    local parent = frame.BookPage
-    if not parent or entry then return end
-    entry = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    entry:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -55, -23)
-    entry:SetSize(120, 23); entry:SetText("Browse recipes")
-    panel = CreateFrame("Frame", "ForeverProfessionBrowserPage", parent, "BackdropTemplate")
+local function column(title, left, width)
+    local pane = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    pane:SetPoint("TOPLEFT", left, -4)
+    if width then
+        pane:SetWidth(width)
+        pane:SetPoint("BOTTOMLEFT", left, 4)
+    else
+        pane:SetPoint("BOTTOMRIGHT", -4, 4)
+    end
+    UI.surface(pane, "panel")
+    UI.header(pane, 24)
+    label(pane, 10, -9, 120, "GameFontNormal"):SetText(title)
+    return pane
+end
+
+local function createPage(frame)
+    panel = CreateFrame("Frame", "ForeverProfessionBrowserPage", frame, "BackdropTemplate")
     panel:Hide()
-    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -43)
+    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -48)
     panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 9)
-    panel:SetFrameLevel(parent:GetFrameLevel() + 20)
     panel:EnableMouse(true)
     UI.surface(panel, "window")
     panel.books, panel.rows, panel.materialRows = {}, {}, {}
-    label(panel, 12, -12, 132, "GameFontNormal"):SetText("Professions")
-    label(panel, 150, -12, 235, "GameFontNormal"):SetText("Search recipes")
-    label(panel, 409, -12, 230, "GameFontNormal"):SetText("Recipe details")
+    local professions = column("Professions", 4, 132)
+    local recipes = column("Search recipes", 140, 238)
+    local details = column("Recipe details", 382)
     for i, profession in ipairs(B.books) do
-        local r = row(panel, 7, -39 - (i - 1) * 25, 132, 24)
+        local r = listRow(professions, -34 - (i - 1) * 26, 124, 25)
         r.book = profession
         r.text:SetText(profession.name)
         r:SetScript("OnClick", function(self) selectBook(self.book) end)
         panel.books[i] = r
     end
-    panel.search = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-    panel.search:SetSize(220, 23); panel.search:SetPoint("TOPLEFT", 157, -35)
+    panel.search = CreateFrame("EditBox", nil, recipes, "InputBoxTemplate")
+    panel.search:SetSize(214, 23); panel.search:SetPoint("TOPLEFT", 14, -35)
     panel.search:SetAutoFocus(false)
     panel.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     panel.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     panel.search:SetScript("OnTextChanged", search)
     for i = 1, PAGE do
-        local r = row(panel, 145, -68 - (i - 1) * 30, 245, 29)
+        local r = listRow(recipes, -67 - (i - 1) * 31, 230, 30)
         r:SetScript("OnClick", function(self) selected = self.recipe; drawList(); refreshDetails() end)
         r:EnableMouseWheel(true)
         r:SetScript("OnMouseWheel", function(_, n) page(n > 0 and -1 or 1) end)
         bindHover(r)
         panel.rows[i] = r
     end
-    panel.prev = button(panel, "<", 148, -463, 38, 23, function() page(-1) end)
-    panel.counter = label(panel, 192, -469, 144)
-    panel.next = button(panel, ">", 346, -463, 38, 23, function() page(1) end)
-    panel.detailsTitle = label(panel, 409, -44, 228, "GameFontNormalLarge")
-    panel.category = label(panel, 409, -96, 228, "GameFontHighlightSmall")
-    panel.output = row(panel, 405, -124, 235, 36)
+    panel.prev = button(recipes, "<", 34, 23, function() page(-1) end)
+    panel.prev:SetPoint("BOTTOMLEFT", 7, 8)
+    panel.next = button(recipes, ">", 34, 23, function() page(1) end)
+    panel.next:SetPoint("BOTTOMRIGHT", -7, 8)
+    panel.counter = recipes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    panel.counter:SetPoint("BOTTOM", recipes, "BOTTOM", 0, 13)
+    panel.detailsTitle = details:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    panel.detailsTitle:SetPoint("TOPLEFT", 10, -38)
+    panel.detailsTitle:SetPoint("TOPRIGHT", -10, -38)
+    panel.detailsTitle:SetJustifyH("LEFT")
+    panel.category = details:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    panel.category:SetPoint("TOPLEFT", panel.detailsTitle, "BOTTOMLEFT", 0, -5)
+    panel.category:SetPoint("TOPRIGHT", panel.detailsTitle, "BOTTOMRIGHT", 0, -5)
+    panel.category:SetJustifyH("LEFT")
+    panel.category:SetTextColor(unpack(UI.colors.muted))
+    panel.output = row(details, 0, 0, 225, 32)
+    panel.output:ClearAllPoints()
+    panel.output:SetPoint("TOPLEFT", panel.category, "BOTTOMLEFT", 0, -7)
     bindHover(panel.output)
-    label(panel, 409, -170, 230, "GameFontNormal"):SetText("Materials per craft")
-    panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-    panel.scroll:SetPoint("TOPLEFT", 405, -193)
-    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", 624, -380)
+    panel.materialHeading = details:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    panel.materialHeading:SetText("Materials per craft")
+    panel.materialHeading:SetPoint("TOPLEFT", panel.category, "BOTTOMLEFT", 0, -13)
+    panel.scroll = CreateFrame("ScrollFrame", nil, details, "UIPanelScrollFrameTemplate")
+    panel.scroll:SetPoint("TOPLEFT", panel.materialHeading, "BOTTOMLEFT", -4, -5)
+    panel.scroll:SetPoint("BOTTOMRIGHT", details, "BOTTOMRIGHT", -27, 84)
     panel.materials = CreateFrame("Frame", nil, panel.scroll)
-    panel.materials:SetSize(218, 1); panel.scroll:SetScrollChild(panel.materials)
-    panel.status = label(panel, 409, -396, 220)
-    panel.native = button(panel, "Open in crafting page", 409, -460, 180, 25, nativeRecipe)
-    panel:SetScript("OnShow", function() entry:SetText("My professions") end)
-    panel:SetScript("OnHide", function(self) self.search:ClearFocus(); entry:SetText("Browse recipes") end)
-    parent:HookScript("OnHide", function() panel:Hide() end)
-    entry:SetScript("OnClick", function() if panel:IsShown() then panel:Hide() else B.Open() end end)
+    panel.materials:SetSize(1, 1); panel.scroll:SetScrollChild(panel.materials)
+    panel.status = details:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    panel.status:SetPoint("BOTTOMLEFT", 10, 43)
+    panel.status:SetPoint("BOTTOMRIGHT", -10, 43)
+    panel.status:SetJustifyH("LEFT")
+    panel.native = button(details, "Open in crafting page", 180, 25, nativeRecipe)
+    panel.native:SetPoint("BOTTOMLEFT", 8, 7)
+    panel:SetScript("OnHide", function(self)
+        self.search:ClearFocus()
+        tab:SetChecked(false)
+    end)
+end
+
+local function showBrowserHeader(frame)
+    frame:SetTitleFormatted("%s", "Recipe Browser")
+    frame:SetPortraitToAsset(icon)
+end
+
+local function checkBrowserTab(frame)
+    frame.ProfessionsOverviewTab:SetChecked(false)
+    for _, nativeTab in ipairs(frame.rightProfessionTabs) do nativeTab:SetChecked(false) end
+    tab:SetChecked(true)
+end
+
+local function attach(frame)
+    if tab or not frame.ProfessionsOverviewTab or not frame.rightProfessionTabs then return end
+    tab = CreateFrame("Frame", "ForeverProfessionBrowserTab", frame, "LargeSideTabButtonTemplate")
+    tab.Icon:SetTexture(icon)
+    tab:SetFillToInterior(true)
+    tab:SetChecked(false)
+    tab.tooltipText = "Recipe Browser"
+    tab:SetCustomOnMouseUpHandler(function(_, mouse, inside)
+        if mouse == "LeftButton" and inside and not panel:IsShown() then B.Open() end
+    end)
+    createPage(frame)
+    local function refreshTabs()
+        local last = frame.ProfessionsOverviewTab
+        for _, nativeTab in ipairs(frame.rightProfessionTabs) do
+            if nativeTab:IsShown() then last = nativeTab end
+        end
+        tab:ClearAllPoints()
+        tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
+        if panel:IsShown() then checkBrowserTab(frame) end
+    end
+    refreshTabs()
+    hooksecurefunc(frame, "RefreshRightTabs", refreshTabs)
+    hooksecurefunc(frame, "Refresh", function()
+        if panel:IsShown() then showBrowserHeader(frame) end
+    end)
+    frame.BookPage:HookScript("OnShow", function() panel:Hide() end)
+    frame.CraftingPage:HookScript("OnShow", function()
+        if not panel:IsShown() then return end
+        panel:Hide()
+        local info = frame:GetProfessionInfo()
+        if info and info.professionID ~= 0 then
+            frame:SetTitle(info.professionName or info.parentProfessionName)
+            frame:SetPortraitToAsset(C_TradeSkillUI.GetTradeSkillTexture(info.professionID))
+        end
+    end)
+    frame:HookScript("OnHide", function()
+        if panel:IsShown() then
+            panel:Hide()
+            frame:SelectBookPage()
+        end
+    end)
 end
 
 function B.Open(profession)
     if InCombatLockdown() then print("Forever Profession Browser: open the profession window after combat."); return end
     if not ProfessionsFrame and ProfessionsFrame_LoadUI then ProfessionsFrame_LoadUI() end
     local frame = ProfessionsFrame
-    if not frame or not frame.BookPage or not frame.SelectBookPage then
+    if frame then attach(frame) end
+    if not tab then
         print("Forever Profession Browser: the WoW Forever Professions window is unavailable."); return
     end
-    attach(frame)
-    frame:SelectBookPage()
-    ShowUIPanel(frame)
-    if not frame.BookPage:IsShown() then frame:SelectBookPage() end
+    if not frame:IsShown() then
+        frame:SelectBookPage()
+        ShowUIPanel(frame)
+        if not frame:IsShown() then return end
+    end
+    frame.BookPage:Hide()
+    frame.CraftingPage:Hide()
     panel:Show()
-    selectBook(B.FindBook(profession) or B.FindBook(B.db.profession) or B.FindBook("Enchanting"))
+    checkBrowserTab(frame)
+    showBrowserHeader(frame)
+    local requested = B.FindBook(profession)
+    if requested or not book then
+        selectBook(requested or B.FindBook(B.db.profession) or B.FindBook("Enchanting"))
+    else
+        refreshDetails()
+    end
 end
 
 local function launcher()
