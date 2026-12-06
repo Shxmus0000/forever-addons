@@ -599,18 +599,19 @@ check(p.status.text == "1–9 of 13" and p.rows[1].path.text == "Combat / PvP / 
 search("flags returned")
 check(p.rows[1].icon.texture == "Interface\\Icons\\Ability_DualWield" and not p.rows[1].rateBar:IsShown(),
     "statistic inherits nearest parent category art with no win-rate bar")
-check(p.rows[1].cells[4].text == "17" and not p.rows[2]:IsShown(), "objectives searchable outside W/L summary")
+check(p.rows[1].cells[7].text == "17" and not p.rows[2]:IsShown(), "objectives searchable outside W/L summary")
 search("Hidden")
 check(p.empty.text == "No matching statistics.", "native skipped rows omitted")
 search("Lifetime damage")
 check(p.rows[1].icon.texture == 132355, "unmapped category uses the statistic's own artwork")
-check(p.rows[1].cells[4].text == "123456", "non-PvP statistics available")
+check(p.rows[1].cells[7].text == "123456" and p.rows[1].cells[5].text == "" and p.headers[7].text == "Value",
+    "non-PvP statistics keep a single value column")
 counters[10][1].value = "123500"
 counters[10][1].icon = nil
 counters[153][3].value = "4"
 for i = 1, 5 do run(p, "OnEvent", "CRITERIA_UPDATE") end
 tick()
-check(scans == 2 and p.rows[1].cells[4].text == "123500", "stat updates coalesced while open")
+check(scans == 2 and p.rows[1].cells[7].text == "123500", "stat updates coalesced while open")
 check(p.rows[1].icon.texture == "Interface\\Icons\\INV_Misc_Book_09", "missing art resets to the statistics book")
 SlashCmdList.FOREVERMETER("pvp")
 search("Alterac")
@@ -627,6 +628,51 @@ event("DAMAGE_METER_RESET")
 SlashCmdList.FOREVERMETER("pvp")
 search("Darkspear")
 check(p.rows[1].cells[3].text == "5*" and restored.count == 0, "combat clear leaves lifetime statistics intact")
+do
+    -- Kill and death statistics are published in separate branches of the native tree.
+    names[136], names[124] = {"Kills", -1}, {"Deaths", -1}
+    GetStatisticsCategoryList = function() return {10, 153, 141, 21, 136, 124} end
+    LARGE_NUMBER_SEPERATOR = ","
+    counters[136] = {
+        {id=1491, name="Battleground Killing Blows", value="1,600"},
+        {id=1497, name="Coups fatals au goulet", value="1,234"},
+        {id=1496, name="Arathi Basin Killing Blows", value="--"},
+        {id=1495, name="Alterac Valley Killing Blows", value=0},
+        {id=64181, name="Darkspear Islands Killing Blows", value=12},
+        {id=99911, name="Warsong Gulch Honorable Kills", value=5000},
+    }
+    counters[124] = {
+        {id=56, name="Morts au goulet", value=8}, {id=57, name="Deaths in Alterac Valley", value=5},
+        {id=59, name="Deaths in Arathi Basin", value=0}, {id=64182, name="Deaths in Darkspear Islands", value=0},
+        {id=99912, name="Deaths from Drek'Thar", value=100},
+    }
+    local function update() run(p, "OnEvent", "CRITERIA_UPDATE"); tick() end
+    local function checkKD(query, kills, deaths, kd)
+        search(query)
+        local cells = p.rows[1].cells
+        check(p.rows[1]:IsShown() and cells[5].text == kills and cells[6].text == deaths and cells[7].text == kd,
+            query .. " shows " .. kills .. " kills, " .. deaths .. " deaths and " .. kd .. " K/D")
+    end
+    update()
+    checkKD("All battlegrounds", "1600", "13", "123.08")
+    checkKD("Warsong", "1234", "8", "154.25")
+    checkKD("Darkspear", "12", "0", "—")
+    checkKD("Alterac", "0", "5", "0.00")
+    checkKD("Arathi", "—", "0", "—")
+    counters[124][1].value = "--"
+    update()
+    checkKD("All battlegrounds", "1600", "—", "—")
+    counters[124][6] = {id=14786, name="Total deaths in PvP battlegrounds", value=20}
+    update()
+    checkKD("All battlegrounds", "1600", "20", "80.00")
+    counters[153] = {}
+    update()
+    checkKD("Warsong", "1234", "—", "—")
+    counters[136][1].skip, counters[124][6].skip = true, true
+    counters[124][1].value, counters[136][3].value = 7, 10
+    update()
+    checkKD("All battlegrounds", "1256", "12", "104.67")
+end
 GetStatisticsCategoryList = nil
 p:Hide()
 SlashCmdList.FOREVERMETER("stats")

@@ -23,7 +23,7 @@ Install the `ForeverMeter` folder under `_forever_/Interface/AddOns/` and restar
 | Drag title / bottom-right grip | Move or resize a window. Menu → Lock window fixes both in place. |
 | Menu → Show second meter | Keep two different metrics or fights visible together. |
 | Menu → Last activity recap or `/fm recap` | Reopen your latest battleground, dungeon or raid recap. |
-| Menu → Battleground statistics or `/fm pvp` | Identify battlegrounds by their Marks of Honor. Compare win rates using the bars beneath the percentages, alongside lifetime matches played, won and lost. |
+| Menu → Battleground statistics or `/fm pvp` | Compare lifetime matches, win rates, killing blows, deaths and kill/death ratios for each battleground and in total. |
 | Menu → All character statistics or `/fm stats` | Browse lifetime counters by their category icons. Search by name or category, then scroll or page through matching entries. |
 | `/fm`, `/fm show`, `/fm hide` | Toggle, show or hide the primary meter. `/fm second` toggles the second. |
 | `/fm resetui` | Recover the primary meter and restore both windows' default positions and sizes. Combat history is owned by WoW. |
@@ -33,6 +33,8 @@ Damage rows keep the icon, name, total damage and DPS on one line. At narrow wid
 In a battleground the rankings, totals, percentages, bars and copy report use friendly players. Forever Meter checks WoW's team marker, group roster and available scoreboard team data. Players whose team cannot be verified are omitted. A restricted friendly amount can still appear on its own row. A team total or share appears when the friendly amounts can be added.
 
 The statistics browser reads the same character counters as WoW's Statistics page. It includes Alterac Valley, Arathi Basin, Darkspear Islands and Warsong Gulch when their counters are available. A star beside losses means the addon calculated played minus wins, subtracting separately reported draws when available. Unreported draws can therefore count toward starred losses. A dash means a value is unavailable or a win rate has no matches to use. [Blizzard's Forever statistics UI](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Statistics/Camelot/StatisticsFrame.lua)
+
+**Kills** counts your killing blows. **K/D** divides those kills by your deaths and shows a dash when either count is unavailable or deaths are zero. **All battlegrounds** uses the client's battleground totals when available. A missing total can be calculated when every battleground has reported that counter.
 
 Forever Meter saves window settings per character. Upgrading removes the old saved fight exclusions and Overall snapshots. The client supplies any history available before the first Clear. Lifetime statistics stay with the character when combat is cleared. If the window suggests enabling tracking, search for **Damage Meter** in WoW Options.
 

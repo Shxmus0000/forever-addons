@@ -21,12 +21,13 @@ local categoryIcons = {
 
 -- Statistic IDs identify Blizzard's counters across client languages.
 local maps = {
-    {name = "All battlegrounds", played = 839, won = 840},
-    {name = "Alterac Valley", zone = 30, played = 53, won = 49, mark = 20560},
-    {name = "Arathi Basin", zone = 529, played = 55, won = 51, mark = 20559},
-    {name = "Darkspear Islands", played = 64179, won = 64176, mark = 274895},
-    {name = "Warsong Gulch", zone = 489, played = 52, won = 105, mark = 20558},
+    {name = "All battlegrounds", played = 839, won = 840, kills = 1491, deaths = 14786},
+    {name = "Alterac Valley", zone = 30, played = 53, won = 49, kills = 1495, deaths = 57, mark = 20560},
+    {name = "Arathi Basin", zone = 529, played = 55, won = 51, kills = 1496, deaths = 59, mark = 20559},
+    {name = "Darkspear Islands", played = 64179, won = 64176, kills = 64181, deaths = 64182, mark = 274895},
+    {name = "Warsong Gulch", zone = 489, played = 52, won = 105, kills = 1497, deaths = 56, mark = 20558},
 }
+local mapCounters = {"played", "won", "kills", "deaths"}
 local fields = {battles = "played", played = "played", victories = "won", won = "won",
     losses = "lost", lost = "lost", draws = "draws"}
 
@@ -50,21 +51,41 @@ local function categoryInfo(id, categories)
     return table.concat(parts, " / "), icon
 end
 
+local function sumCounter(rows, field)
+    local total = 0
+    for _, row in ipairs(rows) do
+        if row[field] == nil then return end
+        total = total + row[field]
+    end
+    return total
+end
+
 local function battlegroundRows(stats, byID)
     local rows, byName, knownIDs, bgCategories = {}, {}, {}, {}
-    for _, map in ipairs(maps) do
-        local played, won = byID[map.played], byID[map.won]
-        if played or won then
+    local summary, summaryReported, hasAdditionalMap
+    for index, map in ipairs(maps) do
+        local row, reported = {}, false
+        for _, field in ipairs(mapCounters) do
+            local stat = byID[map[field]]
+            if stat then
+                reported, knownIDs[stat.id] = true, true
+                row[field] = counter(stat.value)
+                if field == "played" or field == "won" then bgCategories[stat.category] = true end
+            end
+        end
+        if reported or index == 1 then
             local name = map.zone and GetRealZoneText and GetRealZoneText(map.zone)
             if not name or name == "" then name = map.name end
-            local row = {name = name, played = played and counter(played.value), won = won and counter(won.value)}
+            row.name = name
             row.icon = map.mark and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(map.mark) or BATTLE
-            rows[#rows + 1] = row
+            if index == 1 then
+                summary, summaryReported = row, reported
+                byName.battlegrounds = row
+            else
+                rows[#rows + 1] = row
+            end
             byName[map.name:lower()] = row
             byName[name:lower()] = row
-            if map == maps[1] then byName.battlegrounds = row end
-            knownIDs[map.played], knownIDs[map.won] = true, true
-            bgCategories[(played or won).category] = true
         end
     end
     -- Pick up additional named counters and new maps published in the BG category.
@@ -78,12 +99,22 @@ local function battlegroundRows(stats, byID)
                     row = {name = name, icon = BATTLE}
                     byName[name:lower()] = row
                     rows[#rows + 1] = row
+                    hasAdditionalMap = true
                 end
                 row[field] = counter(stat.value)
+                if row == summary then summaryReported = true end
             end
         end
     end
+    -- Forever exposes deaths per map. Only substitute a sum for an absent
+    -- native total when every battleground has supplied that counter.
+    if not hasAdditionalMap and #rows == #maps - 1 then
+        summary.kills = summary.kills or sumCounter(rows, "kills")
+        summary.deaths = summary.deaths or sumCounter(rows, "deaths")
+    end
+    if summaryReported or #rows > 0 then table.insert(rows, 1, summary) end
     for _, row in ipairs(rows) do
+        if row.kills and row.deaths and row.deaths > 0 then row.kd = row.kills / row.deaths end
         if row.played and row.won and row.won <= row.played then
             if not row.lost then
                 local result = row.played - row.won - (row.draws or 0)
@@ -126,7 +157,12 @@ local function readStatistics()
     return stats, battlegroundRows(stats, byID)
 end
 
-local PAGE, WIDTH, HEIGHT = 9, 600, 430
+local columns = {
+    {key = "played", label = "Played"}, {key = "won", label = "Won"}, {key = "lost", label = "Lost"},
+    {key = "rate", label = "Win %", format = "%.1f%%"}, {key = "kills", label = "Kills"},
+    {key = "deaths", label = "Deaths"}, {key = "kd", label = "K/D", format = "%.2f"},
+}
+local PAGE, WIDTH, HEIGHT = 9, 710, 430
 local function display(value)
     if value == nil or value == "" then return "—" end
     return tostring(value)
@@ -152,14 +188,16 @@ local function draw(p)
     p.next:SetEnabled(p.offset + PAGE < #matches)
     Meter.colourStatisticsTabs(p)
     p.heading:SetText(bg and "Battleground" or "Statistic")
-    for i, header in ipairs(p.headers) do header:SetText(bg and ({"Played", "Won", "Lost", "Win %"})[i] or (i == 4 and "Value" or "")) end
+    for i, header in ipairs(p.headers) do
+        header:SetText(bg and columns[i].label or (i == #columns and "Value" or ""))
+    end
     for i, row in ipairs(p.rows) do
         local entry = matches[p.offset + i]
         row.entry = entry
         row:SetShown(entry ~= nil)
         if entry then
             row.icon:SetTexture(entry.icon)
-            row.name:SetWidth(bg and 253 or 345)
+            row.name:SetWidth(bg and 205 or 462)
             row.name:ClearAllPoints()
             row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, bg and 0 or 6)
             row.name:SetText(entry.name)
@@ -169,16 +207,17 @@ local function draw(p)
             if bg and entry.rate then row.rateBar:SetValue(entry.rate) end
             for col, cell in ipairs(row.cells) do
                 if bg then
-                    local value = entry[({"played", "won", "lost", "rate"})[col]]
-                    if col == 4 and value then value = ("%.1f%%"):format(value) end
-                    cell:SetText(display(value) .. (col == 3 and entry.derived and "*" or ""))
-                else cell:SetText(col == 4 and display(entry.value) or "") end
-                cell:SetWidth(not bg and col == 4 and 166 or 65)
+                    local column = columns[col]
+                    local value = entry[column.key]
+                    if column.format and value then value = column.format:format(value) end
+                    cell:SetText(display(value) .. (column.key == "lost" and entry.derived and "*" or ""))
+                else cell:SetText(col == #columns and display(entry.value) or "") end
+                cell:SetWidth(not bg and col == #columns and 166 or 57)
             end
         end
         Meter.hideTooltip(row)
     end
-    p.note:SetText(bg and "* Calculated from played and won. Includes draws if unreported." or "")
+    p.note:SetText(bg and "Kills count killing blows.   * Calculated losses include unreported draws." or "")
     p.status:SetText(#matches > 0 and ("%d–%d of %d"):format(p.offset + 1, math.min(#matches, p.offset + PAGE), #matches) or "")
     p.empty:SetText(p.reason or (query ~= "" and "No matching statistics." or "No statistics available yet."))
     p.empty:SetShown(#matches == 0)
@@ -234,9 +273,9 @@ local function createPanel()
     p.heading = Meter.label(p, "GameFontNormal")
     p.heading:SetPoint("TOPLEFT", 49, -78)
     p.headers, p.rows = {}, {}
-    for col = 1, 4 do
+    for col = 1, #columns do
         local header = Meter.label(p, "GameFontNormal", "RIGHT")
-        header:SetPoint("TOPRIGHT", p, "TOPRIGHT", -16 - (4 - col) * 68, -78)
+        header:SetPoint("TOPRIGHT", p, "TOPRIGHT", -16 - (#columns - col) * 60, -78)
         p.headers[col] = header
     end
     for i = 1, PAGE do
@@ -250,15 +289,15 @@ local function createPanel()
         row.path = Meter.label(row)
         row.path:SetTextColor(0.64, 0.8, 0.8)
         row.path:SetPoint("BOTTOMLEFT", 39, 1)
-        row.path:SetWidth(345)
+        row.path:SetWidth(462)
         row.cells = {}
-        for col = 1, 4 do
+        for col = 1, #columns do
             local cell = Meter.label(row, "GameFontHighlight", "RIGHT")
-            cell:SetPoint("RIGHT", row, "RIGHT", -6 - (4 - col) * 68, 0)
+            cell:SetPoint("RIGHT", row, "RIGHT", -6 - (#columns - col) * 60, 0)
             row.cells[col] = cell
         end
         row.rateBar = CreateFrame("StatusBar", nil, row)
-        row.rateBar:SetPoint("BOTTOMRIGHT", -6, 3)
+        row.rateBar:SetPoint("RIGHT", row.cells[4], "RIGHT", 0, -10)
         row.rateBar:SetSize(55, 3)
         row.rateBar:SetMinMaxValues(0, 100)
         row.rateBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
