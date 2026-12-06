@@ -100,6 +100,9 @@ function FP.WorkflowTargets(list, outputs)
         if not r.cannotAuction and facts.bindType ~= 1 and facts.bindType ~= 4 then add(r.outputID, r.outputLink, "output") end
         for _, reagent in ipairs(r.reagents or {}) do add(reagent.itemID, reagent.link, "reagent") end
     end
+    for _, row in ipairs(list.rows) do
+        if (row.browserMissing or 0) > 0 then add(row.itemID, nil, "reagent") end
+    end
     if FP.db.settings.buyOrCraft ~= false then
         for id in pairs(FP.SourceScanIDs()) do add(id, nil, "reagent") end
     end
@@ -184,7 +187,7 @@ function FP.WorkflowState()
             " planned crafts need profession data. Open the relevant profession to refresh learned recipes, or remove unavailable recipes from the plan.",
             "professions", "Open professions")
     end
-    if planned == 0 and #outputs == 0 then
+    if planned == 0 and #outputs == 0 and not list.hasBrowserMaterials then
         if totals.made > 0 then
             state.progress = "AH earnings are recorded when sale mail arrives."
             return setStep(state, "Done", "Plan finished", totals.listed .. " listed at the AH / " .. totals.vendor ..
@@ -260,6 +263,10 @@ function FP.WorkflowState()
             state.craft.enabled and "craft" or "queue", state.craft.enabled and state.craft.label or "Review craft requirements")
     end
     if #outputs > 0 then return sellingStep(state, outputs[1]) end
+    if list.hasBrowserMaterials then
+        return setStep(state, "Done", "Recipe Browser materials covered", "Your shopping list shows where each ingredient is held.",
+            "shopping", "View shopping list")
+    end
     return setStep(state, "Craft", "Review the remaining plan", "Some planned crafts could not be queued. Review recipe availability and remove any recipes you no longer want.", "queue", "View craft queue")
 end
 
@@ -319,6 +326,7 @@ function FP.WorkflowAction(expected, keep, checkoutControl)
             FP.toolsFrame.selected, FP.toolsFrame.page = 1, 1; FP.RefreshToolsUI()
         end
     elseif state.action == "queue" then FP.ShowTools("queue")
+    elseif state.action == "shopping" then FP.ShowWindow("shopping")
     elseif state.action == "history" then FP.ShowTools("profit")
     elseif state.action == "professions" then FP.ShowProfessions()
     elseif state.action == "recipes" then FP.ShowWindow("recipes") end

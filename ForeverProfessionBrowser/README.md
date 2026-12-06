@@ -1,10 +1,12 @@
 # Forever Profession Browser
 
-Open **Recipe Browser** using the book tab on the right edge of WoW Forever’s Professions window, below your learned professions. On a character with no professions, it sits directly below the overview tab. Select a profession on the left, search its recipes by name or category in the middle, and select a recipe to see the materials for one craft on the right. Switching tabs keeps your place in the catalogue.
+Open **Recipe Browser** using the book tab on the right edge of WoW Forever’s Professions window. Choose a profession from the dropdown, search the illustrated recipe list on the left, and select a recipe to see its materials on the right. Switching tabs keeps your place in the catalogue.
 
 The minimap book also opens the browser. Right-click it or type `/fpb enchanting` to jump to Enchanting. Drag the minimap book to reposition it.
 
-Hover over an ingredient or crafted item for the normal game item tooltip. With Forever Profit enabled, those tooltips show its pricing, and the recipe shows the total material cost when all required prices are available. For interchangeable ingredients, the estimate uses the least expensive complete option in each slot. Optional reagents are displayed separately from the required cost.
+Hover over a recipe or ingredient for its game tooltip. **Shift-click** a recipe, its output, or an ingredient to fill the auction house search box. Recipes that apply an enchant directly use the recipe name. When the auction house is closed, the most recent Shift-click fills the box the next time you open it during this session. Press **Search** when ready.
+
+With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** to request the required ingredients, even for an unlearned profession. When ingredients are interchangeable, click the one you want. The check mark shows the choice used for pricing and shopping. The initial choice is the first option in the schematic. Optional reagents are excluded. **Shopping list** opens Profit, where owned stock and incoming purchases count toward the request. Use **Find on AH** for the missing quantity or **Clear browser request** on a material to remove its requested quantity.
 
 Choose **Open in crafting page** to switch to Blizzard’s native recipe selection when the client can open that trade skill. Click the overview tab to see your profession ranks, or a learned profession’s tab to return to crafting.
 

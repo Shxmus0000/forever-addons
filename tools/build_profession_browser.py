@@ -14,7 +14,7 @@ def generate(source, output):
     def names(table_name, field):
         return {int(row["ID"]): row[field] for row in table(table_name) if row[field]}
 
-    professions = {int(row["ID"]): row["DisplayName_lang"] for row in table("SkillLine")
+    professions = {int(row["ID"]): (row["DisplayName_lang"], int(row["SpellIconFileID"])) for row in table("SkillLine")
                    if row["CategoryID"] in {"9", "11"} and row["ParentSkillLineID"] == "0"
                    and "[DNT]" not in row["DisplayName_lang"]}
     spells = names("SpellName", "Name_lang")
@@ -65,7 +65,8 @@ def generate(source, output):
             lines.append(f"    [{category}] = {quote(categories[category])},")
     lines += ["}", "B.books = {"]
     for prof in sorted(books, key=professions.get):
-        lines.append(f"    {{id={prof}, name={quote(professions[prof])}, recipes={{")
+        name, icon = professions[prof]
+        lines.append(f"    {{id={prof}, name={quote(name)}, icon={icon}, recipes={{")
         for spell, (name, category, product, mats) in sorted(books[prof].items(), key=lambda x: (x[1][0].casefold(), x[0])):
             pairs = ", ".join(f"{item}, {amount}" for item, amount in mats.items())
             lines.append(f"        {{id={spell}, name={quote(name)}, category={category}, output={product}, mats={{{pairs}}}}},")

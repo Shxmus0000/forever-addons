@@ -2547,7 +2547,7 @@ B.categories = {
     [2771] = "Armor Food",
 }
 B.books = {
-    {id=171, name="Alchemy", recipes={
+    {id=171, name="Alchemy", icon=136240, recipes={
         {id=17632, name="Alchemist's Stone", category=2453, output=13503, mats={7078, 8, 7076, 8, 7082, 8, 7080, 8, 12803, 8, 9262, 2, 13468, 4}},
         {id=1263078, name="Alchemy Laboratory", category=2454, output=279990, mats={273125, 1, 8925, 1, 13463, 2}},
         {id=11461, name="Arcane Elixir", category=2450, output=9155, mats={8839, 1, 3821, 1, 8925, 1}},
@@ -2745,7 +2745,7 @@ B.books = {
         {id=1249632, name="Viridian Dye", category=2448, output=249431, mats={249274, 2, 8925, 1}},
         {id=11458, name="Wildvine Potion", category=2621, output=9144, mats={8153, 1, 8831, 1, 8925, 1}},
     }},
-    {id=164, name="Blacksmithing", recipes={
+    {id=164, name="Blacksmithing", icon=136241, recipes={
         {id=1252255, name="Acolyte's Boots", category=2468, output=250506, mats={2841, 12, 3478, 2, 249427, 4, 10940, 5}},
         {id=1252265, name="Acolyte's Chain Belt", category=2466, output=250516, mats={2840, 12, 3470, 4, 249427, 2, 10940, 2}},
         {id=1252250, name="Acolyte's Chain Helm", category=2461, output=250501, mats={2841, 8, 3478, 2, 10940, 6}},
@@ -3253,10 +3253,10 @@ B.books = {
         {id=16724, name="Whitesoul Helm", category=2469, output=12633, mats={12359, 20, 12655, 4, 6037, 6, 3577, 6, 12800, 2}},
         {id=9997, name="Wicked Mithril Blade", category=2485, output=7943, mats={3860, 14, 6037, 4, 7966, 1, 4304, 2}},
     }},
-    {id=3012, name="Comprehension", recipes={
+    {id=3012, name="Comprehension", icon=135933, recipes={
         {id=1302508, name="Study", category=2757, output=277651, mats={17056, 1}},
     }},
-    {id=185, name="Cooking", recipes={
+    {id=185, name="Cooking", icon=133971, recipes={
         {id=18247, name="Baked Salmon", category=2641, output=13935, mats={13889, 1, 3713, 1}},
         {id=4094, name="Barbecued Buzzard Wing", category=2635, output=4457, mats={3404, 1, 2692, 1}},
         {id=818, name="Basic Campfire", category=0, output=0, mats={4470, 1}},
@@ -3391,7 +3391,7 @@ B.books = {
         {id=2543, name="Westfall Stew", category=2636, output=733, mats={729, 1, 730, 1, 731, 1}},
         {id=1249968, name="Wicked Smoothie", category=2645, output=249876, mats={8766, 1, 3713, 4, 8146, 1}},
     }},
-    {id=333, name="Enchanting", recipes={
+    {id=333, name="Enchanting", icon=136244, recipes={
         {id=1263082, name="Arcane Forge", category=2514, output=279987, mats={273128, 1, 14344, 2, 16203, 4}},
         {id=1263056, name="Arcane Salvager", category=2514, output=279985, mats={11137, 2, 11174, 1}},
         {id=430409, name="Blackfathom Mana Oil", category=2595, output=211848, mats={3372, 1, 10939, 1, 10940, 5}},
@@ -3655,7 +3655,7 @@ B.books = {
         {id=1249070, name="Twisting Essence Jar", category=2513, output=249456, mats={6037, 4, 11175, 12, 11135, 12, 249409, 1, 249430, 2}},
         {id=25128, name="Wizard Oil", category=2492, output=20750, mats={16204, 3, 4625, 2, 8925, 1}},
     }},
-    {id=202, name="Engineering", recipes={
+    {id=202, name="Engineering", icon=136243, recipes={
         {id=1293088, name="9-60 Battery Pack", category=2518, output=274048, mats={249409, 1, 249391, 1, 3575, 1}},
         {id=3979, name="Accurate Scope", category=2527, output=4407, mats={4371, 1, 1529, 1, 3864, 1}},
         {id=3965, name="Advanced Target Dummy", category=2521, output=4392, mats={4387, 1, 4382, 1, 4389, 1, 4234, 4}},
@@ -3937,7 +3937,7 @@ B.books = {
         {id=23129, name="World Enlarger", category=2519, output=18660, mats={10561, 1, 15994, 2, 10558, 1, 10560, 1, 3864, 1}},
         {id=1319162, name="Yellow Rocket Cluster", category=2517, output=21578, mats={10505, 1, 4304, 1}},
     }},
-    {id=129, name="First Aid", recipes={
+    {id=129, name="First Aid", icon=135966, recipes={
         {id=7934, name="Anti-Venom", category=2533, output=6452, mats={1475, 1}},
         {id=1259343, name="Clever Poultice", category=2533, output=255717, mats={1468, 1, 3713, 1, 2686, 1}},
         {id=30021, name="Crystal Infused Bandage", category=2530, output=23684, mats={23567, 1, 14047, 10}},
@@ -3971,18 +3971,18 @@ B.books = {
         {id=3277, name="Wool Bandage", category=2530, output=3530, mats={2592, 1}},
         {id=1259347, name="Woolen Tourniquet", category=2533, output=255720, mats={2592, 2, 2321, 2}},
     }},
-    {id=356, name="Fishing", recipes={
+    {id=356, name="Fishing", icon=136245, recipes={
         {id=1229745, name="Fish Bowl", category=2715, output=279967, mats={6291, 1, 3371, 1}},
         {id=1262998, name="Fishing Hut", category=2715, output=279966, mats={4470, 5, 14048, 2, 273295, 1}},
         {id=1262990, name="Fishing Rack", category=2715, output=279965, mats={4470, 2, 8925, 1, 8365, 2}},
     }},
-    {id=182, name="Herbalism", recipes={
+    {id=182, name="Herbalism", icon=136246, recipes={
         {id=1278062, name="Gardening", category=2716, output=0, mats={}},
         {id=1262980, name="Greenhouse", category=2716, output=279964, mats={4470, 2, 8836, 1, 8831, 1}},
         {id=1229705, name="Incense Candle", category=2716, output=279962, mats={2447, 1, 765, 1}},
         {id=1263070, name="Seed Hybridizer", category=2716, output=279947, mats={13465, 4, 8925, 1, 14047, 2}},
     }},
-    {id=165, name="Leatherworking", recipes={
+    {id=165, name="Leatherworking", icon=136247, recipes={
         {id=1301454, name="Azure Gustwoven Belt", category=2558, output=277025, mats={2318, 5, 2320, 3}},
         {id=1301456, name="Azure Gustwoven Boots", category=2560, output=277027, mats={2318, 6, 2320, 3}},
         {id=1301452, name="Azure Gustwoven Bracers", category=2556, output=277023, mats={2318, 4, 2320, 3}},
@@ -4577,7 +4577,7 @@ B.books = {
         {id=1255097, name="Wisdom's Leather Tunic", category=2555, output=252511, mats={2319, 10, 4233, 3, 249427, 6, 2321, 3, 5498, 6}},
         {id=10621, name="Wolfshead Helm", category=2553, output=8345, mats={4304, 18, 8368, 2, 8146, 8, 8343, 4, 8172, 2}},
     }},
-    {id=186, name="Mining", recipes={
+    {id=186, name="Mining", icon=136248, recipes={
         {id=1230161, name="Lodestone", category=2717, output=279960, mats={2835, 1, 2840, 1}},
         {id=1263071, name="Molten Foundry", category=2717, output=279952, mats={12359, 5, 12365, 2, 6037, 1}},
         {id=1262975, name="Rock Garden", category=2717, output=279948, mats={2838, 2, 2772, 1, 2842, 1}},
@@ -4597,7 +4597,7 @@ B.books = {
         {id=3304, name="Smelt Tin", category=2575, output=3576, mats={2771, 1}},
         {id=10098, name="Smelt Truesilver", category=2575, output=6037, mats={7911, 1}},
     }},
-    {id=40, name="Poisons", recipes={
+    {id=40, name="Poisons", icon=136242, recipes={
         {id=439503, name="Atrophic Poison", category=2734, output=217347, mats={8924, 7, 8925, 1}},
         {id=6510, name="Blinding Powder", category=2734, output=5530, mats={3818, 1}},
         {id=3420, name="Crippling Poison", category=2734, output=3775, mats={2930, 1, 3371, 1}},
@@ -4625,16 +4625,16 @@ B.books = {
         {id=13229, name="Wound Poison III", category=2734, output=10921, mats={8923, 1, 5173, 2, 8925, 1}},
         {id=13230, name="Wound Poison IV", category=2734, output=10922, mats={8923, 2, 5173, 2, 8925, 1}},
     }},
-    {id=393, name="Skinning", recipes={
+    {id=393, name="Skinning", icon=134366, recipes={
         {id=1229517, name="Camp Chair", category=2718, output=279979, mats={2318, 3, 4470, 2}},
         {id=1262985, name="Field Guide", category=2718, output=279969, mats={2319, 3, 5784, 2, 2321, 1}},
         {id=1278068, name="Tanning", category=2718, output=0, mats={}},
         {id=1262982, name="Trapper's Workbench", category=2718, output=279938, mats={4470, 2, 4234, 4, 3575, 1}},
     }},
-    {id=142, name="Survival", recipes={
+    {id=142, name="Survival", icon=136235, recipes={
         {id=7359, name="Bright Campfire", category=0, output=0, mats={4470, 1}},
     }},
-    {id=197, name="Tailoring", recipes={
+    {id=197, name="Tailoring", icon=136249, recipes={
         {id=12081, name="Admiral's Hat", category=2581, output=10030, mats={4339, 3, 4589, 6, 8343, 2}},
         {id=23664, name="Argent Boots", category=2588, output=19056, mats={14048, 6, 12810, 4, 13926, 2, 12809, 2, 14227, 2}},
         {id=23665, name="Argent Shoulders", category=2582, output=19059, mats={14342, 5, 12809, 2, 14227, 2}},

@@ -7,6 +7,23 @@ local API = {WindowBackground = FP.WindowBackground, DialogHeading = FP.DialogHe
 ForeverProfitPlansAPI = API
 API.AppendPrimaryItemPrices = FP.AppendPrimaryItemPrices
 
+-- Browser requests are purchases for this character, including recipes they cannot craft.
+function API.AddShoppingMaterials(needs)
+    if not FP.db or type(needs) ~= "table" or not next(needs) then return false end
+    for id, quantity in pairs(needs) do
+        if not FP.Positive(id) or id ~= math.floor(id)
+            or not FP.Positive(quantity) or quantity ~= math.floor(quantity) then return false end
+    end
+    local requests = FP.db.browserMaterials
+    for id, quantity in pairs(needs) do requests[id] = (requests[id] or 0) + quantity end
+    FP.Refresh()
+    return true
+end
+
+function API.OpenShopping()
+    return FP.Navigate("shopping", nil, not FP.ahOpen)
+end
+
 -- Companion order cards use the same full-quantity reagent quote as the planner.
 function API.MaterialCost(itemID, quantity)
     if not FP.market or not FP.Positive(quantity) then return end

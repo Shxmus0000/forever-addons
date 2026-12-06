@@ -437,7 +437,7 @@ local function professionList(panel, data)
         button("Craft queue", 174, 160, function() FP.ShowTools("queue") end)
         y = y + 38
         text(craft.message)
-        if #list.recipes == 0 then text("Select a recipe, choose crafts and click Add to shopping.") end
+        if #list.recipes == 0 and not list.hasBrowserMaterials then text("Select a recipe, choose crafts and click Add to shopping.") end
         for _, plan in ipairs(list.recipes) do
             local id, owner = plan.recipe.id, plan.owner
             text(FP.RecipeLabel(plan.recipe) .. " / " .. plan.crafts .. " crafts / " .. FP.CrafterName(owner))

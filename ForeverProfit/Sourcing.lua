@@ -169,7 +169,7 @@ local function acquire(id, count, s, index, path, budget, depth, consumer)
     return best
 end
 
-function FP.PlanSources(requests, useStock)
+function FP.PlanSources(requests, useStock, browserMaterials)
     local s, index, budget = state(useStock), recipesByOutput(), {left = 2000}
     -- Stable order makes shared stock, surplus outputs and price-depth allocation reproducible.
     table.sort(requests, function(a, b)
@@ -184,6 +184,17 @@ function FP.PlanSources(requests, useStock)
         end
         s.steps[#s.steps + 1] = {recipe = recipe, crafts = crafts, prerequisite = false, owner = request.owner or FP.CharacterKey(),
             at = recipe.at, cached = request.owner and request.owner ~= FP.CharacterKey()}
+    end
+    -- Reserve remaining inventory and price depth after the planned crafts.
+    -- A catalogue purchase never adds a craft step for an unlearned profession.
+    local current = FP.CharacterKey()
+    for id, quantity in pairs(browserMaterials or {}) do
+        local row = rowFor(s, id)
+        row.needed = row.needed + quantity
+        row.browserQuantity = quantity
+        row.browserMissing = consume(s, id, quantity, current)
+        if row.browserMissing > 0 then buy(s, id, row.browserMissing, current) end
+        s.hasBrowserMaterials = true
     end
     s.recipes, s.byID, s.rows = requests, s.rows, {}
     for _, row in pairs(s.byID) do s.rows[#s.rows + 1] = row end

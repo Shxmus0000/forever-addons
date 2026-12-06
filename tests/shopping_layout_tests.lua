@@ -8,6 +8,24 @@ function ShoppingLayoutFixture()
     return AuctionHouseFrame.ForeverProfitShopping,recipe
 end
 
+test('browser ingredients share stock with planned crafts and clear independently',function()
+    local f=ShoppingLayoutFixture()
+    local before=FP.BuildShoppingList().byID[30].needed
+    TEST_INV[0]={{itemID=30,stackCount=before+1}}
+    assert(ForeverProfitPlansAPI.AddShoppingMaterials({[30]=4}))
+    assert(not ForeverProfitPlansAPI.AddShoppingMaterials({[30]=8,[40]=-1}))
+    assert(ForeverProfitPlansAPI.AddShoppingMaterials({[30]=2}))
+    local list=FP.BuildShoppingList()
+    near(list.byID[30].needed,before+6);near(list.byID[30].missing,5)
+    near(list.byID[30].browserMissing,5);near(#list.steps,1)
+    FP.RenderShoppingPanel(f)
+    for _,row in ipairs(f.rows) do if row.data.itemID==30 then Click(row) end end
+    assert(f.clearBrowser:IsShown())
+    Click(f.clearBrowser)
+    near(FP.BuildShoppingList().byID[30].needed,before)
+    assert(not f.clearBrowser:IsShown())
+end)
+
 test('grouped shopping keeps AH materials before vendor supplies and shows both unit prices',function()
     local f=ShoppingLayoutFixture()
     local needed=f.groups[3].rows

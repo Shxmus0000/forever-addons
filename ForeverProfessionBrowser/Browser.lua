@@ -19,8 +19,60 @@ function B.Search(book, text)
     return result
 end
 
+local function itemName(id)
+    return C_Item.GetItemNameByID(id) or B.items[id]
+end
+
 function B.ItemName(id)
-    return (C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or B.items[id] or ("Item " .. id)
+    return itemName(id) or ("Item " .. id)
+end
+
+local pendingSearch
+
+function B.FillAuctionSearch()
+    local ah = AuctionHouseFrame
+    if not pendingSearch or not ah or not ah:IsVisible() then return end
+    local name = pendingSearch.name or itemName(pendingSearch.itemID)
+    if not name then return end
+    if not ah:SetSearchText(name) then
+        ah:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+        if not ah:SetSearchText(name) then return end
+    end
+    pendingSearch = nil
+end
+
+function B.ShiftSearch(itemID, spellName)
+    if not IsShiftKeyDown() or not (itemID or spellName) then return false end
+    local request = {itemID=itemID, name=spellName}
+    pendingSearch = request
+    if itemID and not itemName(itemID) then
+        Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+            if pendingSearch == request then B.FillAuctionSearch() end
+        end)
+    end
+    B.FillAuctionSearch()
+    if pendingSearch and not (AuctionHouseFrame and AuctionHouseFrame:IsVisible()) then
+        print("Recipe Browser: open the auction house to search for " .. (spellName or B.ItemName(itemID)) .. ".")
+    end
+    return true
+end
+
+function B.ShoppingMaterials(slots, choices, crafts)
+    if not crafts or crafts ~= math.floor(crafts) or crafts < 1 or crafts > 1000 then
+        return nil, "Enter a craft count from 1 to 1000."
+    end
+    local needs = {}
+    for i, slot in ipairs(slots) do
+        if not slot.optional then
+            local id = choices[i]
+            if not id or not slot.count or slot.count <= 0 then
+                return nil, "The client has no complete item requirements for this recipe."
+            end
+            needs[id] = (needs[id] or 0) + slot.count * crafts
+        end
+    end
+    if not next(needs) then return nil, "This recipe has no required item reagents." end
+    return needs
 end
 
 -- Read the game's schematic when available, including reagent choices. The
@@ -52,19 +104,20 @@ end
 
 -- Quote a full craft against the same depth and freshness rules Profit uses.
 -- For interchangeable reagents only report a total if all choices can be compared.
-function B.MaterialQuote(slots)
+function B.MaterialQuote(slots, choices)
     local price = ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost
     if not price then return end
     local total = 0
-    for _, slot in ipairs(slots) do
+    for index, slot in ipairs(slots) do
         if not slot.optional then
             if not slot.count or slot.count <= 0 or #slot.choices == 0 then return end
             local best
-            for _, id in ipairs(slot.choices) do
+            for _, id in ipairs(choices and {choices[index]} or slot.choices) do
                 local value = price(id, slot.count)
                 if not value then return end
                 best = best and math.min(best, value) or value
             end
+            if not best then return end
             total = total + best
         end
     end
