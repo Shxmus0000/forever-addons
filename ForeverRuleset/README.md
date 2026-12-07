@@ -11,3 +11,5 @@ Hover over a player in the world or on a unit frame to see a **Ruleset** line. A
 * **Unknown** means the addon has no usable evidence. A battleground teammate, a PvP flag, a surname, and an opponent's faction each tell you too little to identify a ruleset. A guild recruit must also be on your faction.
 
 The addon reads your own ruleset in the open world. Type `/frules` to see what it detected. If necessary, use `/frules normal`, `/frules pvp`, `/frules rp`, `/frules rp-pvp` or `/frules hardcore` to set your character's ruleset. Use `/frules auto` to resume automatic detection. Each character remembers up to 512 players and 512 guilds for 30 days. Everything runs inside WoW.
+
+In a battleground, hover over a teammate to see the **Whisper** line. WoW silently checks whether you can message that character and the tooltip updates when it gets a reply. **Available** means you can whisper them now. **Unavailable** includes the reason WoW supplied. **Unknown** means the check could not be completed. A teammate can have **Whisper** marked **Available** while **Ruleset** is still **Unknown**. Post-match grouping requires matching rulesets and factions.

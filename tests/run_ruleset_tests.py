@@ -7,7 +7,7 @@ sys.path.insert(0, str(root.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
 
 
-def client():
+def client(whisper=False):
     lua = LuaRuntime(unpack_returned_tuples=True)
     folder = root / "ForeverRuleset"
     lua.execute((root / "tests/wow_mock.lua").read_text("utf-8"))
@@ -36,8 +36,61 @@ def client():
         data={}; tip={GetUnit=function() return nil,hover or 'mouseover' end,GetPrimaryTooltipData=function() return data end,
             AddDoubleLine=function(_,key,val) assert(key=='Ruleset'); line=val end}
         function show() line=nil; callback(tip,data); return line end
-        function fire(e,...) return events.dispatch(nil,e,...) end
+        local makeFrame, frames = CreateFrame, {}
+        function CreateFrame(...)
+            local f=makeFrame(...); frames[#frames+1]=f; return f
+        end
+        function fire(e,...)
+            for _,f in ipairs(frames) do
+                if f:IsEventRegistered(e) then f:GetScript('OnEvent')(f,e,...) end
+            end
+        end
     """)
+    if whisper:
+        lua.execute("""
+            GameTooltip=tip; visible=true; refreshes=0; sentMessages=0; requests={}
+            tip.IsShown=function() return visible end
+            tip.RefreshDataNextUpdate=function() refreshes=refreshes+1; show() end
+            tip.AddDoubleLine=function(_,key,val)
+                if key=='Ruleset' then line=val
+                else assert(key=='Whisper'); whisperLine=val end
+            end
+            function show() line=nil; whisperLine=nil; callback(tip,data); return line end
+            ids={mouseover='Player-A',party1='Player-B',player='Player-Self'}
+            UnitGUID=function(unit) return ids[unit] end
+            members={mouseover=1,party1=2,player=3}
+            UnitInBattleground=function(unit) return members[unit] end
+            states={CanWhisper=0, CanWhisperGuild=1, Offline=2, WrongFaction=3}
+            Enum.ChatWhisperTargetStatus=states
+            C_ChatInfo.RequestCanLocalWhisperTarget=function(guid)
+                assert(type(guid)=='string')
+                requests[#requests+1]=guid
+                if failRequest then error('restricted') end
+            end
+            local function sent() sentMessages=sentMessages+1 end
+            SendChatMessage=sent; C_ChatInfo.SendChatMessage=sent; C_ChatInfo.SendAddonMessage=sent
+            C_PartyInfo={InviteUnit=sent,RequestInviteFromUnit=sent}
+            local timers={}
+            function C_Timer.NewTimer(delay,fn)
+                local timer={due=NOW+delay,fn=fn,Cancel=function(self) self.cancelled=true end}
+                timers[#timers+1]=timer; return timer
+            end
+            C_Timer.After=C_Timer.NewTimer
+            function advance(seconds)
+                local stop=NOW+seconds
+                while true do
+                    local which
+                    for i,t in ipairs(timers) do
+                        if t.due<=stop and (not which or t.due<timers[which].due) then which=i end
+                    end
+                    if not which then break end
+                    local t=table.remove(timers,which); NOW=t.due
+                    if not t.cancelled then t.fn() end
+                end
+                NOW=stop
+            end
+            function reply(guid,status) fire('CAN_LOCAL_WHISPER_TARGET_RESPONSE',guid,status) end
+        """)
     for file in (folder / "ForeverRuleset.toc").read_text().splitlines():
         if file.endswith(".lua"):
             lua.execute((folder / file).read_text("utf-8"), folder.name, lua.globals().R, name=file)
@@ -195,4 +248,51 @@ e.execute("""
     C_BattleNet=nil; assert(show()=='Normal (same as you) · Battle.net')
     NOW=NOW+31*86400; assert(show()=='Unknown')
 """)
-print("Passed Forever Ruleset world and guild sightings, Battle.net status, phase, group, restrictions, expiry and sharing checks.")
+
+w = client(whisper=True)
+w.execute("""
+    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
+    for _,zone in ipairs({'none','party','raid','arena'}) do
+        world=zone; show(); assert(not whisperLine)
+    end
+    world='pvp'; hover='player'; show(); assert(not whisperLine)
+    hover='mouseover'; members.mouseover=nil; show(); assert(not whisperLine)
+    members.mouseover=secret; show(); assert(not whisperLine)
+    members.mouseover=1; ids.mouseover=secret; show(); assert(whisperLine=='Unknown')
+    advance(1); assert(#requests==0); ids.mouseover='Player-A'
+
+    assert(show()=='Unknown' and whisperLine=='Checking…')
+    advance(0.1); hover='party1'; show(); show()
+    advance(0.5); assert(#requests==1 and requests[1]=='Player-B')
+    hover='mouseover'; show(); reply('Player-B',states.Offline)
+    assert(refreshes==0 and whisperLine=='Checking…')
+    advance(0.5); assert(#requests==2 and requests[2]=='Player-A')
+    reply(secret,states.CanWhisper); reply('Player-Z',states.CanWhisper); assert(refreshes==0)
+    reply('Player-A',states.CanWhisper)
+    assert(refreshes==1 and whisperLine=='Available' and line=='Unknown')
+    reply('Player-A',states.WrongFaction); assert(refreshes==1)
+    hover='party1'; guild=hover; assert(show()=='Normal (same as you)' and whisperLine=='Unavailable (offline)')
+    advance(6); assert(#requests==2 and refreshes==1)
+    guild=nil; Enum.PhaseReason={RuleSet=5}; UnitPhaseReason=function() return 5 end
+    hover='mouseover'; assert(show()=='Not on your ruleset' and whisperLine=='Available')
+
+    advance(20); show(); advance(0.5); assert(#requests==3)
+    advance(5); assert(whisperLine=='Unknown' and refreshes==2)
+    reply('Player-A',states.CanWhisper); assert(refreshes==2)
+    for _,case in ipairs({{states.WrongFaction,'Unavailable (wrong faction)'},{states.CanWhisperGuild,'Available'},
+                          {secret,'Unknown'},{23,'Unknown'}}) do
+        advance(21); show(); advance(0.5); reply('Player-A',case[1]); assert(whisperLine==case[2])
+    end
+    advance(21); failRequest=true; show(); advance(0.5); assert(whisperLine=='Unknown'); failRequest=false
+    local count=#requests
+    advance(21); show(); visible=false; advance(1); assert(#requests==count)
+    visible=true; show(); data.guid=secret; advance(1); assert(#requests==count); data.guid=nil
+    show(); fire('PLAYER_LEAVING_WORLD'); advance(1); assert(#requests==count)
+    show(); advance(0.5); fire('PLAYER_LEAVING_WORLD')
+    local previous=refreshes; reply('Player-A',states.CanWhisper); advance(6); assert(refreshes==previous)
+    C_SocialRestrictions={CanSendChat=function() return false end}
+    show(); assert(whisperLine=='Unavailable (chat restricted)')
+    C_SocialRestrictions=nil; C_ChatInfo.RequestCanLocalWhisperTarget=nil
+    show(); assert(whisperLine=='Unknown' and sentMessages==0)
+""")
+print("Passed Forever Ruleset tooltip, battleground whisper checks, restrictions, evidence, expiry and sharing checks.")

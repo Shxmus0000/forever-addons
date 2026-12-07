@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Forever Ruleset
-## Notes: Shows known character rulesets on player tooltips.
+## Notes: Shows known rulesets and battleground teammate whisper availability on player tooltips.
 ## Author: Shamus
-## Version: 1.2.0
+## Version: 1.3.0
 ## X-Curse-Project-ID: 1857469
 ## SavedVariablesPerCharacter: ForeverRulesetDB
 ## IconTexture: Interface\AddOns\ForeverRuleset\Media\Logo
@@ -10,4 +10,5 @@
 
 SuiteUI.lua
 Ruleset.lua
+Whisper.lua
 Tooltip.lua
