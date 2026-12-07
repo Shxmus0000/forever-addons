@@ -74,7 +74,7 @@ b.execute("""
 prefix, message, channel = (b.globals().sent[i] for i in (1, 2, 3))
 a.globals().fire("CHAT_MSG_ADDON", prefix, message, channel, "Alex Slate")
 a.execute("""
-    assert(show()=='RP-PvP · shared')
+    assert(show()=='Not on your ruleset (RP-PvP) · shared')
     timer(); assert(sent[2]=='normal' and sent[3]=='INSTANCE_CHAT')
     timer=nil; fire('PLAYER_REGEN_ENABLED'); assert(timer==nil)
     NOW=NOW+31*86400; assert(show()=='Unknown')
@@ -91,4 +91,34 @@ b.execute("""
     guild='mouseover'; assert(show()=='Same as you (guildmate)'); guild=nil
     world='none'; flags[2]=nil; fire('PLAYER_ENTERING_WORLD'); assert(R.home()==nil)
 """)
-print("Passed Forever Ruleset tooltip, home rules, evidence, restrictions, expiry and two-client sharing checks.")
+c = client()
+c.execute("""
+    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
+    world='pvp'; grouped=true; instanceGroup=true; fire('PLAYER_ENTERING_WORLD')
+    Enum.PhaseReason={RuleSet=5,WarMode=2,Sharding=1}
+    UnitPhaseReason=function(unit) assert(unit=='mouseover'); return reason end
+    local guid='Player-1-example'
+    UnitGUID=function() return guid end
+    local premade=false
+    C_PartyInfo={IsGUIDInGroup=function(id,category)
+        assert(id~=secret and category==LE_PARTY_CATEGORY_HOME)
+        return premade
+    end}
+    assert(show()=='Unknown')
+    reason=Enum.PhaseReason.RuleSet; assert(show()=='Not on your ruleset')
+    for _,other in ipairs({Enum.PhaseReason.WarMode,Enum.PhaseReason.Sharding,secret}) do
+        reason=other; assert(show()=='Unknown')
+    end
+    reason=nil; premade=true; assert(show()=='Normal (same as you)')
+    premade=false; assert(show()=='Normal (same as you)')
+    reason=Enum.PhaseReason.RuleSet; assert(show()=='Not on your ruleset')
+    reason=nil; assert(show()=='Unknown')
+    UnitPhaseReason=function() error('unavailable') end; assert(show()=='Unknown')
+    UnitPhaseReason=function() return reason end
+    reason=Enum.PhaseReason.RuleSet; Enum.PhaseReason={}; assert(show()=='Unknown')
+    reason=nil; assert(show()=='Unknown')
+    guid=secret; premade=true; assert(show()=='Unknown')
+    ForeverRulesetDB.home=nil; guid='Player-1-example'; assert(show()=='Same as you (premade group)')
+    premade=false; Enum.PhaseReason.RuleSet=5; reason=5; assert(show()=='Not on your ruleset')
+""")
+print("Passed Forever Ruleset tooltip, native mismatch, premade membership, restrictions, expiry and two-client sharing checks.")

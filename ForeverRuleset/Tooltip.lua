@@ -1,4 +1,9 @@
 local _, R = ...
+local evidenceText = {
+    guild = "Same as you (guildmate)",
+    premade = "Same as you (premade group)",
+    mismatch = "Not on your ruleset",
+}
 local function addRuleset(tip, data)
     if not tip.GetUnit or (tip.IsForbidden and tip:IsForbidden()) then return end
     if issecretvalue and issecretvalue(data) then return end
@@ -10,9 +15,11 @@ local function addRuleset(tip, data)
     unit = R.public(unit)
     if not unit or not UnitIsPlayer or R.public(UnitIsPlayer(unit)) ~= true then return end
     local rule, source = R.forUnit(unit)
-    local text = R.labels[rule] or (source == "guild" and "Same as you (guildmate)" or "Unknown")
-    local same = rule and rule == R.home() and source ~= "self"
+    local text = R.labels[rule] or evidenceText[source] or "Unknown"
+    local home = R.home()
+    local same = rule and rule == home and source ~= "self"
     if source == "world" then text = "Seen on " .. text
+    elseif rule and home and rule ~= home then text = "Not on your ruleset (" .. text .. ")"
     elseif same then text = text .. " (same as you)" end
     if source == "peer" then text = text .. " · shared" end
     R.SuiteUI.tooltipRow(tip, "Ruleset", text, nil, same and {.4, .86, .52, 1} or nil)

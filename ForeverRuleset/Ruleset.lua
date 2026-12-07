@@ -114,9 +114,26 @@ function R.forUnit(unit)
     local home = R.home()
     if UnitIsUnit and public(UnitIsUnit(unit, "player")) == true then return home, "self" end
     local name = characterName(unit)
+    -- Blizzard reports why a unit is phased. No reason is a normal result in a mixed battleground.
+    local mismatch = Enum and Enum.PhaseReason and Enum.PhaseReason.RuleSet
+    if UnitPhaseReason and mismatch ~= nil then
+        local ok, reason = pcall(UnitPhaseReason, unit)
+        if ok and public(reason) == mismatch then
+            local previous = db.known[name]
+            if previous and previous.rule == home then db.known[name] = nil end
+            return nil, "mismatch"
+        end
+    end
     if UnitIsInMyGuild and public(UnitIsInMyGuild(unit)) == true then
         remember(name, home, "group")
         return home, "guild"
+    end
+    if LE_PARTY_CATEGORY_HOME and UnitGUID and C_PartyInfo and C_PartyInfo.IsGUIDInGroup then
+        local guid = public(UnitGUID(unit))
+        if guid and public(C_PartyInfo.IsGUIDInGroup(guid, LE_PARTY_CATEGORY_HOME)) == true then
+            remember(name, home, "group")
+            return home, "premade"
+        end
     end
     if not name then return end
     local entry = db.known[name]
