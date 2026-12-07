@@ -39,7 +39,7 @@ local function itemLink(id, quantity)
 end
 
 local function details(r)
-    local lines = {itemLink(r.item,r.qty) .. "  ·  " .. O.Money(r.cod) .. " total COD  ·  Crafter supplies materials",
+    local lines = {itemLink(r.item,r.qty) .. "  ·  " .. O.OfferPrice(r.cod,r.deliveryFee) .. "  ·  Crafter supplies materials",
         (tab==4 and "Offered by: " or "Requester: ") .. r.owner .. (r.crafter and ("    Crafter: " .. r.crafter)
             or r.seller and ("    Requested from: "..r.seller) or r.offerID and "    Requested from your offer" or "")}
     local recipe = r.recipe or O.Known(r.item)
@@ -118,7 +118,7 @@ function O.Draw()
         if r then
             if selected == r then seen = true end
             row:SetText(UI.iconText(O.ItemIcon(r.item),r.qty .. " × " .. O.ItemName(r.item)) .. "   ·   " .. O.Money(r.cod) .. " total COD   ·   "
-                .. r.owner .. "   ·   " .. (tab==4 and "Materials included" or tab == 1 and (O.db.pending[r.key] and "Claim pending" or "Open") or progress(r)))
+                .. r.owner .. "   ·   " .. (tab==4 and O.DeliveryLabel(r.deliveryFee) or tab == 1 and (O.db.pending[r.key] and "Claim pending" or "Open") or progress(r)))
         end
     end
     if not seen then selected,verify = rows[(page-1)*4+1],nil end

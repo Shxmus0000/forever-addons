@@ -114,12 +114,18 @@ local function post(lines, offering)
         if not cod then return nil, info.name .. " — enter a total from zero to 10,000 gold, with up to four decimal places." end
         if offering and not O.Known(line.item) then return nil,"Open your profession to record the recipe for "..info.name.."." end
         local r = {owner=O.me, item=line.item, qty=qty, cod=cod, state="open"}
+        if offering then
+            local fee=O.Integer(line.deliveryFee or 0,0,100000000-cod)
+            if not fee then return nil,info.name.." — craft price plus delivery must fit within 10,000 gold." end
+            r.deliveryFee,r.cod=fee,cod+fee
+        end
         if line.offer then
             local ad = O.offers[line.offer.key]
-            if offering or not ad or ad.owner==O.me or GetTime()-ad.seen>180 or not same(ad,line.item,qty,cod) then
+            if offering or not ad or ad.owner==O.me or GetTime()-ad.seen>180 or not same(ad,line.item,qty,cod)
+                or ad.deliveryFee~=line.offer.deliveryFee then
                 return nil,"The advertised terms are unavailable. Refresh Offering crafts."
             end
-            r.seller,r.offerID = ad.owner,ad.id
+            r.seller,r.offerID,r.deliveryFee = ad.owner,ad.id,ad.deliveryFee
         end
         orders[#orders+1] = r
     end
@@ -176,7 +182,7 @@ function O.Claim(r)
     if O.board[r.key] ~= r or GetTime() - r.seen > 180 then return nil, "Refresh the listing first." end
     local recipe = O.Known(r.item)
     if not recipe then return nil, "Open your profession to record the matching learned recipe." end
-    local p = O.db.pending[r.key] or {id=r.id, item=r.item, qty=r.qty, cod=r.cod, owner=r.owner, recipe=recipe}
+    local p = O.db.pending[r.key] or {id=r.id, item=r.item, qty=r.qty, cod=r.cod, owner=r.owner, recipe=recipe,deliveryFee=r.deliveryFee}
     if not same(p, r.item, r.qty, r.cod) then return nil, "The offer changed. Refresh the board." end
     O.db.pending[r.key] = p
     queue(p.owner, message("CLAIM", p))
@@ -197,7 +203,11 @@ end
 function O.ShareOffers(target)
     if not next(O.db.offers) then return end
     O.viewers[target]=GetTime()
-    for _,r in pairs(O.db.offers) do queue(target,message("OFFER",r)) end
+    for _,r in pairs(O.db.offers) do
+        -- Older buyers understand the all-inclusive COD in OFFER and can claim it normally.
+        if r.deliveryFee~=nil then queue(target,message("OFFERPRICE",r).." "..r.deliveryFee) end
+        queue(target,message("OFFER",r))
+    end
 end
 
 function O.ExpireListings()
@@ -254,19 +264,27 @@ function O.Receive(prefix, msg, channel, sender)
     elseif verb == "CLOSED" and tail == "" then
         O.board[k], O.db.pending[k] = nil, nil
     else
-        local offerID
+        local offerID,feeText
         if verb=="ASK" then
             tail,offerID=tail:match("^( %d+ %d+ %d+) (%d+%-%d+)$")
             if not offerID or #offerID>30 then return end
+        elseif verb=="OFFERPRICE" then
+            tail,feeText=tail:match("^( %d+ %d+ %d+) (%d+)$")
+            if not feeText then return end
         end
         local a,b,c = tail:match("^ (%d+) (%d+) (%d+)$")
         local item, qty, cod = O.Integer(a,1,10000000), O.Integer(b,1,100000), O.Integer(c,0,100000000)
         if not item or not qty or not cod then return end
-        if verb=="OFFER" then
-            O.offers[k]={key=k,id=id,owner=sender,item=item,qty=qty,cod=cod,seen=GetTime()}
+        if verb=="OFFER" or verb=="OFFERPRICE" then
+            local fee=O.Integer(feeText,0,cod)
+            if feeText and not fee then return end
+            local previous=O.offers[k]
+            if not feeText and same(previous,item,qty,cod) then fee=previous.deliveryFee end
+            O.offers[k]={key=k,id=id,owner=sender,item=item,qty=qty,cod=cod,seen=GetTime(),deliveryFee=fee}
         elseif (verb=="OPEN" or verb=="ASK") and not j then
             if offerID and not same(O.db.offers[offerID],item,qty,cod) then queue(sender,"UNAVAILABLE "..id); return end
-            O.board[k] = {key=k, id=id, owner=sender, item=item, qty=qty, cod=cod, seen=GetTime(),offerID=offerID}
+            O.board[k] = {key=k, id=id, owner=sender, item=item, qty=qty, cod=cod, seen=GetTime(),offerID=offerID,
+                deliveryFee=offerID and O.db.offers[offerID].deliveryFee}
             O.CheckWatches(O.board[k])
         elseif verb == "CLAIM" then
             if not same(r,item,qty,cod) or (r.seller and r.seller~=sender) then queue(sender, "CLOSED " .. id); return end

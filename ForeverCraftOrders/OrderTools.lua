@@ -31,10 +31,23 @@ function O.GoldInput(copper)
     return (("%.4f"):format(copper / 10000):gsub("0+$",""):gsub("%.$",""))
 end
 
-function O.GoldValue(text)
-    if text:match("^%d+$") then return tonumber(text)*10000 end
+function O.CoinValue(text,places)
+    if text:match("^%d+$") then return tonumber(text)*10^places end
     local g,fraction = text:match("^(%d*)%.(%d+)$")
-    if fraction and #fraction <= 4 then return (tonumber(g) or 0)*10000 + tonumber(fraction..string.rep("0",4-#fraction)) end
+    if fraction and #fraction <= places then return (tonumber(g) or 0)*10^places + tonumber(fraction..string.rep("0",places-#fraction)) end
+end
+
+function O.GoldValue(text) return O.CoinValue(text,4) end
+
+function O.DeliveryLabel(fee)
+    if fee==nil then return "Delivery included in total" end
+    if fee==0 then return "Free delivery" end
+    return O.Money(fee).." delivery"
+end
+
+function O.OfferPrice(total,fee)
+    if fee==nil then return O.Money(total).." total COD" end
+    return O.Money(total-fee).." craft · "..O.DeliveryLabel(fee).." · "..O.Money(total).." total COD"
 end
 
 function O.OrderCost(item, qty, spell, profession)

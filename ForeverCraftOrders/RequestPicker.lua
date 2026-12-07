@@ -141,6 +141,11 @@ function O.CreateRequestPicker(parent, back, posted)
     local need,options={},{}
     local results, fields, filters = {},{},{}
     local drawDraft, drawResults, choose
+    local function pageSize() return offering and 2 or 3 end
+    local function deliveryFee(line)
+        if not line.paidDelivery then return 0 end
+        return O.Integer(O.CoinValue(line.feeText or "",2),1,100000000)
+    end
     local notice = label(root,"",4,-373,650,"GameFontNormal")
     local function status(msg) notice:SetText(msg or "") end
 
@@ -169,6 +174,7 @@ function O.CreateRequestPicker(parent, back, posted)
             local sameOffer=(not line.offer and not source) or (line.offer and source and line.offer.key==source.key)
             if line.item==entry[1] and sameOffer and
                 (not seed or (tonumber(line.qty)==seed.qty and O.GoldValue(line.gold)==seed.cod and line.spell==seed.spell)) then
+                if source then line.offer=source end
                 index=i; break
             end
         end
@@ -181,9 +187,9 @@ function O.CreateRequestPicker(parent, back, posted)
             O.Item(entry[1]) -- Request the native item data before posting.
         end
         search:ClearFocus()
-        draftPage = math.ceil(index/3)
+        draftPage = math.ceil(index/pageSize())
         drawDraft(); drawResults(); status()
-        if not draft[index].offer then fields[(index-1)%3+1].qty:SetFocus() end
+        if not draft[index].offer then fields[(index-1)%pageSize()+1].qty:SetFocus() end
         return true
     end
     for i=1,4 do
@@ -264,9 +270,10 @@ function O.CreateRequestPicker(parent, back, posted)
         chooser:Hide(); browser:Show(); search:SetText(""); drawResults(); search:SetFocus(); status()
     end
 
-    UI.region(root,0,-190,664,139,"inset")
+    UI.region(root,0,-190,664,151,"inset")
     local heading = label(root,"",7,-197,290,"GameFontNormal")
-    label(root,"Quantity",326,-198,70); label(root,"Total COD (gold)",411,-198,116)
+    label(root,"Quantity",326,-198,70)
+    local priceHeading=label(root,"Total COD (gold)",411,-198,125)
     local shield=section(root,0,0,664,409)
     shield:SetFrameLevel(root:GetFrameLevel()+11); shield:EnableMouse(true); shield:Hide()
     local quote=CreateFrame("Frame",nil,root,"BackdropTemplate")
@@ -284,7 +291,8 @@ function O.CreateRequestPicker(parent, back, posted)
         local cost=line and O.OrderCost(line.item,line.qty,line.spell,line.profession)
         if not cost then sum:SetText("A complete material quote for this quantity is unavailable."); return end
         if not O.Integer(amount,0,100000000-cost) then sum:SetText("Enter a tip that keeps the total at or below 10,000 gold."); return end
-        sum:SetText(O.Money(cost).." estimated materials + "..O.Money(amount).." tip = "..O.Money(cost+amount).." total COD")
+        sum:SetText(O.Money(cost).." estimated materials + "..O.Money(amount).." tip = "..O.Money(cost+amount)
+            ..(offering and " craft price before delivery" or " total COD"))
         return cost+amount
     end
     tip:SetScript("OnTextChanged",pricePreview)
@@ -296,9 +304,22 @@ function O.CreateRequestPicker(parent, back, posted)
     end,art.vendor)
     O.OrderButton(quote,"Back",162,-111,93,function() quote:Hide() end,art.previous)
     root:SetScript("OnHide",function() quote:Hide() end)
-    local function bindField(box,key)
+    local function updateDelivery(row)
+        local line=row.gold.line
+        if not line or not offering then return end
+        local fee,base=deliveryFee(line),O.GoldValue(line.gold)
+        local summary
+        if not fee then summary="Enter a delivery fee greater than zero."
+        elseif not O.Integer(base,0,100000000-fee) then summary="Enter a price within the 10,000g total limit."
+        else summary=O.OfferPrice(base+fee,fee) end
+        row.total:SetText(summary)
+    end
+    local function bindField(box,key,row)
         box:SetScript("OnTextChanged",function(self)
-            if self.line then self.line[key] = self:GetText() end
+            if self.line then
+                self.line[key] = self:GetText()
+                if row then updateDelivery(row) end
+            end
         end)
     end
     for i=1,3 do
@@ -312,24 +333,43 @@ function O.CreateRequestPicker(parent, back, posted)
             quote.line=row.qty.line; quoteTitle:SetText("Price "..quote.line.qty.." × "..quote.line.name)
             tip:SetText("0"); pricePreview(); quote:Show(); tip:SetFocus()
         end,art.vendor)
+        row.terms=label(row,"",197,-5,124)
         row.qty = edit(row,"ForeverCraftOrdersQuantity"..i,325,0,59)
         row.gold = edit(row,"ForeverCraftOrdersGold"..i,411,0,95)
-        bindField(row.qty,"qty"); bindField(row.gold,"gold")
+        bindField(row.qty,"qty"); bindField(row.gold,"gold",row)
         row.qty:SetScript("OnTabPressed",function() row.gold:SetFocus() end)
         O.OrderButton(row,"Remove",542,0,103,function()
-            table.remove(draft,(draftPage-1)*3+i); drawDraft(); drawResults(); status()
+            table.remove(draft,(draftPage-1)*pageSize()+i); drawDraft(); drawResults(); status()
         end,art.remove)
+        row.delivery=section(row,0,-24,650,24)
+        row.mode=O.OrderButton(row.delivery,"Free delivery",0,0,145,function(self)
+            MenuUtil.CreateContextMenu(self,function(_,menu)
+                local line=row.gold.line
+                menu:CreateRadio("Free delivery",function() return not line.paidDelivery end,function()
+                    line.paidDelivery=false; drawDraft()
+                end)
+                menu:CreateRadio("Paid delivery",function() return line.paidDelivery end,function()
+                    line.paidDelivery=true; drawDraft(); row.fee:SetFocus()
+                end)
+            end)
+        end,art.mail)
+        row.feeLabel=label(row.delivery,"Fee (silver)",154,-5,63)
+        row.fee=edit(row.delivery,"ForeverCraftOrdersDeliveryFee"..i,222,0,69)
+        row.total=label(row.delivery,"",305,-5,344)
+        bindField(row.fee,"feeText",row)
         fields[i] = row
     end
     local draftEmpty = label(root,"Select an item above to set its quantity and total COD.",8,-234,645,"GameFontHighlight")
-    local draftPrev = O.OrderButton(root,"Previous",4,-301,96,function() draftPage=draftPage-1; drawDraft() end,art.previous)
-    local draftNext = O.OrderButton(root,"Next",108,-301,84,function() draftPage=draftPage+1; drawDraft() end,art.next)
-    local draftCount = label(root,"",204,-307,450)
-    local returnButton=O.OrderButton(root,"Back to requests",0,-338,157,back,art.previous)
-    local post = O.OrderButton(root,"Post request",477,-338,185,function()
+    local draftPrev = O.OrderButton(root,"Previous",4,-316,96,function() draftPage=draftPage-1; drawDraft() end,art.previous)
+    local draftNext = O.OrderButton(root,"Next",108,-316,84,function() draftPage=draftPage+1; drawDraft() end,art.next)
+    local draftCount = label(root,"",204,-322,450)
+    local returnButton=O.OrderButton(root,"Back to requests",0,-345,157,back,art.previous)
+    local post = O.OrderButton(root,"Post request",477,-345,185,function()
         local lines = {}
         for _,line in ipairs(draft) do
-            lines[#lines+1] = {item=line.item, name=line.name, qty=line.qty, cod=O.GoldValue(line.gold),offer=line.offer}
+            local fee=offering and deliveryFee(line)
+            if offering and not fee then status(line.name.." — enter a positive fee in silver, with up to two decimal places."); return end
+            lines[#lines+1] = {item=line.item, name=line.name, qty=line.qty, cod=O.GoldValue(line.gold),offer=line.offer,deliveryFee=fee}
         end
         local orders,err = (offering and O.PostOffers or O.PostRequests)(lines)
         if not orders then status(err); return end
@@ -339,25 +379,38 @@ function O.CreateRequestPicker(parent, back, posted)
         posted(orders,offering)
     end,art.mail)
     drawDraft = function()
-        local pages = math.max(1,math.ceil(#draft/3))
+        local size=pageSize()
+        local pages = math.max(1,math.ceil(#draft/size))
         draftPage = math.max(1,math.min(draftPage,pages))
         heading:SetText("Selected items ("..#draft..")")
+        priceHeading:SetText(offering and "Craft price (gold)" or "Total COD (gold)")
         for i,row in ipairs(fields) do
-            local line = draft[(draftPage-1)*3+i]
+            local line = i<=size and draft[(draftPage-1)*size+i] or nil
+            row:ClearAllPoints(); row:SetPoint("TOPLEFT",5,-216-(i-1)*(offering and 50 or 27))
+            row:SetHeight(offering and 48 or 25)
             O.SetHoverItem(row.itemHover,line and line.item)
             row:SetShown(line ~= nil)
-            row.qty.line,row.gold.line = line,line
+            row.qty.line,row.gold.line,row.fee.line = line,line,line
             if line then
                 row.title:SetText(UI.iconText(O.ItemIcon(line.item),line.name)..(line.offer and (" · "..line.offer.owner) or ""))
                 row.qty:SetEnabled(not line.offer); row.gold:SetEnabled(not line.offer)
                 row.price:SetShown(not line.offer and ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost~=nil)
+                row.terms:SetShown(line.offer~=nil)
+                if line.offer then row.terms:SetText(O.DeliveryLabel(line.offer.deliveryFee)) end
+                row.delivery:SetShown(offering)
+                if offering then
+                    row.mode:SetText(line.paidDelivery and "Paid delivery" or "Free delivery")
+                    row.fee:SetShown(not not line.paidDelivery); row.feeLabel:SetShown(not not line.paidDelivery)
+                    row.fee:SetText(line.feeText or "")
+                    updateDelivery(row)
+                end
                 row.qty:SetText(line.qty); row.gold:SetText(line.gold)
             end
         end
         draftPrev:SetShown(pages>1); draftNext:SetShown(pages>1)
         draftPrev:SetEnabled(draftPage>1); draftNext:SetEnabled(draftPage<pages)
-        draftCount:SetText(pages>1 and ("Selected page "..draftPage.." of "..pages.."  ·  One request per item")
-            or "One request per item. Enter 0 gold for a free order.")
+        draftCount:SetText(pages>1 and ("Selected page "..draftPage.." of "..pages)
+            or offering and "Delivery applies once per parcel." or "One request per item. Enter 0 gold for a free order.")
         draftEmpty:SetShown(#draft==0)
         local noun=offering and "offer" or "request"
         post:SetText(#draft>1 and ("Post "..#draft.." "..noun.."s") or ("Post "..noun)); post:SetEnabled(#draft>0)
@@ -376,7 +429,7 @@ function O.CreateRequestPicker(parent, back, posted)
         if not entry then entry={item,O.ItemName(item),"L"} end
         for _,p in ipairs(professions) do if p[1]==prof then choose(p); break end end
         local ok=selectItem(entry,{qty=qty,cod=cod,offer=offer,spell=spell})
-        if ok and offer then status(("Request from %s · %d × %s · %s total COD"):format(offer.owner,qty,entry[2],O.Money(cod))) end
+        if ok and offer then status(("Request from %s · %d × %s · %s"):format(offer.owner,qty,entry[2],O.OfferPrice(cod,offer.deliveryFee))) end
         return ok
     end
     browser:Hide(); drawDraft()

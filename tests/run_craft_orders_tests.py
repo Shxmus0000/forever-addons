@@ -247,7 +247,7 @@ tailor.execute("""
     messages={}; DEFAULT_CHAT_FRAME={AddMessage=function(_,s) messages[#messages+1]=s end}
     O.Open(4); click('New offer'); click('Tailoring'); click('Linen Bag')
     typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold1,'12'); click('Post offer')
-    assert(displayed('Materials included') and displayed('Alex Oak'))
+    assert(displayed('Free delivery') and displayed('12g total COD') and displayed('Alex Oak'))
 """)
 deliver()
 buyer.execute("O.Open(4); click('Refresh offers')")
@@ -310,3 +310,81 @@ tailor.execute("""
     O.Open(1); click('Watch for work'); click('Remove watch'); assert(#O.db.watches==0)
 """)
 print("Need filters, whole-order pricing, repeat drafts, watches, pinned recipes and seller-specific offers passed across three clients.")
+
+clients.clear()
+wire.clear()
+buyer, tailor = (client(who) for who in ("Robin Reed", "Alex Oak"))
+tailor.execute("""
+    event('TRADE_SKILL_SHOW'); tick(); O.Open(4); click('New offer'); click('Tailoring'); click('Linen Bag')
+    typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold1,'12')
+    click('Free delivery'); activeMenu['Paid delivery'].click()
+    for _,bad in ipairs({'','0','-1','1.234','abc'}) do
+        typeIn(ForeverCraftOrdersDeliveryFee1,bad); click('Post offer')
+        assert(not next(O.db.offers) and displayed('positive fee'))
+    end
+    typeIn(ForeverCraftOrdersDeliveryFee1,'1.20')
+    typeIn(ForeverCraftOrdersGold1,'10000'); click('Post offer')
+    assert(not next(O.db.offers) and displayed('10,000 gold'))
+    typeIn(ForeverCraftOrdersGold1,'12')
+    assert(displayed('12g craft · 1s 20c delivery · 12g 1s 20c total COD'))
+    click('Paid delivery'); activeMenu['Free delivery'].click()
+    assert(not ForeverCraftOrdersDeliveryFee1:IsVisible() and displayed('12g craft · Free delivery · 12g total COD'))
+    click('Free delivery'); activeMenu['Paid delivery'].click()
+    click('Post offer'); _,ad=next(O.db.offers); assert(ad.deliveryFee==120 and ad.cod==120120)
+""")
+deliver()
+buyer.execute("""
+    O.Open(4); assert(displayed('1s 20c delivery') and displayed('12g 1s 20c total COD'))
+    click('Request this offer'); assert(ForeverCraftOrdersGold1:GetText()=='12.012')
+    assert(displayed('12g craft · 1s 20c delivery · 12g 1s 20c total COD'))
+    click('Post request'); _,order=next(O.db.requests)
+    assert(order.deliveryFee==120 and order.cod==120120)
+""")
+deliver()
+tailor.execute("""
+    O.Open(1); click('Take order')
+""")
+deliver()
+tailor.execute("""
+    _,job=next(O.db.jobs); assert(job.deliveryFee==120 and job.cod==120120)
+    O.Open(3); event('TRADE_SKILL_ITEM_CRAFTED_RESULT',{itemID=4238,quantity=4})
+    -- The native postage on the prepared draft must never change the advertised COD.
+    GetSendMailPrice=function() return 180 end
+    MailFrame:Show(); event('MAIL_SHOW'); tick(); click('Send for 12g 1s 20c total COD')
+    assert(#sent==1 and #sent[1].items==4 and sent[1].cod==120120)
+    event('MAIL_SEND_SUCCESS')
+""")
+deliver()
+buyer.execute("""
+    assert(order.state=='mailed')
+    O.Receive(O.prefix,'OFFER 1-2 4238 1 750','WHISPER','Old Tailor')
+    assert(O.offers['Old Tailor/1-2'].deliveryFee==nil and O.offers['Old Tailor/1-2'].cod==750)
+    O.Receive(O.prefix,'OFFERPRICE 1-2 4238 1 750 20','WHISPER','Old Tailor')
+    O.Receive(O.prefix,'OFFER 1-2 4238 1 750','WHISPER','Old Tailor')
+    O.Receive(O.prefix,'OFFERPRICE 1-2 4238 1 750 751','WHISPER','Old Tailor')
+    assert(O.offers['Old Tailor/1-2'].deliveryFee==20)
+""")
+tailor.execute("""
+    assert(O.PostOffers({{item=4238,qty=4,cod=0,deliveryFee=120}})[1].cod==120)
+    assert(O.PostOffers({{item=4238,qty=4,cod=0,deliveryFee=0}})[1].cod==0)
+    for _,recipe in ipairs({{6686,5762,'Red Linen Bag'},{18405,14046,'Runecloth Bag'}}) do
+        local id,item,name=unpack(recipe)
+        FACTS[item]={name=name,stackSize=1}
+        O.db.recipes[id]={id=id,item=item,name=name,profession=197,mats={},yield=1}
+    end
+    O.Open(4); click('New offer'); click('Tailoring'); typeIn(ForeverCraftOrdersSearch,'Linen Bag')
+    click('Linen Bag'); click('Red Linen Bag'); typeIn(ForeverCraftOrdersGold2,'2')
+    typeIn(ForeverCraftOrdersSearch,'Runecloth Bag'); click('Runecloth Bag')
+    assert(displayed('Selected page 2 of 2')); click('Free delivery'); activeMenu['Paid delivery'].click()
+    typeIn(ForeverCraftOrdersGold1,'3'); typeIn(ForeverCraftOrdersDeliveryFee1,'0.01')
+    typeIn(ForeverCraftOrdersSearch,'Red Linen Bag'); click('Red Linen Bag')
+    assert(displayed('Selected page 1 of 2') and ForeverCraftOrdersGold2:GetText()=='2')
+    assert(not ForeverCraftOrdersDeliveryFee2:IsVisible()); click('Post 3 offers')
+    local found={}
+    for _,r in pairs(O.db.offers) do
+        if r.item==5762 or r.item==14046 then found[r.item]=r end
+    end
+    assert(found[5762].deliveryFee==0 and found[5762].cod==20000)
+    assert(found[14046].deliveryFee==1 and found[14046].cod==30001)
+""")
+print("Paid and free delivery offers, legacy totals, and four bags in one fee-inclusive COD parcel passed.")
