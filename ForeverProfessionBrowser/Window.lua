@@ -147,6 +147,13 @@ end
 
 local function refreshDetails()
     local available = ForeverProfitPlansAPI and ForeverProfitPlansAPI.AddShoppingMaterials ~= nil
+    local orders=ForeverCraftOrdersAPI
+    local requestable=selected and selected.output>0 and orders and orders.CanRequest(selected.output)
+    panel.request:SetShown(not not requestable)
+    local extra=requestable and 30 or 0
+    panel.scroll:SetPoint("BOTTOMRIGHT",-28,112+extra)
+    panel.status:SetPoint("BOTTOMLEFT",13,75+extra); panel.status:SetPoint("BOTTOMRIGHT",-13,75+extra)
+    panel.craftLabel:SetPoint("BOTTOMLEFT",13,47+extra)
     panel.add:SetShown(available and selected ~= nil)
     panel.crafts:SetShown(available and selected ~= nil)
     panel.craftLabel:SetShown(available and selected ~= nil)
@@ -186,6 +193,7 @@ local function refreshDetails()
         local level = info.requiredLevel > 0 and ("Required level " .. info.requiredLevel .. "  ·  ") or ""
         panel.category:SetText(panel.category:GetText() .. "\n" .. level .. "Item level " .. info.itemLevel)
     end
+    if info and info.bagSlots then panel.category:SetText(panel.category:GetText().." · "..info.bagSlots.." slots") end
     local slots = B.Materials(selected)
     panel.slots = slots
     local used, height = 0, 0
@@ -359,7 +367,18 @@ local function buildFilterMenu(_, menu)
             end
         end
     end
+    if #panel.options.bagSlots>0 then
+        local bags=menu:CreateButton("Bag capacity")
+        bags:CreateRadio("Any capacity",function() return filters.minBag==nil end,function() filters.minBag=nil end)
+        for _,n in ipairs(panel.options.bagSlots) do
+            bags:CreateRadio("At least "..n.." slots",function() return filters.minBag==n end,function() filters.minBag=n end)
+        end
+    end
     local knowledge = menu:CreateButton("Recipe knowledge")
+    if ForeverCraftOrdersAPI then
+        menu:CreateCheckbox("Can request by mail",function() return filters.requestable end,
+            function() filters.requestable=not filters.requestable or nil end)
+    end
     for _, name in ipairs({"All recipes", "Learned", "Unlearned"}) do
         local value
         if name ~= "All recipes" then value = name == "Learned" end
@@ -534,6 +553,12 @@ local function createPage(frame)
         ForeverProfitPlansAPI.OpenShopping()
     end)
     panel.shopping:SetPoint("LEFT", panel.native, "RIGHT", 6, 0)
+    panel.request=button(details,"Request this item",158,24,function()
+        if selected and ForeverCraftOrdersAPI and ForeverCraftOrdersAPI.CanRequest(selected.output) then
+            ForeverCraftOrdersAPI.Request(selected.output,selected.id,book.name)
+        end
+    end)
+    panel.request:SetPoint("BOTTOMLEFT",9,39)
     panel:SetScript("OnHide", function(self)
         self.search:ClearFocus()
         self.crafts:ClearFocus()
@@ -620,7 +645,26 @@ function B.Open(profession)
     else
         search(true)
     end
+    return true
 end
+
+ForeverProfessionBrowserOrdersAPI = {
+    Browse = function(profession,need,text)
+        if not B.Open(profession) then return end
+        resetFilters()
+        filters.requestable=ForeverCraftOrdersAPI and true or nil
+        for _,key in ipairs({"kind","slot","category"}) do
+            if need[key] then filters[key]={[need[key]]=true} end
+        end
+        filters.minBag=need.minBag
+        if need.maxLevel then
+            panel.bounds.maxRequired:SetText(tostring(need.maxLevel))
+            filters.maxRequired=need.maxLevel
+        end
+        panel.search:SetText(text or ""); search()
+        return true
+    end,
+}
 
 local function launcher()
     if not B.minimap then

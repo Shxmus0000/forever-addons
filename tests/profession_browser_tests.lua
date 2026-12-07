@@ -437,4 +437,22 @@ assert(select(2, tab:GetPoint(1)) == frame.ProfessionsOverviewTab)
 assertBrowsing()
 events.dispatch(nil, "ADDON_LOADED", "AnotherAddon")
 assert(tab == ForeverProfessionBrowserTab and page == ForeverProfessionBrowserPage)
+local sentItem,sentSpell
+ForeverCraftOrdersAPI={CanRequest=function(id) return id==14046 or id==4238 or id==7922 end,
+    Request=function(id,spell) sentItem,sentSpell=id,spell end}
+assert(ForeverProfessionBrowserOrdersAPI.Browse("Tailoring",{category="Bags",minBag=14},"Runecloth Bag"))
+page.filter:GenerateMenu()
+assert(page.filter.menu["Bag capacity"]["At least 14 slots"].checked())
+local foundBag
+for _,row in ipairs(page.rows) do
+    if row.recipe and row.recipe.id==18405 then Click(row); foundBag=true; break end
+end
+assert(foundBag and page.request:IsVisible() and page.category:GetText():find("14 slots"))
+Click(page.request); assert(sentItem==14046 and sentSpell==18405)
+assert(ForeverProfessionBrowserOrdersAPI.Browse("Blacksmithing",{kind="Plate",slot="Head",maxLevel=40},""))
+assert(page.rows[1].recipe.output==7922 and page.request:IsShown())
+assert(ForeverProfessionBrowserOrdersAPI.Browse("Enchanting",{},"Crusader"))
+assert(not page.request:IsShown())
+ForeverCraftOrdersAPI=nil
+ForeverProfessionBrowserOrdersAPI.Browse("Tailoring",{},"Linen Bag"); assert(not page.request:IsShown())
 print(("Verified %d recipes, equipment and enchant filters, level ranges, character filters, native navigation, materials and Profit pricing."):format(total))

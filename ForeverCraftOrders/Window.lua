@@ -1,11 +1,11 @@
 local _, O = ...
 local UI, icon = O.SuiteUI, O.SuiteUI.logo
 local button,art = O.OrderButton,O.OrderIcons
-local tabs = {"Browse orders", "My requests", "My crafting"}
+local tabs = {"Browse orders", "My requests", "My crafting","Offering crafts"}
 local state = {open="Open", accepted="Confirmed", cancelled="Cancelled", mailed="Mailed",
     prepared="Prepared at mailbox", sending="Awaiting mail confirmation", review="Review delivery", crafting="Crafting"}
 local panel, selected, page, tab, verify = nil, nil, 1, 1, nil
-local composing = false
+local composing,watching = false,false
 
 local function label(parent,x,y,w,font)
     local f = parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
@@ -40,7 +40,8 @@ end
 
 local function details(r)
     local lines = {itemLink(r.item,r.qty) .. "  ·  " .. O.Money(r.cod) .. " total COD  ·  Crafter supplies materials",
-        "Requester: " .. r.owner .. (r.crafter and ("    Crafter: " .. r.crafter) or "")}
+        (tab==4 and "Offered by: " or "Requester: ") .. r.owner .. (r.crafter and ("    Crafter: " .. r.crafter)
+            or r.seller and ("    Requested from: "..r.seller) or r.offerID and "    Requested from your offer" or "")}
     local recipe = r.recipe or O.Known(r.item)
     if recipe then
         local mats, amounts = O.Materials(recipe,r.qty), {}
@@ -64,7 +65,11 @@ local function action()
     if tab == 1 then
         local ok, err = O.Claim(r)
         return showResult(ok,err or "Waiting for the requester's confirmation.")
-    elseif tab == 2 then O.Cancel(r); O.Draw()
+    elseif tab == 2 then
+        if r.state=="mailed" then O.StartDraft(r.item,r.qty,r.cod) else O.Cancel(r); O.Draw() end
+    elseif tab==4 then
+        if r.owner==O.me then O.Withdraw(r); O.Draw()
+        else O.StartDraft(r.item,r.qty,r.cod,r) end
     elseif r.state == "prepared" then run(O.Send,r)
     elseif r.state == "review" then
         if verify ~= r then
@@ -77,14 +82,16 @@ local function action()
 end
 
 function O.Draw()
+    O.DrawPins()
     if not panel or not panel:IsShown() then return end
     for i,b in ipairs(panel.tabs) do UI.selectButton(b,i==tab) end
-    panel.picker:SetShown(composing); panel.board:SetShown(not composing)
-    if composing then return end
+    panel.picker:SetShown(composing); panel.watchEditor:SetShown(watching); panel.board:SetShown(not composing and not watching)
+    if composing or watching then return end
     local rows = {}
-    local collection = tab == 1 and O.board or tab == 2 and O.db.requests or O.db.jobs
+    local collection = tab == 1 and O.board or tab == 2 and O.db.requests or tab==3 and O.db.jobs or O.offers
+    if tab==4 then for _,offer in pairs(O.db.offers) do rows[#rows+1]=offer end end
     for k,r in pairs(collection) do
-        if tab == 1 and GetTime() - r.seen > 180 then collection[k] = nil
+        if (tab == 1 or tab==4) and GetTime() - r.seen > 180 then collection[k] = nil
         elseif tab ~= 1 or not O.db.knownOnly or O.Known(r.item) then rows[#rows+1] = r end
     end
     table.sort(rows,function(a,b)
@@ -111,7 +118,7 @@ function O.Draw()
         if r then
             if selected == r then seen = true end
             row:SetText(UI.iconText(O.ItemIcon(r.item),r.qty .. " × " .. O.ItemName(r.item)) .. "   ·   " .. O.Money(r.cod) .. " total COD   ·   "
-                .. r.owner .. "   ·   " .. (tab == 1 and (O.db.pending[r.key] and "Claim pending" or "Open") or progress(r)))
+                .. r.owner .. "   ·   " .. (tab==4 and "Materials included" or tab == 1 and (O.db.pending[r.key] and "Claim pending" or "Open") or progress(r)))
         end
     end
     if not seen then selected,verify = rows[(page-1)*4+1],nil end
@@ -119,9 +126,13 @@ function O.Draw()
     panel.page:SetText(page.." / "..pages)
     panel.prev:SetEnabled(page>1); panel.next:SetEnabled(page<pages)
     panel.empty:SetText(#rows == 0 and ({"No open orders. Refresh to ask online requesters.",
-        "Your posted requests will appear here.","Confirmed crafting jobs will appear here."})[tab] or "")
-    panel.post:SetShown(tab==2); panel.refresh:SetShown(tab~=3); panel.filter:SetShown(tab==1)
-    panel.refresh:SetText(tab==2 and "Sync status" or "Refresh orders")
+        "Your posted requests will appear here.","Confirmed crafting jobs will appear here.","Refresh to find offers from online crafters."})[tab] or "")
+    panel.post:SetShown(tab==2 or tab==4); panel.refresh:SetShown(tab~=3); panel.filter:SetShown(tab==1)
+    panel.post:SetText(tab==4 and "New offer" or "New request")
+    panel.refresh:SetText(tab==2 and "Sync status" or tab==4 and "Refresh offers" or "Refresh orders")
+    panel.watch:SetShown(tab==1)
+    panel.pin:SetShown(tab==3 and selected~=nil and selected.state~="mailed")
+    panel.pin:SetText(selected and selected.pinned and "Unpin job" or "Pin job")
     panel.filter:SetText("Recipes I know: " .. (O.db.knownOnly and "on" or "off"))
     if panel.detailOwner.order ~= selected then UI.hideTooltip(panel.detailOwner) end
     panel.detailOwner.order = selected
@@ -131,6 +142,8 @@ function O.Draw()
     if r then
         if tab == 1 then text = O.db.pending[r.key] and "Retry claim" or "Take order"
         elseif tab == 2 and r.state == "open" then text = "Cancel request"
+        elseif tab == 2 and r.state == "mailed" then text = "Order again"
+        elseif tab==4 then text=r.owner==O.me and "Withdraw offer" or "Request this offer"
         elseif tab == 3 then
             if r.state == "crafting" and r.done == r.qty then text = "Prepare parcel"
             elseif r.state == "prepared" then text = "Send for " .. O.Money(r.cod) .. " total COD"
@@ -140,13 +153,14 @@ function O.Draw()
     panel.action:SetShown(text ~= nil)
     if text then
         panel.action:SetText(text)
-        panel.action.menuIcon:SetTexture(tab == 1 and art.claim or tab == 2 and art.remove
+        panel.action.menuIcon:SetTexture(tab == 1 and art.claim or tab == 2 and (r.state=="mailed" and art.new or art.remove)
+            or tab==4 and (r.owner==O.me and art.remove or art.new)
             or r.state == "review" and art.review or r.state == "prepared" and art.mail or art.parcel)
     end
 end
 
 local function go(i)
-    composing = false
+    composing,watching = false,false
     tab,page,selected,verify,O.notice = i,1,nil,nil,nil
     O.Draw()
 end
@@ -160,7 +174,7 @@ local function build()
     local close = CreateFrame("Button",nil,panel,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() panel:Hide() end)
     panel.tabs, panel.rows = {},{}
-    local tabIcons = {art.browse,art.requests,art.crafting}
+    local tabIcons = {art.browse,art.requests,art.crafting,art.vendor}
     for i,name in ipairs(tabs) do
         panel.tabs[i] = button(panel,name,12+(i-1)*150,-40,146,function() go(i) end,tabIcons[i])
     end
@@ -168,14 +182,18 @@ local function build()
     board:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-70); board:SetSize(688,430)
     panel.board = board
     panel.filter = button(board,"",12,-7,180,function() O.db.knownOnly = not O.db.knownOnly; page=1; O.Draw() end,art.filter)
+    panel.watch = button(board,"Watch for work",201,-7,171,function() watching=true; O.Draw() end,art.browse)
+    panel.watchEditor=O.CreateWatchEditor(panel,function() go(1) end)
     panel.refresh = button(board,"",532,-7,142,function()
         O.Sync()
-        if tab == 1 then showResult(O.Announce(O.refreshText)) else O.Draw() end
+        if tab == 1 or tab==4 then showResult(O.Announce(tab==4 and O.findOffersText or O.refreshText)) else O.Draw() end
     end,art.refresh)
-    panel.post = button(board,"New request",12,-7,152,function() composing=true; O.Draw() end,art.new)
-    panel.picker = O.CreateRequestPicker(panel,function() go(2) end,function(orders)
+    panel.post = button(board,"New request",12,-7,152,function() panel.picker:SetMode(tab==4); composing=true; O.Draw() end,art.new)
+    panel.picker = O.CreateRequestPicker(panel,function() go(tab) end,function(orders,offering)
         composing,O.focusOrder = false,orders[#orders]
-        showResult(true,#orders == 1 and "Request posted." or (#orders .. " requests posted, each with its own total COD."))
+        local message=offering and "Craft offer posted." or #orders == 1 and "Request posted." or (#orders .. " requests posted, each with its own total COD.")
+        if #orders==1 and orders[1].seller then message="Requested from "..orders[1].seller..". Stay online for confirmation." end
+        showResult(true,message)
     end)
     UI.region(board,12,-56,664,129,"inset")
     for i=1,4 do
@@ -200,9 +218,22 @@ local function build()
     panel.detailOwner = detailOwner
     panel.details = label(detailOwner,0,0,650)
     panel.action = button(board,"",14,-361,246,action,art.claim)
+    panel.pin = button(board,"Pin job",273,-361,156,function() if selected then showResult(O.TogglePin(selected)) end end,art.requests)
     panel.notice = label(board,16,-391,651,"GameFontNormalSmall")
     if UISpecialFrames then table.insert(UISpecialFrames,"ForeverCraftOrdersFrame") end
 end
+
+function O.StartDraft(item,qty,cod,offer,spell,profession)
+    O.Open(2)
+    panel.picker:SetMode(false); composing=true; O.Draw()
+    return panel.picker:AddItem(item,qty or 1,cod or 0,offer,spell,profession)
+end
+ForeverCraftOrdersAPI = {
+    CanRequest=function(item) return O.db and O.Entry(item)~=nil end,
+    Request=function(item,spell,profession)
+        if O.db and O.Entry(item) then return O.StartDraft(item,1,0,nil,spell,profession) end
+    end,
+}
 
 function O.Open(i)
     if not panel then build() end

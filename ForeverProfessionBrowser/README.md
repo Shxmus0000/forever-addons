@@ -26,6 +26,8 @@ With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** t
 
 Choose **Open in crafting page** to switch to Blizzard’s native recipe selection when the client can open that trade skill. Click the overview tab to see your profession ranks, or a learned profession’s tab to return to crafting.
 
+For bags, **Filters → Bag capacity** sets a minimum slot count. With Forever Craft Orders 1.3.0 or later, **Can request by mail** filters eligible outputs and **Request this item** adds the selected item to a Craft Orders draft. Set the quantity and total COD there. Browsing from Craft Orders carries the profession, search and selected needs into this window.
+
 ## Recipe coverage
 
 The bundled catalogue uses the English client tables for WoW Forever **1.60.1.71309**. It includes named recipes in the profession categories, plus uncategorized profession abilities with reagents or a crafted output. Gathering and class-specific skill lines appear when they have entries. Enchants that apply directly to equipment have their own entries and materials. The client’s live schematic takes precedence when available. Server-only recipes and future additions may require a data update.

@@ -76,6 +76,20 @@ def tooltip_only(name):
     return "## X-Forever-Launcher: none" in (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
 
 
+lua.execute("""
+    local bag=browser.Search(browser.FindBook("Tailoring"),"18405",{minBag=14})[1]
+    assert(bag.output==14046 and ForeverCraftOrdersAPI.CanRequest(bag.output))
+    assert(orders.MatchesNeed(bag.output,197,{category="Bags",minBag=14}))
+    assert(not orders.MatchesNeed(4238,197,{minBag=14}))
+    local bolt,thread=FP.market.overrides[2996],FP.market.overrides[2320]
+    FP.market.overrides[2996]={unit=7000,at=time()}; FP.market.overrides[2320]={unit=250,at=time()}
+    assert(orders.OrderCost(4238,4,3755)==87000)
+    FP.market.overrides[2320].at=time()-FP.db.settings.maxAge-1
+    assert(not orders.OrderCost(4238,4,3755))
+    FP.market.overrides[2996],FP.market.overrides[2320]=bolt,thread
+""")
+
+
 launchers = [name for name in names if not tooltip_only(name)]
 lua.globals().names = lua.table_from(launchers)
 lua.execute("""

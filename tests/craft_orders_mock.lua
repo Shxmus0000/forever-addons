@@ -96,7 +96,9 @@ function displayed(text)
 end
 function typeIn(box,value)
     assert(box:IsVisible())
-    box:SetText(value); box:GetScript("OnTextChanged")(box,true)
+    box:SetText(value)
+    local changed=box:GetScript("OnTextChanged")
+    if changed then changed(box,true) end
 end
 function form(price)
     O.Open(2); click("New request"); click("Tailoring")
@@ -104,3 +106,16 @@ function form(price)
     typeIn(ForeverCraftOrdersQuantity1,"4"); typeIn(ForeverCraftOrdersGold1,price)
     click("Post request")
 end
+
+MenuUtil={CreateContextMenu=function(owner,build)
+    local function menu()
+        local m={}
+        function m:CreateButton(name,fn)
+            local child=menu(); child.click=fn; self[name]=child; return child
+        end
+        function m:CreateRadio(name,checked,fn) self[name]={checked=checked,click=fn} end
+        function m:SetScrollMode() end
+        return m
+    end
+    activeMenu=menu(); build(owner,activeMenu)
+end}

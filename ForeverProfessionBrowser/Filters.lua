@@ -33,7 +33,7 @@ local function recipeCategory(recipe)
 end
 
 function B.FilterOptions(book)
-    local options = {category={}, slot={}, kind={}, target={}, quality={}, stat={}}
+    local options = {category={}, slot={}, kind={}, target={}, quality={}, stat={},bagSlots={}}
     local hasOutputs = false
     for _, recipe in ipairs(book.recipes) do
         options.category[recipeCategory(recipe)] = true
@@ -42,6 +42,7 @@ function B.FilterOptions(book)
             hasOutputs = true
             if info.slot then options.slot[info.slot] = true end
             if info.kind then options.kind[info.kind] = true end
+            if info.bagSlots then options.bagSlots[info.bagSlots]=true end
             if info.quality then
                 options.quality[qualityName(info.quality)] = true
             else
@@ -90,6 +91,7 @@ local function overlaps(chosen, labels)
 end
 
 local function matches(recipe, f, ctx)
+    if f.requestable and not (ForeverCraftOrdersAPI and recipe.output>0 and ForeverCraftOrdersAPI.CanRequest(recipe.output)) then return false end
     if f.category and not f.category[recipeCategory(recipe)] then return false end
     if not overlaps(f.target, B.enchantTargets[recipe.id]) or not overlaps(f.stat, B.recipeStats[recipe.id]) then return false end
     local bounds = f.minRequired or f.maxRequired or f.minItem or f.maxItem
@@ -99,6 +101,7 @@ local function matches(recipe, f, ctx)
     if enchant and not B.EnchantMatches(recipe, rule, f, ctx) then return false end
     local outputLevels = bounds and not enchant
     local item = B.OutputInfo(recipe.output, f.quality or outputLevels)
+    if f.minBag and (not item or (item.bagSlots or 0)<f.minBag) then return false end
     if f.kind and not (item and f.kind[item.kind]) then return false end
     if f.slot and not (item and f.slot[item.slot]) then return false end
     if f.quality and not (item and item.quality and f.quality[qualityName(item.quality)]) then return false end

@@ -22,6 +22,12 @@ The bundled English names and mailability checks use the Forever 1.60.1 item dat
 
 ## Mail and pricing
 
+**Shop by need** combines the selected profession with recipe category, crafted item type, equipment slot, minimum bag capacity and the level at which the item can be used. For a 14-slot bag, choose **Tailoring → Shop by need → Bag capacity → At least 14 slots**. For a level 40 plate helmet, choose **Blacksmithing**, then **Plate**, **Head** and **Usable at level → 40**. With Forever Profession Browser enabled, **More filters in Profession Browser** carries your search across. Choose **Request this item** there to add the result to your draft.
+
+With Forever Profit enabled, each draft line has a **Materials + tip** button. Set the quantity first, enter your tip in gold and check the displayed sum before choosing **Use total**. For example, materials estimated at 8g 50s plus a 3g 50s tip for four bags sets one 12g COD. The estimate covers whole crafts and the required auction quantities. A missing or stale quote leaves manual pricing available. You can edit the total before posting or run the estimate again after changing quantity.
+
+Choose **Order again** on a mailed request to start a fresh, editable draft with its item, quantity and payment. The original order stays in your history.
+
 Requests specify a base item and must fit into one parcel of up to 12 stacks. The addon accepts unbound goods from bags and leaves existing drafts alone. For multiple jobs for the same item, each crafted unit counts toward one job. Open your own profession again after learning new recipes.
 
 A failed or interrupted send goes to **Review delivery**. Check the draft, bags and delivery with the requester. Choose **I verified it was never sent** only after confirming the original parcel was never sent and clearing the draft. An ambiguous send is never retried automatically.
@@ -29,3 +35,11 @@ A failed or interrupted send goes to **Review delivery**. Check the draft, bags 
 Forever Profit 0.46.0 or later adds a material estimate using its fresh reagent quotes for the full order quantity. Remaining earnings are before postage. Missing or stale prices leave the estimate unavailable. Craft Orders also works standalone.
 
 Hover a crafted item in the catalogue, draft or order list, or hover an individual material in the order details. Forever Profit 0.47.0 adds its per-item AH sale price, AH craft cost and disenchant yields when available. Forever Set Builder 1.18.0 adds the gear score after pricing. Hold Shift for the breakdown. The COD shown on the order covers the whole delivery.
+
+## Find and offer work
+
+In **Browse orders → Watch for work**, pick a profession, an optional recipe category and a minimum total COD. For example, choose **Tailoring**, **Bags** and **10** to hear about bag orders paying at least 10g. Matching new orders show a quiet line in chat while you are online. Refreshing the board suppresses repeat alerts for the same recent order. Remove watches in the same view.
+
+In **My crafting**, choose **Pin job** to track up to four accepted jobs beside the quest tracker. Click an unfinished pin to open its native recipe. When all units are crafted, the pin directs you to a mailbox and opens the job details. A confirmed send clears the pin.
+
+To advertise, open your own profession once, then choose **Offering crafts → New offer**. Select a learned recipe and set the quantity and total COD you will supply materials for. Buyers use **Refresh offers**, select your listing and choose **Request this offer**. Posting the prefilled draft sends the advertised terms only to you. Accept the request from **Browse orders**. Both players need to be online for confirmation, then ordinary crafting and mailbox delivery take over. The listing can serve further buyers until you choose **Withdraw offer**.

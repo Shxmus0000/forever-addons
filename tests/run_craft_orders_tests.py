@@ -209,3 +209,104 @@ shopper.execute("""
 """)
 assert list(wire) == [("Oak Birch", "channel", shopper.globals().O.postText)], list(wire)
 print("Profession-first browsing, source filters, icon controls, selected-item editing and atomic multi-item posting passed.")
+
+# Fresh clients exercise the optional integrations, public offers and directed claims.
+clients.clear()
+wire.clear()
+buyer, tailor, other = (client(who) for who in ("Robin Reed", "Alex Oak", "Alex Pine"))
+buyer.execute("""
+    O.Open(2); click('New request'); click('Tailoring')
+    click('Shop by need'); activeMenu['Recipe category']['Bags'].click()
+    click('Shop by need (filtered)'); activeMenu['Bag capacity']['At least 14 slots'].click()
+    typeIn(ForeverCraftOrdersSearch,'Linen Bag'); assert(displayed('No matching items'))
+    typeIn(ForeverCraftOrdersSearch,'Runecloth Bag'); click('Runecloth Bag'); click('Remove')
+    click('Tailoring'); click('Blacksmithing')
+    click('Shop by need'); activeMenu['Crafted item type']['Plate'].click()
+    click('Shop by need (filtered)'); activeMenu['Equipment slot']['Head'].click()
+    click('Shop by need (filtered)'); activeMenu['Usable at level']['40'].click()
+    assert(displayed('Steel Plate Helm') and not displayed('Heavy Mithril Helm'))
+    assert(not next(O.db.recipes) and ForeverCraftOrdersAPI.CanRequest(4238))
+    ForeverProfitPlansAPI={MaterialCost=function(id,n)
+        if n~=12 or not pricesReady then return end
+        return ({[2996]=84000,[2320]=1000})[id]
+    end}
+    assert(ForeverCraftOrdersAPI.Request(4238,3755))
+    typeIn(ForeverCraftOrdersQuantity1,'4'); click('Materials + tip')
+    typeIn(ForeverCraftOrdersTip,'3.5'); assert(displayed('quote for this quantity is unavailable'))
+    pricesReady=true
+    typeIn(ForeverCraftOrdersTip,'3.5'); assert(displayed('8g 50s estimated materials + 3g 50s tip = 12g total COD'))
+    click('Use total'); assert(ForeverCraftOrdersGold1:GetText()=='12')
+    typeIn(ForeverCraftOrdersGold1,'13'); assert(ForeverCraftOrdersGold1:GetText()=='13')
+    typeIn(ForeverCraftOrdersGold1,'12')
+""")
+tailor.execute("""
+    event('TRADE_SKILL_SHOW'); tick(); O.Open(1); click('Watch for work')
+    click('Alchemy'); activeMenu['Tailoring'].click()
+    click('Any category'); activeMenu['Bags'].click()
+    typeIn(ForeverCraftOrdersWatchGold,'10'); click('Add watch'); click('Back to orders')
+    messages={}; DEFAULT_CHAT_FRAME={AddMessage=function(_,s) messages[#messages+1]=s end}
+    O.Open(4); click('New offer'); click('Tailoring'); click('Linen Bag')
+    typeIn(ForeverCraftOrdersQuantity1,'4'); typeIn(ForeverCraftOrdersGold1,'12'); click('Post offer')
+    assert(displayed('Materials included') and displayed('Alex Oak'))
+""")
+deliver()
+buyer.execute("O.Open(4); click('Refresh offers')")
+deliver()
+buyer.execute("""
+    click('Request this offer')
+    assert(displayed('Request from Alex Oak') and not ForeverCraftOrdersQuantity2:IsEnabled())
+    click('Post 2 requests')
+    for _,r in pairs(O.db.requests) do if r.seller then directed=r else public=r end end
+    assert(directed.seller=='Alex Oak' and directed.qty==4 and directed.cod==120000 and public.cod==120000)
+""")
+deliver()
+tailor.execute("assert(#messages==2); O.Open(1); click('Refresh orders')")
+deliver()
+tailor.execute("assert(#messages==2)")
+other.execute("assert(next(O.board)); for _,r in pairs(O.board) do assert(not r.offerID) end")
+buyer.execute("""
+    O.Receive(O.prefix,'CLAIM '..directed.id..' 4238 4 120000','WHISPER','Alex Pine-Realm')
+    assert(directed.state=='open' and not directed.crafter)
+""")
+tailor.execute("""
+    for _,r in pairs(O.board) do if r.offerID then O.focusOrder=r end end
+    O.Open(1); assert(displayed('Requested from your offer')); click('Take order')
+""")
+deliver()
+buyer.execute("assert(directed.confirmed and directed.crafter=='Alex Oak')")
+tailor.execute("""
+    _,job=next(O.db.jobs); O.Open(3); click('Pin job')
+    local pins=ForeverCraftOrdersPins
+    assert(pins:IsVisible() and job.pinned)
+    ProfessionsUtil={OpenProfessionFrameToRecipe=function(id) assert(id==3755); opened=true; return true end}
+    ForeverCraftOrdersFrame:Hide(); Click(pins.rows[1]); assert(opened)
+    event('TRADE_SKILL_ITEM_CRAFTED_RESULT',{itemID=4238,quantity=2})
+    assert(pins.rows[1]:GetText():find('2/4',1,true))
+    event('TRADE_SKILL_ITEM_CRAFTED_RESULT',{itemID=4238,quantity=2})
+    assert(pins.rows[1]:GetText():find('Take 4',1,true))
+    Click(pins.rows[1]); assert(ForeverCraftOrdersFrame:IsShown())
+    MailFrame:Show(); event('MAIL_SHOW'); tick(); click('Send for 12g total COD'); event('MAIL_SEND_SUCCESS')
+    assert(#sent==1 and #sent[1].items==4 and sent[1].cod==120000 and not pins:IsVisible())
+""")
+deliver()
+buyer.execute("""
+    assert(directed.state=='mailed')
+    O.focusOrder=directed; O.Open(2); click('Order again')
+    assert(ForeverCraftOrdersQuantity1:GetText()=='4' and ForeverCraftOrdersGold1:GetText()=='12')
+    assert(ForeverCraftOrdersQuantity1:IsEnabled()); click('Remove'); click('Back to requests')
+    O.Open(4); click('Request this offer')
+""")
+tailor.execute("O.Open(4); click('Withdraw offer'); assert(not next(O.db.offers))")
+deliver()
+buyer.execute("""
+    assert(not next(O.offers)); click('Post request')
+    assert(displayed('advertised terms are unavailable') and ForeverCraftOrdersQuantity1:GetText()=='4')
+""")
+tailor.execute("""
+    local before=#messages
+    O.Receive(O.prefix,'OPEN 1-8 4238 4 90000','WHISPER','Robin Reed')
+    O.Receive(O.prefix,'OPEN 1-9 1251 4 120000','WHISPER','Robin Reed')
+    assert(#messages==before)
+    O.Open(1); click('Watch for work'); click('Remove watch'); assert(#O.db.watches==0)
+""")
+print("Need filters, whole-order pricing, repeat drafts, watches, pinned recipes and seller-specific offers passed across three clients.")

@@ -68,6 +68,8 @@ def filter_data(table, products, enchant_spells, aura_stats):
         if item in outputs:
             outputs[item].update(quality=int(r["OverallQualityID"]), requiredLevel=int(r["RequiredLevel"]),
                                  itemLevel=int(r["ItemLevel"]))
+            if int(r["ContainerSlots"]) > 0:
+                outputs[item]["bagSlots"] = int(r["ContainerSlots"])
             for i in range(10):
                 stat = ITEM_STATS.get(int(r[f"StatModifier_bonusStat_{i}"]))
                 if stat and int(r[f"StatPercentEditor_{i}"]) > 0:
@@ -146,7 +148,7 @@ def filter_data(table, products, enchant_spells, aura_stats):
     return outputs, targets, item_targets, spell_stats, item_stats, rules, item_rules
 
 
-def generate(source, output):
+def generate(source, output, order_output=None):
     def table(name):
         with (source / (name + ".csv")).open(encoding="utf-8-sig", newline="") as handle:
             yield from csv.DictReader(handle)
@@ -250,11 +252,34 @@ def generate(source, output):
         lines.append("    }},")
     lines.append("}")
     output.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    if order_output:
+        # Ship the same categories, equipment types, levels and fixed recipe yields
+        # with Craft Orders so shopping and pricing also work without the browser.
+        order_items = {int(item) for item in re.findall(r'^\s*\{(\d+), "',
+                       (order_output.parent / "Catalog.lua").read_text(encoding="utf-8"), re.M)}
+        data = [f"-- Generated from WoW Forever {source.name} by tools/build_profession_browser.py.",
+                "local _, O = ...", "O.needFacts = {"]
+        for item in sorted(order_items & outputs.keys()):
+            info = outputs[item]
+            fields = ", ".join(f"{k}={quote(info[k])}" for k in ("kind", "slot", "requiredLevel", "bagSlots") if k in info)
+            data.append(f"    [{item}] = {{{fields}}},")
+        data += ["}", "O.orderRecipes = {"]
+        for prof, recipes in sorted(books.items()):
+            for spell, (_, category, item, mats) in sorted(recipes.items()):
+                if item in order_items:
+                    parts = ", ".join(f"[{mat}]={amount}" for mat, amount in sorted(mats.items()))
+                    data.append(f"    {{{prof}, {item}, {quote(categories.get(category, 'Uncategorized'))}, "
+                                f"{output_counts.get(spell, 0)}, {{{parts}}}, {spell}}},")
+        data.append("}")
+        order_output.write_bytes(("\n".join(data) + "\n").encode("utf-8"))
     print(f"{sum(map(len, books.values()))} recipes across {len(books)} skill lines")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Build-number directory containing the client DB2 CSV exports")
+    parser.add_argument("--orders", action="store_true", help="Also rebuild the standalone Craft Orders item and material index")
     args = parser.parse_args()
-    generate(args.source, Path(__file__).resolve().parents[1] / "ForeverProfessionBrowser/Catalog.lua")
+    root = Path(__file__).resolve().parents[1]
+    generate(args.source, root / "ForeverProfessionBrowser/Catalog.lua",
+             root / "ForeverCraftOrders/OrderData.lua" if args.orders else None)

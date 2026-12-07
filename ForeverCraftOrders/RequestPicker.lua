@@ -64,6 +64,7 @@ local professions = {
     {"Leatherworking",165,"Trade_LeatherWorking"}, {"Mining",186,"Trade_Mining"},
     {"Skinning",393,"INV_Misc_Pelt_Wolf_01"}, {"Tailoring",197,"Trade_Tailoring"},
 }
+O.professions=professions
 
 function O.OrderButton(parent,text,x,y,width,click,icon)
     local b = CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
@@ -130,20 +131,14 @@ local function catalogue(profession)
     return list
 end
 
-local function copper(text)
-    if text:match("^%d+$") then return tonumber(text)*10000 end
-    local g,fraction = text:match("^(%d*)%.(%d+)$")
-    if fraction and #fraction <= 4 then
-        return (tonumber(g) or 0)*10000 + tonumber(fraction .. string.rep("0",4-#fraction))
-    end
-end
-
 function O.CreateRequestPicker(parent, back, posted)
     local root = section(parent,12,-74,664,410)
     local chooser = section(root,0,0,664,188)
     local browser = section(root,0,0,664,188)
     local draft, draftPage, resultPage = {},1,1
     local profession, items, filter = nil,{},1
+    local offering, requestDraft, offerDraft = false,draft,{}
+    local need,options={},{}
     local results, fields, filters = {},{},{}
     local drawDraft, drawResults, choose
     local notice = label(root,"",4,-373,650,"GameFontNormal")
@@ -167,19 +162,29 @@ function O.CreateRequestPicker(parent, back, posted)
         end,art[({"all","trainer","vendor"})[i]])
     end
     local empty = label(browser,"",8,-63,645,"GameFontHighlight")
-    local function selectItem(entry)
+    local function selectItem(entry, seed)
         local index
-        for i,line in ipairs(draft) do if line.item == entry[1] then index=i; break end end
+        for i,line in ipairs(draft) do
+            local source=seed and seed.offer
+            local sameOffer=(not line.offer and not source) or (line.offer and source and line.offer.key==source.key)
+            if line.item==entry[1] and sameOffer and
+                (not seed or (tonumber(line.qty)==seed.qty and O.GoldValue(line.gold)==seed.cod and line.spell==seed.spell)) then
+                index=i; break
+            end
+        end
         if not index then
             if #draft >= 24 then status("Select up to 24 items at a time."); return end
             index = #draft+1
-            draft[index] = {item=entry[1], name=entry[2], qty="1", gold="0"}
+            draft[index] = {item=entry[1], name=entry[2], qty=tostring(seed and seed.qty or 1),
+                gold=O.GoldInput(seed and seed.cod or 0),offer=seed and seed.offer,spell=seed and seed.spell,
+                profession=profession and profession[2]}
             O.Item(entry[1]) -- Request the native item data before posting.
         end
         search:ClearFocus()
         draftPage = math.ceil(index/3)
         drawDraft(); drawResults(); status()
-        fields[(index-1)%3+1].qty:SetFocus()
+        if not draft[index].offer then fields[(index-1)%3+1].qty:SetFocus() end
+        return true
     end
     for i=1,4 do
         local y = -46-(i-1)*26
@@ -191,13 +196,35 @@ function O.CreateRequestPicker(parent, back, posted)
     end
     local previous = O.OrderButton(browser,"Previous",0,-155,96,function() resultPage=resultPage-1; drawResults() end,art.previous)
     local following = O.OrderButton(browser,"Next",104,-155,84,function() resultPage=resultPage+1; drawResults() end,art.next)
-    local count = label(browser,"",204,-162,440)
+    local count = label(browser,"",204,-162,210)
+    local needButton
+    needButton = O.OrderButton(browser,"Shop by need",418,-155,238,function(self)
+        MenuUtil.CreateContextMenu(self,function(_,menu)
+            local function facet(key,title,values,format)
+                O.MenuChoices(menu,title,values,need[key],function(v) need[key]=v; resultPage=1; drawResults() end,format)
+            end
+            facet("category","Recipe category",options.category)
+            facet("kind","Crafted item type",options.kind)
+            facet("slot","Equipment slot",options.slot)
+            facet("minBag","Bag capacity",options.minBag,function(v) return "At least "..v.." slots" end)
+            local levels={}
+            for level=1,60 do levels[level]=level end
+            facet("maxLevel","Usable at level",levels)
+            menu:CreateButton("Clear needs",function() need={}; resultPage=1; drawResults() end)
+            if not offering and ForeverProfessionBrowserOrdersAPI then
+                menu:CreateButton("More filters in Profession Browser",function()
+                    if ForeverProfessionBrowserOrdersAPI.Browse(profession[1],need,search:GetText()) then parent:Hide() end
+                end)
+            end
+        end)
+    end,art.filter)
     drawResults = function()
         if not profession then return end
         local query = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
         local matches = {}
         for _,e in ipairs(items) do
-            if (filter == 1 or e[3]:find(filter == 2 and "[TtP]" or "[Vv]")) and e[2]:lower():find(query,1,true) then
+            if (filter == 1 or e[3]:find(filter == 2 and "[TtP]" or "[Vv]")) and e[2]:lower():find(query,1,true)
+                and O.MatchesNeed(e[1],profession[2],need) then
                 matches[#matches+1] = e
             end
         end
@@ -208,7 +235,8 @@ function O.CreateRequestPicker(parent, back, posted)
             O.SetHoverItem(b,e and e[1])
             b.entry = e; b:SetShown(e ~= nil); b.source:SetShown(e ~= nil)
             if e then
-                b:SetText(e[2]); b.source:SetText(sourceText(e[3]))
+                local cap=(O.needFacts[e[1]] or {}).bagSlots
+                b:SetText(e[2]); b.source:SetText((cap and (cap.." slots · ") or "")..sourceText(e[3]))
                 local texture = O.ItemIcon(e[1])
                 b.menuIcon:SetTexture(texture and texture~=0 and texture or iconPath..profession[3])
                 local selected = false
@@ -219,18 +247,55 @@ function O.CreateRequestPicker(parent, back, posted)
         for i,b in ipairs(filters) do UI.selectButton(b,i==filter) end
         previous:SetEnabled(resultPage>1); following:SetEnabled(resultPage<pages)
         count:SetText(string.format("%d items   ·   Page %d of %d",#matches,resultPage,pages))
-        empty:SetText(#matches == 0 and "No matching items. Try another name or recipe source." or "")
+        needButton:SetText(next(need) and "Shop by need (filtered)" or "Shop by need")
+        empty:SetText(#matches == 0 and (offering and #items==0 and "Open your own profession to record the recipes you can offer."
+            or "No matching items. Try another name or filter.") or "")
     end
     search:SetScript("OnTextChanged",function() resultPage=1; drawResults() end)
     choose = function(p)
         profession, items, filter, resultPage = p,catalogue(p),1,1
+        need,options={},O.NeedOptions(p)
+        if offering then
+            local known={}
+            for _,e in ipairs(items) do if O.Known(e[1]) then known[#known+1]=e end end
+            items=known
+        end
         professionButton:SetText(p[1]); professionButton.menuIcon:SetTexture(iconPath..p[3])
         chooser:Hide(); browser:Show(); search:SetText(""); drawResults(); search:SetFocus(); status()
     end
 
     UI.region(root,0,-190,664,139,"inset")
     local heading = label(root,"",7,-197,290,"GameFontNormal")
-    label(root,"Quantity",319,-198,86); label(root,"Total COD (gold)",411,-198,116)
+    label(root,"Quantity",326,-198,70); label(root,"Total COD (gold)",411,-198,116)
+    local shield=section(root,0,0,664,409)
+    shield:SetFrameLevel(root:GetFrameLevel()+11); shield:EnableMouse(true); shield:Hide()
+    local quote=CreateFrame("Frame",nil,root,"BackdropTemplate")
+    quote:SetPoint("TOPLEFT",27,-182); quote:SetSize(610,150); quote:EnableMouse(true)
+    quote:SetFrameLevel(root:GetFrameLevel()+12); UI.surface(quote); quote:Hide()
+    quote:SetScript("OnShow",function() shield:Show() end)
+    quote:SetScript("OnHide",function() shield:Hide() end)
+    local quoteTitle=label(quote,"",12,-11,580,"GameFontNormal")
+    label(quote,"Tip (gold)",13,-41,92)
+    local tip=edit(quote,"ForeverCraftOrdersTip",111,-36,93)
+    local sum=label(quote,"",13,-73,583,"GameFontHighlight")
+    local function pricePreview()
+        local line=quote.line
+        local amount=O.GoldValue(tip:GetText())
+        local cost=line and O.OrderCost(line.item,line.qty,line.spell,line.profession)
+        if not cost then sum:SetText("A complete material quote for this quantity is unavailable."); return end
+        if not O.Integer(amount,0,100000000-cost) then sum:SetText("Enter a tip that keeps the total at or below 10,000 gold."); return end
+        sum:SetText(O.Money(cost).." estimated materials + "..O.Money(amount).." tip = "..O.Money(cost+amount).." total COD")
+        return cost+amount
+    end
+    tip:SetScript("OnTextChanged",pricePreview)
+    O.OrderButton(quote,"Use total",12,-111,141,function()
+        local before=sum:GetText()
+        local total=pricePreview()
+        if not total or before~=sum:GetText() then return end
+        quote.line.gold=O.GoldInput(total); quote:Hide(); drawDraft()
+    end,art.vendor)
+    O.OrderButton(quote,"Back",162,-111,93,function() quote:Hide() end,art.previous)
+    root:SetScript("OnHide",function() quote:Hide() end)
     local function bindField(box,key)
         box:SetScript("OnTextChanged",function(self)
             if self.line then self.line[key] = self:GetText() end
@@ -238,11 +303,16 @@ function O.CreateRequestPicker(parent, back, posted)
     end
     for i=1,3 do
         local row = section(root,5,-216-(i-1)*27,650,25)
-        row.itemHover = section(row,0,0,294,24)
+        row.itemHover = section(row,0,0,194,24)
         row.itemHover:EnableMouse(true)
         O.BindItemHover(row.itemHover)
-        row.title = label(row.itemHover,"",1,-4,294,"GameFontHighlight")
-        row.qty = edit(row,"ForeverCraftOrdersQuantity"..i,317,0,66)
+        row.title = label(row.itemHover,"",1,-4,192,"GameFontHighlight")
+        row.title:SetWordWrap(false)
+        row.price = O.OrderButton(row,"Materials + tip",197,0,124,function()
+            quote.line=row.qty.line; quoteTitle:SetText("Price "..quote.line.qty.." × "..quote.line.name)
+            tip:SetText("0"); pricePreview(); quote:Show(); tip:SetFocus()
+        end,art.vendor)
+        row.qty = edit(row,"ForeverCraftOrdersQuantity"..i,325,0,59)
         row.gold = edit(row,"ForeverCraftOrdersGold"..i,411,0,95)
         bindField(row.qty,"qty"); bindField(row.gold,"gold")
         row.qty:SetScript("OnTabPressed",function() row.gold:SetFocus() end)
@@ -255,17 +325,18 @@ function O.CreateRequestPicker(parent, back, posted)
     local draftPrev = O.OrderButton(root,"Previous",4,-301,96,function() draftPage=draftPage-1; drawDraft() end,art.previous)
     local draftNext = O.OrderButton(root,"Next",108,-301,84,function() draftPage=draftPage+1; drawDraft() end,art.next)
     local draftCount = label(root,"",204,-307,450)
-    O.OrderButton(root,"Back to requests",0,-338,157,back,art.previous)
+    local returnButton=O.OrderButton(root,"Back to requests",0,-338,157,back,art.previous)
     local post = O.OrderButton(root,"Post request",477,-338,185,function()
         local lines = {}
         for _,line in ipairs(draft) do
-            lines[#lines+1] = {item=line.item, name=line.name, qty=line.qty, cod=copper(line.gold)}
+            lines[#lines+1] = {item=line.item, name=line.name, qty=line.qty, cod=O.GoldValue(line.gold),offer=line.offer}
         end
-        local orders,err = O.PostRequests(lines)
+        local orders,err = (offering and O.PostOffers or O.PostRequests)(lines)
         if not orders then status(err); return end
         draft,draftPage,profession,items = {},1,nil,{}
+        if offering then offerDraft=draft else requestDraft=draft end
         browser:Hide(); chooser:Show(); drawDraft(); status()
-        posted(orders)
+        posted(orders,offering)
     end,art.mail)
     drawDraft = function()
         local pages = math.max(1,math.ceil(#draft/3))
@@ -277,7 +348,9 @@ function O.CreateRequestPicker(parent, back, posted)
             row:SetShown(line ~= nil)
             row.qty.line,row.gold.line = line,line
             if line then
-                row.title:SetText(UI.iconText(O.ItemIcon(line.item),line.name))
+                row.title:SetText(UI.iconText(O.ItemIcon(line.item),line.name)..(line.offer and (" · "..line.offer.owner) or ""))
+                row.qty:SetEnabled(not line.offer); row.gold:SetEnabled(not line.offer)
+                row.price:SetShown(not line.offer and ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost~=nil)
                 row.qty:SetText(line.qty); row.gold:SetText(line.gold)
             end
         end
@@ -286,7 +359,25 @@ function O.CreateRequestPicker(parent, back, posted)
         draftCount:SetText(pages>1 and ("Selected page "..draftPage.." of "..pages.."  ·  One request per item")
             or "One request per item. Enter 0 gold for a free order.")
         draftEmpty:SetShown(#draft==0)
-        post:SetText(#draft>1 and ("Post "..#draft.." requests") or "Post request"); post:SetEnabled(#draft>0)
+        local noun=offering and "offer" or "request"
+        post:SetText(#draft>1 and ("Post "..#draft.." "..noun.."s") or ("Post "..noun)); post:SetEnabled(#draft>0)
+    end
+    function root:SetMode(isOffer)
+        if offering ~= isOffer then
+            offering,profession,items,draftPage=isOffer,nil,{},1
+            draft=isOffer and offerDraft or requestDraft
+            browser:Hide(); chooser:Show(); status()
+        end
+        returnButton:SetText(offering and "Back to offers" or "Back to requests")
+        drawDraft()
+    end
+    function root:AddItem(item,qty,cod,offer,spell,preferred)
+        local entry,prof=O.Entry(item,preferred)
+        if not entry then entry={item,O.ItemName(item),"L"} end
+        for _,p in ipairs(professions) do if p[1]==prof then choose(p); break end end
+        local ok=selectItem(entry,{qty=qty,cod=cod,offer=offer,spell=spell})
+        if ok and offer then status(("Request from %s · %d × %s · %s total COD"):format(offer.owner,qty,entry[2],O.Money(cod))) end
+        return ok
     end
     browser:Hide(); drawDraft()
     return root

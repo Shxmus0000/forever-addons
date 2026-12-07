@@ -1,5 +1,6 @@
 local _, O = ...
 local frame, elapsed, refreshBook, checkMailbox = CreateFrame("Frame"), 0
+local nextExpiry=0
 local events = {"PLAYER_LOGIN","CHAT_MSG_CHANNEL","CHAT_MSG_ADDON","TRADE_SKILL_SHOW","TRADE_SKILL_LIST_UPDATE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED","TRADE_SKILL_CLOSE","TRADE_SKILL_ITEM_CRAFTED_RESULT",
     "MAIL_SHOW","MAIL_CLOSED","MAIL_SEND_SUCCESS","MAIL_FAILED","MAIL_INBOX_UPDATE","PLAYER_LOGOUT"}
@@ -13,7 +14,7 @@ frame:SetScript("OnEvent",function(_,e,...)
     elseif not O.db then return
     elseif e == "CHAT_MSG_CHANNEL" then
         local msg, sender = ...
-        if msg ~= O.refreshText and msg ~= O.postText then return end
+        if msg ~= O.refreshText and msg ~= O.postText and msg~=O.offerText and msg~=O.findOffersText then return end
         O.ChannelMessage(msg,sender,select(9,...))
     elseif e == "CHAT_MSG_ADDON" then
         if (...) ~= O.prefix then return end
@@ -35,6 +36,7 @@ frame:SetScript("OnUpdate",function(_,dt)
     elapsed = elapsed + dt
     if elapsed < .3 or not O.db then return end
     elapsed = 0
+    if GetTime()>=nextExpiry then O.ExpireListings(); nextExpiry=GetTime()+30 end
     if refreshBook then refreshBook = nil; O.ScanRecipes(); O.Draw() end
     if checkMailbox and MailFrame and MailFrame:IsShown() then
         checkMailbox = nil; O.ReadInbox(); O.MailboxReady()
