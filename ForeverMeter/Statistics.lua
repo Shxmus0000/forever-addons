@@ -64,6 +64,20 @@ local function sumCounter(rows, field, zeroWhenUnplayed)
     return total
 end
 
+local function sumCombatCounter(rows, field)
+    local total
+    for _, row in ipairs(rows) do
+        if row[field] ~= nil then
+            total = (total or 0) + row[field]
+        elseif math.max(row.played or 0, row.won or 0, row.lost or 0, row.draws or 0,
+                        row.kills or 0, row.deaths or 0) > 0 then
+            -- An active map is missing this counter, so the map sum would be incomplete.
+            return nil
+        end
+    end
+    return total
+end
+
 local function calculateLosses(row)
     if row.lost ~= nil or not row.played or not row.won then return end
     local losses = row.played - row.won - (row.draws or 0)
@@ -92,7 +106,7 @@ end
 
 local function battlegroundRows(stats, byID)
     local rows, byName, knownIDs, bgCategories = {}, {}, {}, {}
-    local summary, summaryReported, hasAdditionalMap
+    local summary, summaryReported
     for index, map in ipairs(maps) do
         local row, reported = {}, false
         for _, field in ipairs(mapCounters) do
@@ -129,19 +143,14 @@ local function battlegroundRows(stats, byID)
                     row = {name = name, icon = BATTLE}
                     byName[name:lower()] = row
                     rows[#rows + 1] = row
-                    hasAdditionalMap = true
                 end
                 row[field] = counter(stat.value)
                 if row == summary then summaryReported = true end
             end
         end
     end
-    -- Forever exposes deaths per map. Only substitute a sum for an absent
-    -- native total when every battleground has supplied that counter.
-    if not hasAdditionalMap and #rows == #maps - 1 then
-        summary.kills = summary.kills or sumCounter(rows, "kills")
-        summary.deaths = summary.deaths or sumCounter(rows, "deaths")
-    end
+    summary.kills = sumCombatCounter(rows, "kills") or summary.kills
+    summary.deaths = sumCombatCounter(rows, "deaths") or summary.deaths
     totalMatchResults(rows, summary)
     if summaryReported or #rows > 0 then table.insert(rows, 1, summary) end
     for _, row in ipairs(rows) do

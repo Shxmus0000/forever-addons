@@ -672,6 +672,31 @@ do
     counters[124][1].value, counters[136][3].value = 7, 10
     update()
     checkKD("All battlegrounds", "1256", "12", "104.67")
+
+    -- Only Warsong has activity. The other three rows show the client's blank counters.
+    counters[153] = {
+        {id=52, name="Warsong Gulch battles", value=11}, {id=105, name="Warsong Gulch victories", value=4},
+        {id=53, name="Alterac Valley battles", value="--"}, {id=55, name="Arathi Basin battles", value="--"},
+        {id=64179, name="Darkspear Islands battles", value="--"},
+    }
+    counters[136] = {{id=1491, name="Battleground Killing Blows", value=79},
+        {id=1497, name="Warsong Gulch Killing Blows", value=79}}
+    counters[124] = {{id=56, name="Deaths in Warsong Gulch", value=75},
+        {id=57, name="Deaths in Alterac Valley", value="--"}}
+    update()
+    checkKD("All battlegrounds", "79", "75", "1.05")
+    checkKD("Alterac", "—", "—", "—")
+    -- Arathi has combat counters before the client reports a match count.
+    table.insert(counters[136], {id=1496, name="Arathi Basin Killing Blows", value=5})
+    table.insert(counters[124], {id=59, name="Deaths in Arathi Basin", value=25})
+    update()
+    checkKD("All battlegrounds", "84", "100", "0.84")
+    counters[124][1].value, counters[124][3].value = 0, 0
+    update()
+    checkKD("All battlegrounds", "84", "0", "—")
+    counters[153], counters[136], counters[124] = {}, {}, {{id=56, name="Deaths in Warsong Gulch", value="--"}}
+    update()
+    checkKD("All battlegrounds", "—", "—", "—")
 end
 do
     local function checkTotals(played, won, lost, rate)
