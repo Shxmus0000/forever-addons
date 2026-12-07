@@ -16,7 +16,11 @@ Ordinary enchants can come from another enchanter. The four personal Grand weapo
 
 Select multiple choices in one group to include any of them. Choices from different groups combine with each other and the search box. **Recipe knowledge**, **Can craft now**, and **Can give a skill point** use your character’s spellbook and the client’s crafting information. **Clear all filters** restores the full range and keeps your search text. Switching professions starts with fresh filters.
 
-Hover over a recipe or ingredient for its game tooltip. **Shift-click** a recipe, its output, or an ingredient to fill the auction house search box. Recipes that apply an enchant directly use the recipe name. When the auction house is closed, the most recent Shift-click fills the box the next time you open it during this session. Press **Search** when ready.
+Hover over a recipe output or reagent to see its item icon and native tooltip. Forever Profit adds the AH sale price, per-item AH craft cost and disenchant materials with their chances and values when available. Forever Set Builder adds the score for eligible gear. Hold **Shift** for the companion addons’ breakdowns. Direct enchants show their spell tooltip.
+
+When Profit lacks a recipe, the browser can supply its ingredient quantities and fixed output count. For a craftable reagent, the browser looks up the reagent’s own recipe. A craft cost requires AH listings that cover the required materials. The shopping estimate in the detail pane covers a whole craft.
+
+**Shift-click** a recipe, its output or an ingredient to fill the auction house search box. Recipes that apply an enchant directly use the recipe name. When the auction house is closed, the most recent Shift-click fills the box the next time you open it during this session. Press **Search** when ready.
 
 With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** to request the required ingredients, even for an unlearned profession. When ingredients are interchangeable, click the one you want. The check mark shows the choice used for pricing and shopping. The initial choice is the first option in the schematic. Optional reagents are excluded. **Shopping list** opens Profit, where owned stock and incoming purchases count toward the request. Use **Find on AH** for the missing quantity or **Clear browser request** on a material to remove its requested quantity.
 

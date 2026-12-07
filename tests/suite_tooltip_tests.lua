@@ -144,8 +144,39 @@ assert(count("AH sale price")==0 and count("BIS Score:")==1)
 FP.db.settings.bagTooltips=true
 tip:SetHyperlink("item:123456")
 assert(count("BIS Score:")==0 and count("No cached price")==1, "unpriced reagent has an explicit scan status")
+
+local vest = browser.Search(browser.FindBook("Tailoring"),"2399")[1]
+local bolt = 2997
+FACTS[vest.output]={name=vest.name,class=4,quality=2,level=17,equip="INVTYPE_CHEST"}
+FACTS[bolt]={name="Bolt of Woolen Cloth",class=7}
+quote(vest.output,2500); quote(bolt,400); quote(2321,50); quote(2605,10); quote(2592,100)
+local browseRow=CreateFrame("Button",nil,UIParent)
+browseRow.icon=browseRow:CreateTexture(); browseRow.rim=browseRow:CreateTexture()
+for order=1,2 do
+    browser.BindTooltipTarget(browseRow,vest.output,vest)
+    browseRow:GetScript("OnEnter")(browseRow)
+    for _,expanded in ipairs({false,true,false}) do
+        shift=expanded
+        tip:RebuildFromTooltipInfo()
+        assert(count("AH sale price")==1 and count("AH craft cost / item")==1 and count("BIS Score:")==1)
+        assert(tip.lines[position("AH craft cost / item")]:find("9s 10c",1,true))
+        assert(position("AH sale price")<position("AH craft cost / item") and position("Strange Dust")<position("BIS Score:"))
+        assert(count("Vendor sale")==(shift and 1 or 0) and count("Hold Shift for full breakdown.")==(shift and 0 or 1))
+    end
+    browser.BindTooltipTarget(browseRow,bolt)
+    assert(tip.link=="item:2997" and count("AH sale price")==1 and count("AH craft cost / item")==1)
+    assert(tip.lines[position("AH craft cost / item")]:find("3s 0c",1,true) and count("BIS Score:")==0)
+    browser.BindTooltipTarget(browseRow,2592)
+    assert(tip.link=="item:2592" and count("AH sale price")==1 and count("AH craft cost / item")==0)
+    callbacks[1],callbacks[2]=callbacks[2],callbacks[1]
+end
+FP.db.catalog={[2399]={id=2399,outputID=vest.output,outputCount=1,reagents={{itemID=bolt,quantity=1}}}}
+browser.BindTooltipTarget(browseRow,vest.output,vest)
+assert(count("AH craft cost / item")==1 and tip.lines[position("AH craft cost / item")]:find("4s 0c",1,true),
+    "Profit renders its recorded schematic once when both addons know the output")
 local launcher=ForeverPartyQuestMinimapButton
 launcher:GetScript("OnEnter")(launcher)
 card:GetScript("OnLeave")(card)
+browseRow:GetScript("OnLeave")(browseRow)
 assert(tip:GetOwner()==launcher and tip:IsShown() and not tip.info,"stale item hover cannot dismiss launcher help")
-print("Verified native order and material hovers, one price per item, score ordering in both callback orders and Shift rebuilds.")
+print("Verified Craft Orders and Profession Browser item hovers, craftable reagents, single prices, score order and Shift rebuilds.")

@@ -70,6 +70,27 @@ C_TradeSkillUI = {GetRecipeSchematic=function(id) assert(id==20034); return live
 assert(B.MaterialQuote(B.Materials(crusader)) == 6750)
 prices[14344]=nil; assert(not B.MaterialQuote(B.Materials(crusader))); prices[14344]=2250
 
+local bronze = B.Search(B.FindBook("Mining"), "2659")[1]
+local bomb = B.Search(eng, "3937")[1]
+local function coins(_, count) return count * 100 end
+C_TradeSkillUI.GetRecipeSchematic = function() return nil end
+assert(B.TooltipCraftCost(2841,bronze,nil,coins)==100, "two bronze bars share one craft's inputs")
+assert(not B.TooltipCraftCost(bomb.output,bomb,nil,coins), "variable catalogue yield")
+C_TradeSkillUI.GetRecipeSchematic = function() return {recipeID=2659,reagentSlotSchematics={}} end
+assert(B.TooltipCraftCost(2841,bronze,nil,coins)==100, "empty native placeholder keeps the catalogue recipe usable")
+local requirements = {outputItemID=2841,quantityMin=3,quantityMax=3,reagentSlotSchematics={
+    {required=true,quantityRequired=2,reagents={{itemID=2840},{itemID=3576}}},
+    {required=true,quantityRequired=1,reagents={{itemID=3576}}},
+    {required=false,quantityRequired=5,reagents={{itemID=99}}}}}
+C_TradeSkillUI.GetRecipeSchematic = function() return requirements end
+assert(B.TooltipCraftCost(2841,bronze,{3576,3576},function(id,qty)
+    assert(id==3576 and qty==3); return 900 end)==300, "combined selected slots, optional slot excluded")
+assert(not B.TooltipCraftCost(2841,bronze,nil,function() return nil end), "missing quote")
+requirements.quantityMax=4
+assert(not B.TooltipCraftCost(2841,bronze,nil,coins), "variable native yield")
+requirements.quantityMax=3; requirements.reagentSlotSchematics[1].variableQuantities={{}}
+assert(not B.TooltipCraftCost(2841,bronze,nil,coins), "variable material quantity")
+
 local opened, selectedSpell
 C_Item.GetItemCount = function(id) return id == 14344 and 3 or 0 end
 C_TradeSkillUI.GetRecipeSchematic = function() return nil end
@@ -314,6 +335,31 @@ assert(reagentY == -page.materialRows[1]:GetHeight() and page.materials:GetWidth
 assert(page.status:GetText():find("19000"))
 assert(page.rows[1].icon.texture == 220034 and page.output.icon.texture == 220034)
 assert(page.materialRows[1].icon.texture == 114344)
+-- Actual browser controls with native tooltips and no pricing or gear addon.
+local oldTip,oldTitle,oldProfit=GameTooltip,GameTooltipTextLeft1,ForeverProfitPlansAPI
+ForeverProfitPlansAPI=nil
+GameTooltipTextLeft1=page:CreateFontString()
+GameTooltip=CreateFrame("GameTooltip",nil,UIParent)
+function GameTooltip:SetOwner(owner) self.owner=owner end
+function GameTooltip:GetOwner() return self.owner end
+function GameTooltip:SetHyperlink(link) self.link=link; GameTooltipTextLeft1:SetText(link) end
+local function enter(row) row:GetScript("OnEnter")(row) end
+enter(page.rows[1])
+assert(GameTooltip.link=="spell:20034" and GameTooltipTextLeft1:GetText():find("|T220034",1,true))
+enter(page.materialRows[1])
+assert(GameTooltip.link=="item:14344" and GameTooltipTextLeft1:GetText():find("|T114344",1,true))
+page.search:SetText("Brilliant Mana Oil"); page.search:GetScript("OnTextChanged")(page.search)
+enter(page.output)
+assert(GameTooltip.link=="item:20748" and GameTooltipTextLeft1:GetText():find("|T120748",1,true))
+C_TradeSkillUI.GetRecipeOutputItemData=function() return {itemID=20748,hyperlink="item:20748::::::42"} end
+enter(page.output); assert(GameTooltip.link=="item:20748::::::42")
+C_TradeSkillUI.GetRecipeOutputItemData=function() return {itemID=20748,hyperlink="item:14344"} end
+enter(page.output); assert(GameTooltip.link=="item:20748")
+C_TradeSkillUI.GetRecipeOutputItemData=nil
+page.search:SetText("Crusader"); page.search:GetScript("OnTextChanged")(page.search)
+assert(GameTooltip:GetOwner()==page.output and GameTooltip.link=="spell:20034")
+page.output:GetScript("OnLeave")(page.output); assert(not GameTooltip:IsShown())
+GameTooltip,GameTooltipTextLeft1,ForeverProfitPlansAPI=oldTip,oldTitle,oldProfit
 AuctionHouseFrame = CreateFrame("Frame"); AuctionHouseFrame:Hide()
 AuctionHouseFrameDisplayMode = {Buy="buy", ItemSell="sell"}
 function AuctionHouseFrame:SetSearchText(name)

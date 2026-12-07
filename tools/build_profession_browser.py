@@ -160,11 +160,15 @@ def generate(source, output):
     spells = names("SpellName", "Name_lang")
     categories = names("TradeSkillCategory", "Name_lang")
     items = names("ItemSparse", "Display_lang")
-    made, enchant_spells, aura_stats = {}, {}, defaultdict(set)
+    made, output_counts, enchant_spells, aura_stats = {}, {}, {}, defaultdict(set)
     for row in table("SpellEffect"):
         if row["DifficultyID"] == "0":
             spell = int(row["SpellID"])
             if row["Effect"] == "24" and int(row["EffectItemType"]) > 0:
+                count = float(row["EffectBasePointsF"])
+                fixed = (spell not in made and count.is_integer() and count > 0
+                         and not any(float(row[key]) for key in ("Variance", "EffectRealPointsPerLevel", "EffectPointsPerResource")))
+                output_counts[spell] = int(count) if fixed else 0
                 made[spell] = int(row["EffectItemType"])
             elif row["Effect"] in ("53", "54"):
                 enchant_spells[spell] = int(row["EffectMiscValue_0"])
@@ -240,7 +244,9 @@ def generate(source, output):
         lines.append(f"    {{id={prof}, name={quote(name)}, icon={icon}, recipes={{")
         for spell, (name, category, product, mats) in sorted(books[prof].items(), key=lambda x: (x[1][0].casefold(), x[0])):
             pairs = ", ".join(f"{item}, {amount}" for item, amount in mats.items())
-            lines.append(f"        {{id={spell}, name={quote(name)}, category={category}, output={product}, mats={{{pairs}}}}},")
+            count = output_counts.get(spell, 1)
+            yield_field = f", outputCount={count}" if count != 1 else ""
+            lines.append(f"        {{id={spell}, name={quote(name)}, category={category}, output={product}{yield_field}, mats={{{pairs}}}}},")
         lines.append("    }},")
     lines.append("}")
     output.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))

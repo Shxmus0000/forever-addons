@@ -45,8 +45,46 @@ local function itemRow(parent, size, font)
     return r
 end
 
-local function bindTarget(r, itemID, recipe)
-    r.itemID = itemID
+local function hover(owner)
+    if not owner.link then return end
+    local tip = UI.beginTooltip(owner)
+    if not tip then return end
+    local outputLink = owner.itemID and owner.recipe and B.OutputLink(owner.recipe)
+    tip:SetHyperlink(outputLink or owner.link)
+    -- Profit supplies its own illustrated item heading. Add the row artwork to
+    -- the native title when the browser is displaying the standalone tooltip.
+    local title = GameTooltipTextLeft1
+    if not tip.fpBagAdded and title then
+        local text = title:GetText()
+        if (not canaccessallvalues or canaccessallvalues(text)) and type(text) == "string" and text ~= "" and not text:find("|T",1,true) then
+            title:SetText(UI.iconText(owner.icon:GetTexture(),text,18))
+        end
+    end
+    tip:Show()
+end
+
+local function ownsTooltip(row)
+    local tip = GameTooltip
+    return tip and tip.GetOwner and not (tip.IsForbidden and tip:IsForbidden()) and tip:IsShown() and tip:GetOwner() == row
+end
+
+-- Profit asks the native tooltip owner for a craft cost only when its own
+-- recipe book has no quote. Its callback prices the full quantity from AH listings.
+local function tooltipCost(owner, id, price)
+    if owner.itemID ~= id then return end
+    local choices = owner.recipe and panel and panel.detailRecipe == owner.recipe and panel.choices
+    return B.TooltipCraftCost(id, owner.recipe, choices, price)
+end
+
+function B.BindTooltipTarget(r, itemID, recipe, bookIcon)
+    if not r.foreverOrderAuctionCost then
+        r.foreverOrderAuctionCost = tooltipCost
+        r:SetScript("OnEnter", hover)
+        r:SetScript("OnLeave", UI.hideTooltip)
+        r:HookScript("OnHide", UI.hideTooltip)
+    end
+    local changed = r.itemID ~= itemID or r.recipe ~= recipe
+    r.itemID, r.recipe = itemID, recipe
     r.spellName = not itemID and recipe and recipe.name or nil
     r.link = itemID and ("item:" .. itemID) or (recipe and ("spell:" .. recipe.id))
     local texture = itemID and C_Item.GetItemIconByID(itemID)
@@ -55,34 +93,25 @@ local function bindTarget(r, itemID, recipe)
         if itemID and r.loadingIcon ~= itemID then
             r.loadingIcon = itemID
             Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+                if r.loadingIcon == itemID then r.loadingIcon = nil end
                 if r.itemID == itemID then
                     local loaded = C_Item.GetItemIconByID(itemID)
-                    if loaded and loaded ~= 0 then r.icon:SetTexture(loaded) end
+                    if loaded and loaded ~= 0 then
+                        r.icon:SetTexture(loaded)
+                        if ownsTooltip(r) then hover(r) end
+                    end
                 end
             end)
-            texture = C_Item.GetItemIconByID(itemID) or texture
+            local loaded = C_Item.GetItemIconByID(itemID)
+            if loaded and loaded ~= 0 then texture = loaded end
         end
     end
-    r.icon:SetTexture(texture and texture ~= 0 and texture or (recipe and book.icon) or 134400)
+    r.icon:SetTexture(texture and texture ~= 0 and texture or bookIcon or 134400)
     r.icon:SetShown(r.link ~= nil)
     r.rim:SetShown(r.link ~= nil)
-end
-
-local function hover(owner)
-    if not owner.link then return end
-    local tip = UI.beginTooltip(owner)
-    if tip then
-        tip:SetHyperlink(owner.link)
-        if owner.slotIndex then tip:AddLine("Click to use this reagent for shopping.", 1, .82, 0) end
-        tip:AddLine("Shift-click to fill the auction house search.", .85, .85, .85)
-        tip:Show()
+    if changed and ownsTooltip(r) then
+        if r.link then hover(r) else UI.hideTooltip(r) end
     end
-end
-
-local function bindHover(owner)
-    owner:SetScript("OnEnter", hover)
-    owner:SetScript("OnLeave", UI.hideTooltip)
-    owner:HookScript("OnHide", UI.hideTooltip)
 end
 
 local function nativeRecipe()
@@ -130,16 +159,18 @@ local function refreshDetails()
     panel.native:SetShown(selected ~= nil)
     panel.status:SetText("")
     panel.scroll:SetVerticalScroll(0)
-    for _, r in ipairs(panel.materialRows) do r:Hide() end
     if panel.detailRecipe ~= selected then
         panel.choices = {}
         panel.crafts:SetText("1")
         panel.detailRecipe = selected
     end
-    if not selected then return end
+    if not selected then
+        for _, r in ipairs(panel.materialRows) do r:Hide() end
+        return
+    end
 
     local outputID = selected.output > 0 and selected.output or nil
-    bindTarget(panel.output, outputID, selected)
+    B.BindTooltipTarget(panel.output, outputID, selected, book.icon)
     panel.output.text:SetText(selected.name)
     local category = B.categories[selected.category] or book.name
     local name = outputID and B.ItemName(outputID)
@@ -175,14 +206,13 @@ local function refreshDetails()
                     refreshDetails()
                 end
             end)
-            bindHover(r)
             panel.materialRows[used] = r
         end
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, -height)
         r.slotIndex = isAlternative and slotIndex or nil
         r.choice:SetShown(isAlternative and panel.choices[slotIndex] == id)
-        bindTarget(r, id)
+        B.BindTooltipTarget(r, id)
         r.text:SetWidth(width - 44)
         r.text:SetText(text)
         r:SetSize(width, math.max(36, r.text:GetStringHeight() + 8))
@@ -205,6 +235,7 @@ local function refreshDetails()
         end
     end
     if used == 0 then material("No item reagents listed.") end
+    for i = used + 1, #panel.materialRows do panel.materialRows[i]:Hide() end
     panel.materials:SetSize(width, math.max(1, height))
     if ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost and #slots > 0 then
         local total = B.MaterialQuote(slots, panel.choices)
@@ -217,8 +248,7 @@ end
 local function drawList()
     for i, r in ipairs(panel.rows) do
         local recipe = results[first + i - 1]
-        r.recipe = recipe
-        bindTarget(r, recipe and recipe.output > 0 and recipe.output or nil, recipe)
+        B.BindTooltipTarget(r, recipe and recipe.output > 0 and recipe.output or nil, recipe, book.icon)
         r.text:SetText(recipe and recipe.name or "")
         r:SetShown(recipe ~= nil)
         r.selection:SetShown(selected ~= nil and recipe == selected)
@@ -426,7 +456,6 @@ local function createPage(frame)
         end)
         r:EnableMouseWheel(true)
         r:SetScript("OnMouseWheel", function(_, n) page(n > 0 and -1 or 1) end)
-        bindHover(r)
         panel.rows[i] = r
     end
     panel.prev = button(recipes, "<", 34, 23, function() page(-1) end)
@@ -463,7 +492,6 @@ local function createPage(frame)
     panel.output.text:SetPoint("TOPLEFT", 62, -8)
     panel.output.text:SetPoint("TOPRIGHT", -2, -8)
     panel.output:SetScript("OnClick", function(self) B.ShiftSearch(self.itemID, self.spellName) end)
-    bindHover(panel.output)
     panel.category = panel.output:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.category:SetPoint("TOPLEFT", panel.output.text, "BOTTOMLEFT", 0, -4)
     panel.category:SetPoint("TOPRIGHT", panel.output.text, "BOTTOMRIGHT", 0, -4)

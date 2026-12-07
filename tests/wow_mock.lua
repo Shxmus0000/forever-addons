@@ -153,6 +153,7 @@ function M:CreateTexture(_,layer,template,sublevel)
     local f=newFrame('Texture',nil,self);f.drawLayer=layer;f.drawSublevel=sublevel;return f
 end
 function M:SetTexture(value) self.texture=value end
+function M:GetTexture() return self.texture end
 function M:SetAtlas(value) self.atlas=value end
 function M:SetTexCoord(...) self.texCoords={...} end
 function M:CreateLine() return newFrame('Line',nil,self) end

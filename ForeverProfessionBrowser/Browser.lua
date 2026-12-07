@@ -14,6 +14,19 @@ function B.ItemName(id)
     return itemName(id) or ("Item " .. id)
 end
 
+function B.OutputLink(recipe)
+    local getOutput = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
+    if not getOutput then return end
+    local ok, output = pcall(getOutput, recipe.id)
+    if ok and type(output) == "table" and (not canaccesstable or canaccesstable(output)) then
+        local link, id = output.hyperlink, output.itemID
+        if (not canaccessallvalues or canaccessallvalues(link, id)) and type(link) == "string"
+            and (not id or id == recipe.output) and tonumber(link:match("item:(%d+)")) == recipe.output then
+            return link
+        end
+    end
+end
+
 local pendingSearch
 
 function B.FillAuctionSearch()
@@ -64,14 +77,19 @@ end
 
 -- Read the game's schematic when available, including reagent choices. The
 -- bundled spell data is also available with no active trade-skill source.
-function B.Materials(recipe)
-    local slots = {}
+local function recipeSchematic(recipe)
     local api = C_TradeSkillUI
-    local schematic
     if api and api.GetRecipeSchematic then
         local ok, data = pcall(api.GetRecipeSchematic, recipe.id, false)
-        if ok then schematic = data end
+        if ok and data and (not data.recipeID or data.recipeID == recipe.id) then
+            -- An unopened profession can return an empty schematic while item data loads.
+            if data.outputItemID or data.isRecraft or next(data.reagentSlotSchematics or {}) then return data end
+        end
     end
+end
+
+local function materialSlots(recipe, schematic)
+    local slots = {}
     for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
         local choices = {}
         for _, reagent in ipairs(slot.reagents or {}) do
@@ -79,7 +97,7 @@ function B.Materials(recipe)
         end
         local required = slot.required or slot.reagentType == Enum.CraftingReagentType.Basic
         slots[#slots + 1] = {choices=choices, count=slot.quantityRequired,
-            optional=not required, label=slot.slotInfo and slot.slotInfo.slotText}
+            variable=#(slot.variableQuantities or {}) > 0, optional=not required, label=slot.slotInfo and slot.slotInfo.slotText}
     end
     if #slots == 0 then
         for i = 1, #recipe.mats, 2 do
@@ -87,6 +105,73 @@ function B.Materials(recipe)
         end
     end
     return slots
+end
+
+function B.Materials(recipe)
+    return materialSlots(recipe, recipeSchematic(recipe))
+end
+
+local function auctionCraftCost(recipe, choices, price)
+    -- The catalogue stores exceptions to a fixed one-item yield. Zero means unknown or variable.
+    local schematic = recipeSchematic(recipe)
+    local outputCount = recipe.outputCount or 1
+    if schematic then
+        if schematic.isRecraft or schematic.quantityMin ~= schematic.quantityMax
+            or not next(schematic.reagentSlotSchematics or {}) then return end
+        if schematic.outputItemID then
+            if schematic.outputItemID ~= recipe.output then return end
+        elseif not B.OutputLink(recipe) then return end
+        outputCount = schematic.quantityMin
+    end
+    if not outputCount or outputCount <= 0 then return end
+    local slots = materialSlots(recipe, schematic)
+    local selected = {}
+    for i, slot in ipairs(slots) do
+        if slot.variable and not slot.optional then return end
+        local choice = choices and choices[i]
+        selected[i] = slot.choices[1]
+        if choice then
+            for _, id in ipairs(slot.choices) do
+                if id == choice then selected[i] = id; break end
+            end
+        end
+    end
+    -- Quote the combined quantity when several slots use the same item.
+    local needs = B.ShoppingMaterials(slots, selected, 1)
+    if not needs then return end
+    local total = 0
+    for id, count in pairs(needs) do
+        local cost = price(id, count)
+        if not cost then return end
+        total = total + cost
+    end
+    return total / outputCount
+end
+
+local recipesByOutput
+function B.TooltipCraftCost(id, recipe, choices, price)
+    if recipe then
+        if id == recipe.output then return auctionCraftCost(recipe, choices, price) end
+        return
+    end
+    if not recipesByOutput then
+        recipesByOutput = {}
+        for _, book in ipairs(B.books) do
+            for _, entry in ipairs(book.recipes) do
+                if entry.output > 0 then
+                    local recipes = recipesByOutput[entry.output] or {}
+                    recipes[entry.id] = entry
+                    recipesByOutput[entry.output] = recipes
+                end
+            end
+        end
+    end
+    local best
+    for _, entry in pairs(recipesByOutput[id] or {}) do
+        local cost = auctionCraftCost(entry, nil, price)
+        if cost and (not best or cost < best) then best = cost end
+    end
+    return best
 end
 
 -- Quote a full craft against the same depth and freshness rules Profit uses.
