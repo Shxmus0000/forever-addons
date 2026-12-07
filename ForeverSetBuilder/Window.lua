@@ -222,11 +222,12 @@ local function draw()
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
-    panel.planInfo={ctx=ctx,pref=pref,group=group,groupCount=groupCount(),set=set,profile=profile,weights=lists.context.weights,
+    panel.planInfo={ctx=ctx,pref=pref,mode=pref.mode,group=group,groupCount=groupCount(),set=set,state=planState,profile=profile,weights=lists.context.weights,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
     if panel.preview:IsShown() then panel.preview.render() end
+    if panel.savedSets:IsShown() then panel.savedSets.render() end
 end
 
 local function planContext(pref,class)
@@ -529,7 +530,9 @@ local function createPanel()
         local key=table.concat({class,s.profileID,s.mode,s.level},"/")
         pref.sets[key]={}
         for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
-        local state={ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={}}
+        local state={ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={},
+            stock=B.copyStock(s.stock),stockSet=not otherCharacter and B.stockSetID(s) or nil,
+            stockOrigin=otherCharacter and s.name or nil}
         for k,v in pairs(s.enchants) do state.enchants[k]=v end
         for k,v in pairs(s.done) do state.done[k]=v end
         local previous=not otherCharacter and pref.plans and pref.plans[key]

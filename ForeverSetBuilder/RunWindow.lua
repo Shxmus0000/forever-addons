@@ -148,14 +148,23 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         f:Show()
         selectTab("runs")
     end
-    f.runs=button(f,"Gear runs",8,8,100,"route",function() selectTab("runs") end)
-    f.enchants=button(f,"Enchants",110,8,100,"enchant",function() selectTab("enchants") end)
-    f.shopping=button(f,"Shopping",212,8,100,"shopping",function() selectTab("shopping") end)
-    f.crafting=button(f,"Use materials",388,8,155,"materials",function()
+    f.runs=button(f,"Gear runs",8,8,94,"route",function() selectTab("runs") end)
+    f.enchants=button(f,"Enchants",105,8,88,"enchant",function() selectTab("enchants") end)
+    f.shopping=button(f,"Shopping",196,8,93,"shopping",function() selectTab("shopping") end)
+    f.stock=button(f,"Consumables",292,8,118,"consumables",function() selectTab("stock") end)
+    f.editStock=button(f,"Choose quantities",416,8,155,"consumables",function()
+        parent.wizard.setStep(5)
+    end)
+    f.queueStock=button(f,"Add supplies to list",575,8,195,"shopping",function()
+        B.saveStock(f.info,true)
+        render()
+        f.summary:SetText("Updated the shopping list for "..B.stockOrder(f.info).name..".")
+    end)
+    f.crafting=button(f,"Use materials",416,8,155,"materials",function()
         f.info.state.buyFinished=not f.info.state.buyFinished
         render()
     end)
-    f.owned=button(f,"Use bag materials",549,8,221,"bags",function()
+    f.owned=button(f,"Use bag materials",575,8,195,"bags",function()
         f.info.state.useOwned=not f.info.state.useOwned
         render()
     end)
@@ -278,6 +287,10 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     f.next=button(f,"Next",102,414,90,"next",function() f.page=f.page+1; render() end)
     f.pageText=label(f,"GameFontHighlightSmall",207,421,120)
     f.profession=button(f,"Current professions",390,414,243,"profession",function() onProfession() end)
+    f.unlistStock=button(f,"Remove supplies from list",390,414,243,"remove",function()
+        B.removeStockOrder(f.info)
+        render()
+    end)
     f.savedSets=button(f,"Saved sets",278,414,107,"saved",function() parent.savedSets:Show() end)
     f.close=button(f,"Back to gear",645,414,130,"gear",function() f:Hide() end)
     label(f,"GameFontHighlightSmall",12,449,760,B.SuiteUI.colors.muted):SetText(
@@ -288,14 +301,33 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         local info=f.info
         local plan=B.runPlan(info.set,info.ctx,info.profile,info.mode,info.state)
         f.plan=plan
-        for _,tab in ipairs({"runs","enchants","shopping"}) do
+        for _,tab in ipairs({"runs","enchants","shopping","stock"}) do
             B.SuiteUI.selectButton(f[tab], f.tab == tab)
         end
+        local supplies=f.tab=="stock"
+        f.crafting:SetShown(not supplies)
+        f.owned:SetShown(not supplies)
+        f.editStock:SetShown(supplies)
+        f.queueStock:SetShown(supplies)
+        f.profession:SetShown(not supplies)
+        f.unlistStock:SetShown(supplies)
         local entries=plan[f.tab]
         local pages=math.max(1,math.ceil(#entries/4))
         f.page=math.max(1,math.min(pages,f.page))
         local summary=("Level %d • %s • %s\nPriced estimate %s • %d unpriced entries • %d Honor"):format(
             info.ctx.level,info.profile[1],info.mode,B.money(plan.subtotal),plan.unknown,plan.honor)
+        if supplies then
+            local order=B.stockOrder(info)
+            local queued=order and (order.listed or order.stockListed)
+            f.queueStock:SetEnabled(B.hasStockPurchases(info.state.stock) or (queued and B.hasStockPurchases(order.stock)) or false)
+            f.queueStock:SetText(queued and "Update shopping list" or "Add supplies to list")
+            f.unlistStock:SetEnabled(order and order.stockListed and not order.listed or false)
+            local owner=B.stockSet(info)
+            summary=(owner and ("Set • "..owner.name) or "Current plan").."\n"..
+                (#entries==0 and "Choose quantities to start a supply list." or
+                (info.ctx.foreign and "Preview • stock targets use the full quantity for this character." or
+                    "Stock targets subtract items already in your bags and bank."))
+        end
         local activeRoute
         f.crafting:SetText(info.state.buyFinished and "Buy finished crafts" or "Use craft materials")
         f.crafting.menuIcon:SetTexture(info.state.buyFinished and B.menuIcons.shopping or B.menuIcons.materials)
@@ -317,6 +349,12 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if f.tab=="runs" then text=entry.group.."\n"..text end
                 if entry.ammo then
                     text=("One stack • %d rounds\n%s"):format(B.ammoStack,entry.detail)
+                end
+                if supplies then
+                    local item=B.stockItems[entry.id]
+                    text=("%d target • %d %s%s\n%s"):format(entry.stockTarget,entry.stockNeed,
+                        item.quest and "to collect" or "to buy",info.ctx.foreign and "" or (" • "..entry.stockOwned.." owned"),
+                        item.quest and ("Quest reward • "..item.quest) or item.detail)
                 end
                 if f.tab=="shopping" then
                     text=("%d needed (%d total, %d owned) • %s%s\n%s"):format(entry.need,entry.quantity,
@@ -358,7 +396,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                     r.addAmmo:SetEnabled(listed or entry.purchase.need>0)
                 end
                 r.chooseAmmo:SetShown(entry.ammo and #entry.options>1)
-                r.action:SetShown(entry.key and not entry.ammo and f.tab~="shopping")
+                r.action:SetShown(entry.key and not entry.ammo and (f.tab=="runs" or f.tab=="enchants"))
                 r.action:SetText(entry.done and "Undo" or (f.tab=="enchants" and "Applied" or "Acquired"))
                 r.action.menuIcon:SetTexture(entry.done and B.menuIcons.reset or B.menuIcons.apply)
                 r.nextEnchant:SetShown(f.tab=="enchants" and entry.enchant and #entry.options>1)

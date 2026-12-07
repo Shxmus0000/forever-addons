@@ -22,6 +22,10 @@ Winning a gear roll or picking up a matching item automatically checks off its s
 
 Open **Consumables** from the gear page or choose **5 Consumables** in Setup. Choose a category to compare health and mana potions, combat potions, elixirs, flasks, Well Fed food, scrolls, weapon buffs and other temporary buffs. Each row shows the item, planning level and effect. Hover for the native item tooltip or Shift-click to search an open auction house.
 
+Enter the number of individual items you want to keep, then press **Enter** or click **Set**. A target of **0** removes the item. **Selected supplies** shows all your choices. Use **Save set…** for a new set or **Save to set** to update the quantities on a loaded set.
+
+Open **Gear runs + costs → Consumables** to see your targets, owned quantities and shortages. **Add supplies to list** queues the finished items in Set Builder and shows them in Forever Profit when installed. You can queue a draft before naming it. Listing several sets combines their targets and counts your bags and bank once. A preview for another character requests the full target. Pickup-only rewards show their quest and the quantity to collect.
+
 Recovery potions are ordered by the amount restored. Buffs use the selected build’s stat weights while active. A row is an individual option. Buff duration, cooldowns and stacking rules matter when deciding which to use together. Weapon buffs use the weapons in the planned set. For pickup-only quest rewards, the planning level includes the minimum quest level.
 
 ## Equipped BiS score
@@ -135,7 +139,7 @@ The summary shows the subtotal of priced entries and the number of unpriced entr
 
 Manual prices take priority. With Forever Profit loaded, the planner can read its manual estimates and complete Auction House observations for the same region, realm and faction. Observations must meet its freshness limit and be at most six hours old. These are unit-price estimates. Stock and the cost of buying the full quantity can differ. Random-suffix gear requires a specific manual estimate.
 
-Base vendor prices and libram turn-in fees come from reference data. Confirm discounts, stock and extra tokens in game. Unrecorded PvP costs remain unpriced. The estimate covers listed gear and permanent upgrades. Travel, training, formula purchases, ammunition, consumable buffs and repeated farming require additional budgeting.
+Base vendor prices and libram turn-in fees come from reference data. Confirm discounts, stock and extra tokens in game. Unrecorded PvP costs remain unpriced. The estimate includes listed gear, permanent upgrades and selected consumables that still need purchasing and have a known price. Allow separately for travel, training, formula purchases and repeated farming.
 
 The enchant snapshot has incomplete coverage for profession-exclusive upgrades and newer content. Necklace enchant unlocks below level 60 remain unverified and are excluded below that level. The catalogue is not a guarantee of absolute best-in-slot gear: stat caps, effect stacking, unmodeled talent/gear interactions and many situational effects are not simulated.
 

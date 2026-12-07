@@ -36,9 +36,9 @@ local function plannerGroups(groups)
         result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,
             professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
         for key,state in pairs(pref.plans or {}) do
-            if state.ammoID then
+            if state.ammoID or (type(state.stock)=="table" and next(state.stock)) then
                 result[group].plans=result[group].plans or {}
-                result[group].plans[key]={ammoID=state.ammoID}
+                result[group].plans[key]={ammoID=state.ammoID,stock=B.copyStock(state.stock)}
             end
         end
     end
@@ -157,13 +157,18 @@ function B.snapshotSet(info,name)
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
     snap.ammoID=info.state.ammoID
+    snap.stock,snap.stockForeign,snap.stockReserved=B.copyStock(info.state.stock),info.ctx.foreign,{}
     snap.enchants,snap.done={},{}
     for key,done in pairs(info.state.done or {}) do if done then snap.done[key]=true end end
     local plan=B.runPlan(info.set,info.ctx,info.profile,info.mode,info.state)
     for _,r in ipairs(plan.shopping) do
         if r.kind=="vendor" or r.kind=="purchase" or r.kind=="material" then
-            if r.need>0 then
-                snap.purchases[r.key]={id=r.id,title=r.title,icon=r.icon,variant=r.variant,bonusID=r.bonusID,detail=r.detail,quantity=r.buyQuantity or r.need,
+            local need=r.need-(r.stockNeed or 0)
+            if B.stockItems[r.id] and r.owned>(r.stockOwned or 0) then
+                snap.stockReserved[r.id]=r.owned-(r.stockOwned or 0)
+            end
+            if need>0 then
+                snap.purchases[r.key]={id=r.id,title=r.title,icon=r.icon,variant=r.variant,bonusID=r.bonusID,detail=r.detail,quantity=r.buyQuantity or need,
                     vendor=r.kind=="vendor"}
             end
         end
@@ -215,8 +220,41 @@ function B.snapshotSet(info,name)
     return snap
 end
 
-local function combined(selected)
+function B.stockSetID(set)
+    if not set.stockID then
+        local db=ForeverSetBuilderDB
+        db.nextStockID=(db.nextStockID or 0)+1
+        set.stockID=db.nextStockID
+    end
+    return set.stockID
+end
+
+function B.stockSet(info)
+    local id=info.state.stockSet
+    if id then
+        for _,set in ipairs(savedSets()) do if set.stockID==id then return set end end
+    end
+end
+
+-- Draft orders survive re-opening a class preview. A named set owns its order after saving.
+local function draftKey(info)
+    return table.concat({info.ctx.class,info.group,info.profile[1],info.mode,
+        info.ctx.planning and info.ctx.level or "current",info.ctx.owner or "",info.state.stockOrigin or ""},"/")
+end
+
+local function draftOrders()
+    local db=ForeverSetBuilderDB
+    db.stockDrafts=db.stockDrafts or {}
+    return db.stockDrafts
+end
+
+function B.stockOrder(info)
+    return B.stockSet(info) or draftOrders()[draftKey(info)]
+end
+
+local function combined(selected,otherOwner)
     local byKey,rows={},{}
+    local inventoryCredit,reserved={},{}
     local function include(key,purchase,owner,restock)
         local r=byKey[key]
         if not r then
@@ -234,18 +272,46 @@ local function combined(selected)
             r.quantity=r.quantity+purchase.quantity
             r.remaining=r.remaining+need
         end
-        r.sets[#r.sets+1]=owner
+        if r.sets[#r.sets]~=owner then r.sets[#r.sets+1]=owner end
+    end
+    local function includeStock(order,owner)
+        for id,target in pairs(B.copyStock(order.stock)) do
+            local item=B.stockItems[id]
+            if not item.quest then
+                local key=B.priceKey(id)
+                local bought=order.stockBought and order.stockBought[id]
+                include(key,{id=id,title=item.name,icon=item.icon,detail=item.detail,quantity=target,bought=bought},owner)
+                byKey[key].stock=true
+                if not otherOwner and not order.stockForeign then
+                    if bought then reserved[id]=(reserved[id] or 0)+target
+                    else inventoryCredit[id]=(inventoryCredit[id] or 0)+target end
+                end
+            end
+        end
     end
     for _,set in ipairs(selected and {selected} or savedSets()) do
         if selected or set.listed then
             for key,purchase in pairs(set.purchases) do include(key,purchase,set.name) end
+            for id,count in pairs(set.stockReserved or {}) do reserved[id]=(reserved[id] or 0)+count end
         end
+        if selected or set.listed or set.stockListed then includeStock(set,set.name) end
     end
     if not selected then
+        for _,order in pairs(ForeverSetBuilderDB.stockDrafts or {}) do includeStock(order,order.name) end
         for key,purchase in pairs(ForeverSetBuilderDB.ammoShopping or {}) do
             include(key,purchase,"Ammunition",true)
         end
     end
+    -- Allocate stock in bags and bank once across all locally queued sets. Gear
+    -- materials already credited by the saved budget have first claim on it.
+    for id,n in pairs(inventoryCredit) do
+        local owned=C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id,true) or 0
+        local credit=math.min(n,math.max(0,owned-(reserved[id] or 0)))
+        local row=byKey[B.priceKey(id)]
+        row.remaining=row.remaining-credit
+        row.covered=credit==row.quantity
+    end
+    for i=#rows,1,-1 do if rows[i].covered then table.remove(rows,i) end end
     table.sort(rows,function(a,b)
         if (a.remaining>0)~=(b.remaining>0) then return a.remaining>0 end
         if a.title~=b.title then return a.title<b.title end
@@ -257,6 +323,30 @@ end
 local function changed()
     if B.savedWindow and B.savedWindow:IsVisible() then B.savedWindow.render() end
     if ForeverProfitSetShopping then ForeverProfitSetShopping.Refresh() end
+end
+
+function B.saveStock(info,queue)
+    local order=B.stockSet(info)
+    if not order then
+        if not queue then return end
+        local key=draftKey(info)
+        order=draftOrders()[key] or {name=("Level %d %s %s supplies"):format(info.ctx.level,info.profile[1],info.mode)}
+        draftOrders()[key]=order
+    end
+    local targets=B.copyStock(info.state.stock)
+    order.stockBought=order.stockBought or {}
+    for id in pairs(order.stockBought) do
+        if targets[id]~=(order.stock or {})[id] then order.stockBought[id]=nil end
+    end
+    order.stock,order.stockForeign=targets,info.ctx.foreign
+    if queue and not order.listed then order.stockListed=true end
+    changed()
+end
+
+function B.removeStockOrder(info)
+    local set=B.stockSet(info)
+    if set then set.stockListed,set.stockBought=nil,nil else draftOrders()[draftKey(info)]=nil end
+    changed()
 end
 
 function B.toggleAmmoPurchase(purchase)
@@ -276,6 +366,20 @@ local function mark(key,bought,selected)
     for _,set in ipairs(savedSets()) do
         if ((selected and set==selected) or (not selected and set.listed)) and set.purchases[key] then
             set.purchases[key].bought=bought
+        end
+    end
+    local id=tonumber(key:match("^item:(%d+)$"))
+    if id and B.stockItems[id] then
+        local function markStock(order)
+            if order.stock and order.stock[id] then
+                order.stockBought=order.stockBought or {}
+                order.stockBought[id]=bought or nil
+            end
+        end
+        if selected then markStock(selected)
+        else
+            for _,s in ipairs(savedSets()) do if s.listed or s.stockListed then markStock(s) end end
+            for _,draft in pairs(ForeverSetBuilderDB.stockDrafts or {}) do markStock(draft) end
         end
     end
     local direct=not selected and ForeverSetBuilderDB.ammoShopping and ForeverSetBuilderDB.ammoShopping[key]
@@ -302,19 +406,34 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.message=label(f,"GameFontHighlightSmall",12,444,758,B.SuiteUI.colors.muted)
     local function save()
         local info=parent.runWindow.info
-        if not info or not next(info.set) then f.message:SetText("Choose gear before saving a set."); return end
+        if not info or (not next(info.set) and not next(B.copyStock(info.state.stock))) then
+            f.message:SetText("Choose gear or supplies before saving a set."); return
+        end
         local sets=savedSets()
         local name=f.name:GetText():match("^%s*(.-)%s*$")
         if name=="" then name=("Level %d %s %s"):format(info.ctx.level,info.profile[1],info.mode) end
         for _,set in ipairs(sets) do
             if set.name==name then f.message:SetText("That name is already saved. Enter a new set name."); return end
         end
-        sets[#sets+1]=B.snapshotSet(info,name)
+        local snapshot=B.snapshotSet(info,name)
+        if not B.stockSet(info) then
+            local drafts,key=draftOrders(),draftKey(info)
+            local draft=drafts[key]
+            if draft then
+                snapshot.stockListed,snapshot.stockBought=draft.stockListed,{}
+                for id,bought in pairs(draft.stockBought or {}) do
+                    if draft.stock[id]==snapshot.stock[id] then snapshot.stockBought[id]=bought end
+                end
+                drafts[key]=nil
+            end
+        end
+        info.state.stockSet=B.stockSetID(snapshot)
+        sets[#sets+1]=snapshot
         entries=visibleSets(info.ctx.class)
         for i,record in ipairs(entries) do if record.set==sets[#sets] then index=i; break end end
         page,shopping,confirmDelete=1,false,false
         f.name:ClearFocus(); f.name:SetText(""); changed()
-        f.message:SetText("Saved "..name..". Choose Add to shopping list to queue its purchases.")
+        f.message:SetText("Saved "..name..(snapshot.stockListed and " with its queued supplies." or ". Choose Add to shopping list to queue its purchases."))
     end
     f.save=button(f,"Save current set",338,8,148,"saved",save)
     f.name:SetScript("OnEnterPressed",save)
@@ -332,7 +451,12 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.title:SetWordWrap(false)
     f.list=button(f,"Add to shopping list",560,50,214,"shopping",function()
         local s=selected()
-        if s and entries[index].localIndex then s.listed=not s.listed; shopping,page=true,1; changed() end
+        if s and entries[index].localIndex then
+            s.listed=not s.listed
+            s.stockListed=nil
+            shopping,page=true,1
+            changed()
+        end
     end)
     f.gear=button(f,"Saved gear",12,85,125,"gear",function() shopping,page=false,1; f.render() end)
     f.shop=button(f,"Purchases",143,85,125,"shopping",function() shopping,page=true,1; f.render() end)
@@ -386,7 +510,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.title:SetText(s and (s.name..(record.owner and " • "..record.owner or "")) or "No saved sets for this class")
         f.subtitle:SetText(s and ("Level %d • %s • %s"):format(s.level,s.role,s.mode) or "Save the currently planned gear and enchants above.")
         f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#entries)
-        f.list:SetEnabled(own and next(s.purchases)~=nil or false)
+        f.list:SetEnabled(own and (s.listed or next(s.purchases) or B.hasStockPurchases(s.stock)) and true or false)
         f.list:SetText(s and s.listed and "Remove from shopping list" or "Add to shopping list")
         f.list.menuIcon:SetTexture(s and s.listed and B.menuIcons.remove or B.menuIcons.shopping)
         f.profit:SetShown(ForeverProfitSetShopping~=nil)
@@ -394,7 +518,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         f.delete:SetEnabled(own or false); f.delete:SetText(confirmDelete and "Confirm delete" or "Delete set")
         B.SuiteUI.selectButton(f.gear,not shopping); B.SuiteUI.selectButton(f.shop,shopping==true)
         B.SuiteUI.selectButton(f.all,shopping=="all")
-        local rows=shopping=="all" and combined() or (s and (shopping and combined(s) or s.pieces) or {})
+        local rows=shopping=="all" and combined() or (s and (shopping and combined(s,record.owner~=nil) or s.pieces) or {})
         if shopping=="all" then
             f.title:SetText("Shopping list")
             f.subtitle:SetText(#rows>0 and "Queued purchases for this character" or "No queued purchases")
@@ -422,6 +546,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
                 if enchant and detail:sub(1,#enchant.name)==enchant.name then
                     detail=B.enchantLabel(enchant)..detail:sub(#enchant.name+1)
                 end
+                if e.stock then detail=("%d to buy • %s"):format(e.remaining,detail) end
                 r.detail:SetText(detail)
                 r.mark:SetShown(shopping=="all" or (shopping and own)); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
                 r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)

@@ -48,6 +48,7 @@ local function recommendations()
     return table.concat(result,"\n")
 end
 local native=recommendations()
+panel.planInfo.state.stock={[3385]=11}
 local book=panel.savedSets
 Click(panel.savedButton)
 book.name:SetText("Hunter kit"); Click(book.save)
@@ -93,6 +94,7 @@ ForeverSetBuilderAccountDB["Second-Hunter"]=nil
 MenuUtil=nil
 assert(panel.planInfo.ctx.class=="HUNTER" and panel.planInfo.ctx.foreign and panel.runWindow.info.set[18])
 local target=panel.runWindow.info
+assert(target.state.stock[3385]==11 and target.state.stock~=hunter.stock,"independent Hunter supply preview on Rogue")
 assert(target.ctx.level==19 and target.ctx.currentLevel==25 and target.ctx.legacy==5 and target.ctx.filter=="PvE")
 assert(target.profileID==1 and target.mode=="PvP" and target.ctx.race==8 and target.ctx.faction=="A")
 assert(B.skillRank(target.ctx,202)==150 and B.currentLootPlan()==rogue)
@@ -113,6 +115,12 @@ assert(book.rows[1].entry and not book.rows[1].mark:IsShown() and #ForeverSetBui
 Click(book.load)
 local info=panel.runWindow.info
 assert(info.ctx.class=="HUNTER" and info.ctx.race==8 and B.currentLootPlan()==rogue)
+assert(info.state.stock[3385]==11 and not B.stockSet(info),"foreign saved gear loads its own supply targets")
+info.state.stock[3385]=7
+B.saveStock(info,true)
+local foreignOrder=ForeverSetBuilderShopping.Rows()[1]
+assert(foreignOrder.id==3385 and foreignOrder.remaining==7 and hunter.stock[3385]==11,"queue locally without changing the Hunter's set")
+B.removeStockOrder(info)
 for _,piece in ipairs(hunter.pieces) do
     assert(info.set[piece.slot] and info.set[piece.slot].item.id==piece.id,"Lost saved piece "..piece.title)
 end

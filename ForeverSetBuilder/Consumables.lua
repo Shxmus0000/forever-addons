@@ -1,10 +1,36 @@
 local _, B = ...
 
+B.stockItems={}
+for _,items in pairs(B.consumables) do
+    for _,item in ipairs(items) do B.stockItems[item.id]=item end
+end
+
+local function validQuantity(n)
+    return type(n)=="number" and n>=0 and n<=999999 and n==math.floor(n)
+end
+
+function B.copyStock(targets)
+    local stock={}
+    if type(targets)=="table" then
+        for id,n in pairs(targets) do
+            if B.stockItems[id] and validQuantity(n) and n>0 then stock[id]=n end
+        end
+    end
+    return stock
+end
+
+function B.hasStockPurchases(targets)
+    for id in pairs(B.copyStock(targets)) do
+        if not B.stockItems[id].quest then return true end
+    end
+    return false
+end
+
 local sections={
     {"Health","Health potions",134829}, {"Mana","Mana potions",134850},
     {"Combat","Combat potions",134838}, {"Elixirs","Elixirs",134836}, {"Flasks","Flasks",134821},
     {"Food","Well Fed food",134021}, {"Scrolls","Scrolls",134938},
-    {"Weapon","Weapon buffs",135251}, {"Other","Other buffs",134812},
+    {"Weapon","Weapon buffs",135251}, {"Other","Other buffs",134812}, {"Stock","Selected supplies",133633},
 }
 
 -- SpellEquippedItems restrictions for temporary imbues in the Forever client.
@@ -72,7 +98,7 @@ local function hover(row)
     tip:Show()
 end
 
-function B.createConsumables(parent,label,button,surface,read)
+function B.createConsumables(parent,label,button,surface,read,openSave)
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOPLEFT",parent,"TOPLEFT",0,-112)
     f:SetSize(786,366)
@@ -90,16 +116,50 @@ function B.createConsumables(parent,label,button,surface,read)
         b.menuIcon:SetTexture(section[3])
         f.categories[key]=b
     end
+    f.save=button(f,"Save to set",18,333,151,"saved",function()
+        local plan=read()
+        if not plan then return end
+        local set=B.stockSet(plan)
+        if set then
+            B.saveStock(plan)
+            f.note:SetText("Saved quantities to "..set.name..".")
+        else openSave() end
+    end)
     for i=1,count do
         local row=CreateFrame("Button",nil,f,"BackdropTemplate")
         row:SetPoint("TOPLEFT",f,"TOPLEFT",181,-(5+(i-1)*42))
         row:SetSize(585,40)
         surface(row,"row")
         row.icon=B.SuiteUI.icon(row,nil,30,6,-5)
-        row.name=label(row,"GameFontHighlight",45,4,449)
-        row.detail=label(row,"GameFontHighlightSmall",45,22,520,B.SuiteUI.colors.muted)
-        row.level=label(row,"GameFontNormalSmall",500,6,76)
+        row.name=label(row,"GameFontHighlight",45,4,318)
+        row.name:SetWordWrap(false)
+        row.detail=label(row,"GameFontHighlightSmall",45,22,381,B.SuiteUI.colors.muted)
+        row.level=label(row,"GameFontNormalSmall",365,6,52)
         row.level:SetJustifyH("RIGHT")
+        row.qty=CreateFrame("EditBox",nil,row,"InputBoxTemplate")
+        row.qty:SetPoint("LEFT",row,"LEFT",435,0)
+        row.qty:SetSize(55,24)
+        row.qty:SetAutoFocus(false)
+        local function apply()
+            local plan=read()
+            if not plan or not row.item or row.state~=plan.state then return end
+            local text=row.qty:GetText()
+            local n=text:match("^%d+$") and tonumber(text)
+            if not validQuantity(n) then
+                f.note:SetText("Enter a whole number from 0 to 999999. Zero removes the item.")
+                return
+            end
+            plan.state.stock=plan.state.stock or {}
+            plan.state.stock[row.item.id]=n>0 and n or nil
+            row.qty:ClearFocus()
+            f.render()
+        end
+        row.apply=button(row,"Set",506,8,70,"apply",apply)
+        row.qty:SetScript("OnEnterPressed",apply)
+        row.qty:SetScript("OnEscapePressed",function()
+            row.qty:ClearFocus()
+            f.render()
+        end)
         row:SetScript("OnEnter",hover)
         row:SetScript("OnLeave",B.SuiteUI.hideTooltip)
         row:SetScript("OnClick",function()
@@ -123,22 +183,34 @@ function B.createConsumables(parent,label,button,surface,read)
         f.categories.Mana:SetEnabled(mana)
         if category=="Mana" and not mana then category="Health" end
         for key,b in pairs(f.categories) do B.SuiteUI.selectButton(b,key==category) end
-        local options=B.consumableOptions(category,plan)
+        local options
+        if category=="Stock" then
+            options={}
+            for id in pairs(B.copyStock(plan.state.stock)) do options[#options+1]={item=B.stockItems[id]} end
+            table.sort(options,function(a,b) return a.item.name<b.item.name end)
+        else options=B.consumableOptions(category,plan) end
+        local owner=B.stockSet(plan)
+        f.save:SetText(owner and "Save to set" or "Save set…")
         local pages=math.max(1,math.ceil(#options/count))
         page=math.max(1,math.min(pages,page))
         f.page:SetText(("Page %d of %d"):format(page,pages))
         f.previous:SetEnabled(page>1)
         f.next:SetEnabled(page<pages)
-        f.note:SetText(notes[category] or "Ordered by stat benefit for this build while the effect is active.")
+        f.note:SetText(category=="Stock" and (owner and "Editing supplies for "..owner.name or "Save these quantities with the current set.")
+            or (notes[category] or "Ordered by stat benefit while active."))
         f.empty:SetText("No eligible "..(category=="Weapon" and "weapon buff for the planned weapons." or "items for this build at this level."))
+        if category=="Stock" then f.empty:SetText("Choose an item and set a stock quantity to add it here.") end
         f.empty:SetShown(#options==0)
         for i,row in ipairs(f.rows) do
             local option=options[(page-1)*count+i]
             local item=option and option.item
             if row.item~=item then B.SuiteUI.hideTooltip(row) end
-            row.item=item
+            local rebound=row.item~=item or row.state~=plan.state
+            if rebound then row.qty:ClearFocus() end
+            row.item,row.state=item,plan.state
             row:SetShown(item~=nil)
             if item then
+                if rebound or not row.qty:HasFocus() then row.qty:SetText(tostring((plan.state.stock or {})[item.id] or 0)) end
                 row.icon:SetTexture(B.itemIcon(item.id,item.icon))
                 row.name:SetText(item.name)
                 row.detail:SetText(item.detail)

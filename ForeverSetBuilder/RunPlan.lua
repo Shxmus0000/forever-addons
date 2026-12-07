@@ -75,7 +75,7 @@ end
 function B.runPlan(set,ctx,profile,mode,state)
     state.done=state.done or {}
     state.enchants=state.enchants or {}
-    local plan={runs={},enchants={},shopping={},subtotal=0,unknown=0,honor=0}
+    local plan={runs={},enchants={},shopping={},stock={},subtotal=0,unknown=0,honor=0}
     local demands={}
     local function add(key,id,name,quantity,detail,kind,fixed,variant,bonusID)
         local r=demands[key]
@@ -217,14 +217,27 @@ function B.runPlan(set,ctx,profile,mode,state)
         table.insert(plan.runs,1,entry)
         plan.ammo=entry
     end
+    for id,target in pairs(B.copyStock(state.stock)) do
+        local item=B.stockItems[id]
+        local detail=item.quest and ("Quest reward • "..item.quest) or "Buy the finished consumable"
+        local r=add(B.priceKey(id),id,item.name,target,detail,item.quest and "collect" or "purchase")
+        r.title,r.icon,r.stockTarget=item.name,item.icon,target
+        plan.stock[#plan.stock+1]=r
+    end
+    table.sort(plan.stock,function(a,b) return a.title<b.title end)
     for _,r in pairs(demands) do
         local owned=0
-        if state.useOwned and not ctx.foreign and r.id and (r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
+        if (state.useOwned or r.stockTarget) and not ctx.foreign and r.id and (r.stockTarget or r.kind=="material" or r.kind=="purchase" or r.kind=="vendor") and not r.variant then
             owned=C_Item and C_Item.GetItemCount and C_Item.GetItemCount(r.id,true) or 0
             if r.kind~="material" then owned=math.max(0,owned-(acquired[r.id] or 0)) end
         end
-        r.owned=math.min(owned,r.quantity)
-        r.need=math.max(0,r.quantity-r.owned)
+        if r.stockTarget then
+            r.stockOwned=math.min(r.stockTarget,owned)
+            r.stockNeed=r.stockTarget-r.stockOwned
+        end
+        local stockOwned=r.stockOwned or 0
+        r.owned=stockOwned+(state.useOwned and math.min(owned-stockOwned,r.quantity-(r.stockTarget or 0)) or 0)
+        r.need=r.quantity-r.owned
         if r.packSize then r.buyQuantity=math.ceil(r.need/r.packSize)*r.packSize end
         if r.kind=="currency" or r.kind=="collect" or r.kind=="prerequisite" then
             r.priceLabel=r.kind=="currency" and "Earn in game" or "Collect in game"
