@@ -2,7 +2,7 @@
 ## Title: Forever Ruleset
 ## Notes: Shows known character rulesets on player tooltips.
 ## Author: Shamus
-## Version: 1.1.0
+## Version: 1.2.0
 ## X-Curse-Project-ID: 1857469
 ## SavedVariablesPerCharacter: ForeverRulesetDB
 ## IconTexture: Interface\AddOns\ForeverRuleset\Media\Logo

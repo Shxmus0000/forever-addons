@@ -45,24 +45,24 @@ local function detectHome()
     return "normal"
 end
 
-local strength = {world = 1, peer = 2, group = 3}
-local function remember(name, rule, source)
+local strength = {world = 1, peer = 2, group = 3, presence = 3}
+local function remember(entries, name, rule, source)
     if not name or not labels[rule] then return end
     local now = time()
-    local previous = db.known[name]
+    local previous = entries[name]
     if previous and previous.at + ttl >= now then
         if strength[previous.source] > strength[source] then return end
         if previous.rule == rule and previous.source == source and previous.at + 300 > now then return end
     end
     if not previous then
         local count, oldest, oldestTime = 0, nil, math.huge
-        for key, entry in pairs(db.known) do
+        for key, entry in pairs(entries) do
             count = count + 1
             if entry.at < oldestTime then oldest, oldestTime = key, entry.at end
         end
-        if count >= cap then db.known[oldest] = nil end
+        if count >= cap then entries[oldest] = nil end
     end
-    db.known[name] = {rule = rule, at = now, source = source}
+    entries[name] = {rule = rule, at = now, source = source}
 end
 
 function R.home()
@@ -70,8 +70,9 @@ function R.home()
 end
 
 local function forgetInferences()
+    db.guilds = {}
     for name, entry in pairs(db.known) do
-        if entry.source ~= "peer" then db.known[name] = nil end
+        if entry.source ~= "peer" and entry.source ~= "presence" then db.known[name] = nil end
     end
 end
 
@@ -94,19 +95,69 @@ end
 local function collectGroup()
     local home = R.home()
     if home and homeParty() then
-        roster(function(_, name) remember(name, home, "group") end)
+        roster(function(_, name) remember(db.known, name, home, "group") end)
     end
 end
 
-local function observeNearby(unit)
-    local home = R.home()
-    if not home or not openWorld() or not unit or not UnitIsPlayer or public(UnitIsPlayer(unit)) ~= true then return end
+local function unitGuild(unit)
+    if not GetGuildInfo then return end
+    local ok, guild = pcall(GetGuildInfo, unit)
+    guild = public(guild)
+    if ok and type(guild) == "string" and guild ~= "" and guild ~= UNKNOWN then return guild end
+end
+
+local function phase(unit)
+    if not UnitPhaseReason then return false end
+    local ok, reason = pcall(UnitPhaseReason, unit)
+    if not ok or (issecretvalue and issecretvalue(reason)) then return false end
+    return true, reason
+end
+
+local function recordSighting(unit, name, home, phaseReadable, reason)
+    if not home or reason ~= nil or not openWorld() then return end
     if InCombatLockdown and InCombatLockdown() then return end
-    if not UnitCanCooperate or public(UnitCanCooperate("player", unit)) ~= true then return end
-    -- A friendly player actually within trade range in the ordinary open world.
-    -- Keep this weaker evidence visibly separate from group membership.
-    if not CheckInteractDistance or public(CheckInteractDistance(unit, 2)) ~= true then return end
-    remember(characterName(unit), home, "world")
+    if UnitPhaseReason and not phaseReadable then return end
+    if phaseReadable and UnitIsVisible then
+        if public(UnitIsVisible(unit)) ~= true then return end
+    else
+        -- Older API combinations can still establish a friendly sighting at trade range.
+        if not UnitCanCooperate or public(UnitCanCooperate("player", unit)) ~= true then return end
+        if not CheckInteractDistance or public(CheckInteractDistance(unit, 2)) ~= true then return end
+    end
+    remember(db.known, name, home, "world")
+    remember(db.guilds, unitGuild(unit), home, "world")
+    return true
+end
+
+local function observeNearby(unit)
+    unit = public(unit)
+    if not unit or not UnitIsPlayer or public(UnitIsPlayer(unit)) ~= true then return end
+    local name = characterName(unit)
+    if name then recordSighting(unit, name, R.home(), phase(unit)) end
+end
+
+local presenceRules = {normal = "normal", pve = "normal", pvp = "pvp", rp = "rp", roleplay = "rp",
+    roleplaying = "rp", rppvp = "rppvp", roleplaypvp = "rppvp", roleplayingpvp = "rppvp", hardcore = "hardcore"}
+
+local function friendRuleset(guid)
+    if not guid or not C_BattleNet or not C_BattleNet.GetGameAccountInfoByGUID then return end
+    local ok, info = pcall(C_BattleNet.GetGameAccountInfoByGUID, guid)
+    info = public(info)
+    if not ok or type(info) ~= "table" or (canaccesstable and not canaccesstable(info)) then return end
+    if public(info.clientProgram) ~= "WoW" or public(info.isOnline) ~= true then return end
+    local project = public(info.wowProjectID)
+    if project and project ~= 0 and project ~= WOW_PROJECT_ID then return end
+    local accountGuid = info.playerGuid
+    if issecretvalue and issecretvalue(accountGuid) then return end
+    if accountGuid and accountGuid ~= guid then return end
+    local status = public(info.richPresence)
+    if type(status) ~= "string" then return end
+    -- Battle.net formats Forever status as product, ruleset, and an optional zone.
+    status = status:gsub(" · ", " - ")
+    local product, details = status:match("^(.-) %- (.+)$")
+    if product ~= "Forever" and product ~= "WoW: Forever" and product ~= "World of Warcraft: Forever" then return end
+    local label = details:match("^(.-) %- ") or details
+    return presenceRules[label:lower():gsub("[%s%-]", ""):gsub("‑", "")]
 end
 
 function R.forUnit(unit)
@@ -114,30 +165,46 @@ function R.forUnit(unit)
     local home = R.home()
     if UnitIsUnit and public(UnitIsUnit(unit, "player")) == true then return home, "self" end
     local name = characterName(unit)
-    -- Blizzard reports why a unit is phased. No reason is a normal result in a mixed battleground.
+    local phaseReadable, reason = phase(unit)
     local mismatch = Enum and Enum.PhaseReason and Enum.PhaseReason.RuleSet
-    if UnitPhaseReason and mismatch ~= nil then
-        local ok, reason = pcall(UnitPhaseReason, unit)
-        if ok and public(reason) == mismatch then
+    local different = mismatch ~= nil and reason == mismatch
+    local guid = UnitGUID and public(UnitGUID(unit))
+    local friend = friendRuleset(guid)
+    if different then
+        local guild = unitGuild(unit)
+        if guild then db.guilds[guild] = nil end
+        if not friend or friend == home then
             local previous = db.known[name]
-            if previous and previous.rule == home then db.known[name] = nil end
+            if not friend and previous and home and previous.rule ~= home and previous.at + ttl >= time() then
+                return previous.rule, previous.source
+            end
+            if name then db.known[name] = nil end
             return nil, "mismatch"
         end
     end
+    if friend then
+        remember(db.known, name, friend, "presence")
+        return friend, "presence"
+    end
+    local relation
     if UnitIsInMyGuild and public(UnitIsInMyGuild(unit)) == true then
-        remember(name, home, "group")
-        return home, "guild"
+        relation = "guild"
+    elseif guid and LE_PARTY_CATEGORY_HOME and C_PartyInfo and C_PartyInfo.IsGUIDInGroup
+        and public(C_PartyInfo.IsGUIDInGroup(guid, LE_PARTY_CATEGORY_HOME)) == true then
+        relation = "premade"
     end
-    if LE_PARTY_CATEGORY_HOME and UnitGUID and C_PartyInfo and C_PartyInfo.IsGUIDInGroup then
-        local guid = public(UnitGUID(unit))
-        if guid and public(C_PartyInfo.IsGUIDInGroup(guid, LE_PARTY_CATEGORY_HOME)) == true then
-            remember(name, home, "group")
-            return home, "premade"
-        end
+    if relation and home then
+        remember(db.known, name, home, "group")
+        return home, relation
     end
-    if not name then return end
+    if not name and not guid then return nil, relation end
+    local seen = recordSighting(unit, name, home, phaseReadable, reason)
     local entry = db.known[name]
     if entry and entry.at + ttl >= time() then return entry.rule, entry.source end
+    if seen then return home, "world" end
+    if relation then return nil, relation end
+    local guildEntry = db.guilds[unitGuild(unit)]
+    if guildEntry and guildEntry.at + ttl >= time() then return guildEntry.rule, "seenGuild" end
 end
 
 local function channel()
@@ -191,7 +258,7 @@ local function receive(tag, msg, distribution, sender)
         end
         if (sender == name or (type(formatted) == "string" and formatted:sub(1, #name + 1) == name .. "-" and sender == formatted))
             and (not UnitIsUnit or public(UnitIsUnit(unit, "player")) == false) then
-            remember(name, msg, "peer")
+            remember(db.known, name, msg, "peer")
             if request then schedule(true) end
         end
     end)
@@ -200,14 +267,16 @@ end
 local function init()
     if type(ForeverRulesetDB) ~= "table" then ForeverRulesetDB = {} end
     db = ForeverRulesetDB
-    if type(db.known) ~= "table" then db.known = {} end
     if not labels[db.home] then db.home = nil end
     if not labels[db.override] then db.override = nil end
     local now = time()
-    for name, entry in pairs(db.known) do
-        if type(name) ~= "string" or type(entry) ~= "table" or not labels[entry.rule]
-            or not strength[entry.source]
-            or type(entry.at) ~= "number" or entry.at > now or entry.at + ttl < now then db.known[name] = nil end
+    for _, key in ipairs({"known", "guilds"}) do
+        if type(db[key]) ~= "table" then db[key] = {} end
+        for name, entry in pairs(db[key]) do
+            if type(name) ~= "string" or type(entry) ~= "table" or not labels[entry.rule]
+                or not strength[entry.source] or (key == "guilds" and entry.source ~= "world")
+                or type(entry.at) ~= "number" or entry.at > now or entry.at + ttl < now then db[key][name] = nil end
+        end
     end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
         C_ChatInfo.RegisterAddonMessagePrefix(prefix)

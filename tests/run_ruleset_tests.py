@@ -121,4 +121,78 @@ c.execute("""
     ForeverRulesetDB.home=nil; guid='Player-1-example'; assert(show()=='Same as you (premade group)')
     premade=false; Enum.PhaseReason.RuleSet=5; reason=5; assert(show()=='Not on your ruleset')
 """)
-print("Passed Forever Ruleset tooltip, native mismatch, premade membership, restrictions, expiry and two-client sharing checks.")
+
+# Ordinary tooltips can be built before UPDATE_MOUSEOVER_UNIT. Nobody here
+# is in trade range, grouped, or running a second copy of the addon.
+d = client()
+d.execute("""
+    ForeverRulesetDB={home="normal",known={["Old Ally"]={rule="rp",source="peer",at=NOW}}}
+    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
+    assert(ForeverRulesetDB.known["Old Ally"].rule=="rp")
+    Enum.PhaseReason={RuleSet=5,Sharding=1}
+    UnitPhaseReason=function() return reason end
+    UnitIsVisible=function() return visible end
+    GetGuildInfo=function() return badge end
+    InCombatLockdown=function() return combat end
+    near=false; ally=false; badge='Autumn Watch'; visible=false
+    assert(show()=='Unknown')
+    visible=true; reason=1; assert(show()=='Unknown')
+    reason=secret; fire('NAME_PLATE_UNIT_ADDED','mouseover'); assert(show()=='Unknown')
+    reason=nil; combat=true; assert(show()=='Unknown')
+    combat=false; assert(show()=='Seen on Normal')
+    assert(ForeverRulesetDB.guilds[badge].rule=='normal')
+    names.mouseover={'Robin'}; UnitGUID=function() return 'Player-1-partial' end
+    assert(show()=='Seen on Normal' and not ForeverRulesetDB.known.Robin)
+    UnitGUID=nil
+    names.mouseover={'Robin','Elm'}; badge='Wanderers'
+    fire('NAME_PLATE_UNIT_ADDED','mouseover')
+    world='pvp'; fire('PLAYER_ENTERING_WORLD'); assert(show()=='Seen on Normal')
+    names.mouseover={'Robin','Ash'}; assert(show()=='Guild seen on Normal')
+    assert(not ForeverRulesetDB.known['Robin Ash'])
+    badge='Unseen'; fire('UPDATE_MOUSEOVER_UNIT'); assert(show()=='Unknown')
+    assert(not ForeverRulesetDB.guilds.Unseen)
+    badge=secret; assert(show()=='Unknown')
+    badge='Wanderers'; reason=5; assert(show()=='Not on your ruleset')
+    reason=nil; assert(show()=='Unknown')
+    badge='Autumn Watch'; assert(show()=='Guild seen on Normal')
+    NOW=NOW+31*86400; assert(show()=='Unknown')
+    world='none'; fire('PLAYER_ENTERING_WORLD'); assert(show()=='Seen on Normal')
+    SlashCmdList.FOREVERRULESET('pvp')
+    assert(not next(ForeverRulesetDB.guilds))
+""")
+
+e = client()
+e.execute("""
+    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
+    world='pvp'; fire('PLAYER_ENTERING_WORLD')
+    WOW_PROJECT_ID=18; guid='Player-1-friend'
+    UnitGUID=function() return guid end
+    Enum.PhaseReason={RuleSet=5}; UnitPhaseReason=function() return reason end
+    local account={playerGuid=guid, clientProgram='WoW', wowProjectID=18, isOnline=true}
+    C_BattleNet={GetGameAccountInfoByGUID=function(key)
+        assert(key=='Player-1-friend'); return account
+    end}
+    for _,status in ipairs({'Forever · Roleplay PvP · A - B','WoW: Forever - RP-PvP'}) do
+        account.richPresence=status
+        assert(show()=='Not on your ruleset (RP-PvP) · Battle.net')
+    end
+    reason=5; assert(show()=='Not on your ruleset (RP-PvP) · Battle.net')
+    account.richPresence=nil; assert(show()=='Not on your ruleset (RP-PvP) · Battle.net')
+    names.mouseover={'Other','Player'}; account.richPresence='Forever - Normal - A'
+    assert(show()=='Not on your ruleset')
+    reason=nil; account.playerGuid='Player-1-another'; assert(show()=='Unknown')
+    account.playerGuid=secret; assert(show()=='Unknown')
+    account.playerGuid=guid; account.isOnline=false; assert(show()=='Unknown')
+    account.isOnline=true; account.wowProjectID=1; assert(show()=='Unknown')
+    account.wowProjectID=18; account.richPresence=secret; assert(show()=='Unknown')
+    for _,status in ipairs({'Forever - New Mode - PvP','Retail - PvP - X','Friendly PvP','Forever · PvP practice'}) do
+        account.richPresence=status; assert(show()=='Unknown')
+    end
+    account.richPresence='Forever · PvE · Warsong Gulch'
+    canaccesstable=function(t) return t~=account end; assert(show()=='Unknown')
+    canaccesstable=nil; guid=secret; assert(show()=='Unknown')
+    guid=account.playerGuid; account.wowProjectID=0; assert(show()=='Normal (same as you) · Battle.net')
+    C_BattleNet=nil; assert(show()=='Normal (same as you) · Battle.net')
+    NOW=NOW+31*86400; assert(show()=='Unknown')
+""")
+print("Passed Forever Ruleset world and guild sightings, Battle.net status, phase, group, restrictions, expiry and sharing checks.")

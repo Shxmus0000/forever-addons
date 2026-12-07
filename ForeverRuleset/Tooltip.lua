@@ -19,9 +19,11 @@ local function addRuleset(tip, data)
     local home = R.home()
     local same = rule and rule == home and source ~= "self"
     if source == "world" then text = "Seen on " .. text
+    elseif source == "seenGuild" then text = "Guild seen on " .. text
     elseif rule and home and rule ~= home then text = "Not on your ruleset (" .. text .. ")"
     elseif same then text = text .. " (same as you)" end
     if source == "peer" then text = text .. " · shared" end
+    if source == "presence" then text = text .. " · Battle.net" end
     R.SuiteUI.tooltipRow(tip, "Ruleset", text, nil, same and {.4, .86, .52, 1} or nil)
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit then
