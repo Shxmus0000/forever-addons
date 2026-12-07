@@ -673,6 +673,39 @@ do
     update()
     checkKD("All battlegrounds", "1256", "12", "104.67")
 end
+do
+    local function checkTotals(played, won, lost, rate)
+        search("All battlegrounds")
+        run(p, "OnEvent", "CRITERIA_UPDATE")
+        tick()
+        local row = p.rows[1]
+        check(row:IsShown() and row.cells[1].text == played and row.cells[2].text == won
+            and row.cells[3].text == lost and row.cells[4].text == rate,
+            ("All battlegrounds should show %s played, %s won, %s lost, %s wins"):format(played, won, lost, rate))
+    end
+    -- The client-wide counters disagree with the map records, including across refreshes.
+    local native = {{id=839, name="Battlegrounds played", value=80}, {id=840, name="Battlegrounds won", value=60}}
+    counters[153] = {
+        native[1], native[2], {id=52, name="Warsong Gulch battles", value=10},
+        {id=105, name="Warsong Gulch victories", value=6}, {id=1002, name="Warsong Gulch losses", value=3},
+        {id=64179, name="Darkspear Islands battles", value=12}, {id=64176, name="Darkspear Island victories", value=7},
+        {id=1004, name="Darkspear Islands draws", value=1}, {id=53, name="Alterac Valley battles", value=0},
+    }
+    checkTotals("22", "13", "7*", "59.1%")
+    local newMapWins = {id=1101, name="New map victories", value=2}
+    table.insert(counters[153], {id=1100, name="New map battles", value=8})
+    table.insert(counters[153], newMapWins)
+    checkTotals("30", "15", "13*", "50.0%")
+    newMapWins.value = "--"
+    checkTotals("30", "—", "—", "—")
+    table.insert(counters[153], {id=1102, name="New map losses", value=5})
+    table.insert(counters[153], {id=1103, name="Darkspear Islands losses", value=4})
+    checkTotals("30", "—", "12", "—")
+    counters[153] = {native[1], native[2], {id=52, name="Warsong Gulch battles", value=0}}
+    checkTotals("0", "0", "0", "—")
+    counters[153] = native
+    checkTotals("80", "60", "20*", "75.0%")
+end
 GetStatisticsCategoryList = nil
 p:Hide()
 SlashCmdList.FOREVERMETER("stats")

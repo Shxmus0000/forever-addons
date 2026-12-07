@@ -34,7 +34,9 @@ In a battleground the rankings, totals, percentages, bars and copy report use fr
 
 The statistics browser reads the same character counters as WoW's Statistics page. It includes Alterac Valley, Arathi Basin, Darkspear Islands and Warsong Gulch when their counters are available. A star beside losses means the addon calculated played minus wins, subtracting separately reported draws when available. Unreported draws can therefore count toward starred losses. A dash means a value is unavailable or a win rate has no matches to use. [Blizzard's Forever statistics UI](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Statistics/Camelot/StatisticsFrame.lua)
 
-**Kills** counts your killing blows. **K/D** divides those kills by your deaths and shows a dash when either count is unavailable or deaths are zero. **All battlegrounds** uses the client's battleground totals when available. A missing total can be calculated when every battleground has reported that counter.
+**All battlegrounds** adds played, won and lost across the maps with recorded match results. Win percentage is total wins divided by total games played. An incomplete column shows a dash. If the client reports only overall match results, the row uses those instead.
+
+**Kills** counts your killing blows. **K/D** divides those kills by your deaths and shows a dash when either count is unavailable or deaths are zero. For kills and deaths, the combined row uses the client's total when available, or sums the individual counts when every battleground reports one.
 
 Forever Meter saves window settings per character. Upgrading removes the old saved fight exclusions and Overall snapshots. The client supplies any history available before the first Clear. Lifetime statistics stay with the character when combat is cleared. If the window suggests enabling tracking, search for **Damage Meter** in WoW Options.
 

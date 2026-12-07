@@ -51,13 +51,43 @@ local function categoryInfo(id, categories)
     return table.concat(parts, " / "), icon
 end
 
-local function sumCounter(rows, field)
+local function sumCounter(rows, field, zeroWhenUnplayed)
     local total = 0
     for _, row in ipairs(rows) do
-        if row[field] == nil then return end
-        total = total + row[field]
+        local value = row[field]
+        if value ~= nil then
+            total = total + value
+        elseif not (zeroWhenUnplayed and row.played == 0) then
+            return nil
+        end
     end
     return total
+end
+
+local function calculateLosses(row)
+    if row.lost ~= nil or not row.played or not row.won then return end
+    local losses = row.played - row.won - (row.draws or 0)
+    if losses >= 0 then row.lost, row.derived = losses, true end
+end
+
+local function totalMatchResults(rows, summary)
+    local matchRows, anyDerived = {}, false
+    for _, row in ipairs(rows) do
+        if row.played or row.won or row.lost or row.draws then
+            calculateLosses(row)
+            matchRows[#matchRows + 1] = row
+            anyDerived = anyDerived or row.derived
+        end
+    end
+    if #matchRows == 0 then
+        calculateLosses(summary)
+        return
+    end
+    -- Sum the same results the player sees for each map, including reported losses and draws.
+    summary.played = sumCounter(matchRows, "played")
+    summary.won = sumCounter(matchRows, "won", true)
+    summary.lost = sumCounter(matchRows, "lost", true)
+    summary.derived = summary.lost ~= nil and anyDerived
 end
 
 local function battlegroundRows(stats, byID)
@@ -112,15 +142,12 @@ local function battlegroundRows(stats, byID)
         summary.kills = summary.kills or sumCounter(rows, "kills")
         summary.deaths = summary.deaths or sumCounter(rows, "deaths")
     end
+    totalMatchResults(rows, summary)
     if summaryReported or #rows > 0 then table.insert(rows, 1, summary) end
     for _, row in ipairs(rows) do
         if row.kills and row.deaths and row.deaths > 0 then row.kd = row.kills / row.deaths end
-        if row.played and row.won and row.won <= row.played then
-            if not row.lost then
-                local result = row.played - row.won - (row.draws or 0)
-                if result >= 0 then row.lost, row.derived = result, true end
-            end
-            if row.played > 0 then row.rate = 100 * row.won / row.played end
+        if row.played and row.played > 0 and row.won and row.won <= row.played then
+            row.rate = 100 * row.won / row.played
         end
     end
     return rows
