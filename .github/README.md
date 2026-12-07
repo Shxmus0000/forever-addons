@@ -9,6 +9,7 @@
 | Forever Profession Browser | [Forever Profession Browser](https://www.curseforge.com/wow/addons/forever-profession-browser) | [Browse recipes and materials](../ForeverProfessionBrowser/README.md) |
 | Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
+| Forever Quiver | [Forever Quiver Alerts](https://www.curseforge.com/wow/addons/forever-quiver-alerts) | [Hunter ammunition warnings](../ForeverQuiver/README.md) |
 | Forever Ruleset | [Forever Ruleset](https://www.curseforge.com/wow/addons/forever-ruleset) | [Player tooltip rulesets](../ForeverRuleset/README.md) |
 | Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
 
