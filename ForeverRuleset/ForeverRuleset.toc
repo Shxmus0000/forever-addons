@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Forever Ruleset
+## Notes: Shows known character rulesets on player tooltips.
+## Author: Shamus
+## Version: 1.0.0
+## X-Curse-Project-ID: 1857469
+## SavedVariablesPerCharacter: ForeverRulesetDB
+## IconTexture: Interface\AddOns\ForeverRuleset\Media\Logo
+## X-Forever-Launcher: none
+
+SuiteUI.lua
+Ruleset.lua
+Tooltip.lua

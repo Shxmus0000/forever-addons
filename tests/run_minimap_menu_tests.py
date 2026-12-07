@@ -18,7 +18,8 @@ def load_menu(lua):
         lines = (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
         manifests[name] = dict(line[3:].split(": ", 1) for line in lines if line.startswith("## ") and ": " in line)
     roster = manifests[MENU]["X-Forever-Launchers"].split(", ")
-    assert len(roster) == len(set(roster)) and set(roster) == set(BUILDERS) - {MENU}
+    launchers = {name for name, toc in manifests.items() if name != MENU and toc.get("X-Forever-Launcher") != "none"}
+    assert len(roster) == len(set(roster)) and set(roster) == launchers
     lua.globals().menuMetadata = lambda name, key: manifests.get(name, {}).get(key)
     lua.execute("""
         C_AddOns = C_AddOns or {}

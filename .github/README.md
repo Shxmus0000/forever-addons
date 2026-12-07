@@ -9,11 +9,12 @@
 | Forever Profession Browser | [Forever Profession Browser](https://www.curseforge.com/wow/addons/forever-profession-browser) | [Browse recipes and materials](../ForeverProfessionBrowser/README.md) |
 | Forever Profession Plans | [Forever Profession Plans](https://www.curseforge.com/wow/addons/forever-profession-plans) | [Profession routes](../ForeverProfessionPlans/README.md) |
 | Forever Profit | [ForeverProfit_1](https://www.curseforge.com/wow/addons/foreverprofit-1) | [Professions and auctions](../README.md) |
+| Forever Ruleset | [Forever Ruleset](https://www.curseforge.com/wow/addons/forever-ruleset) | [Player tooltip rulesets](../ForeverRuleset/README.md) |
 | Forever Set Builder | [Forever Set Builder](https://www.curseforge.com/wow/addons/forever-set-builder) | [Gear and talent planning](../ForeverSetBuilder/README.md) |
 
 ## Suite controls
 
-With Forever Minimap Menu enabled, click the minimap compass to reach every loaded Forever addon. Its rows preserve the individual click shortcuts. Disable the menu and reload to restore the separate buttons. Other addons’ minimap buttons keep their positions.
+With Forever Minimap Menu enabled, click the minimap compass to reach the loaded Forever addons that provide buttons. Its rows preserve the individual click shortcuts. Disable the menu and reload to restore the separate buttons. Other addons’ minimap buttons keep their positions. Forever Ruleset appears directly in player tooltips.
 
 Each standalone minimap button opens or closes its main view on left click. Drag a button to save its position for this character.
 

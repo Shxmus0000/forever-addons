@@ -19,6 +19,7 @@ BUILDERS = {
     "ForeverProfessionBrowser": "package_profession_browser.py",
     "ForeverProfit": "package_addon.py",
     "ForeverProfessionPlans": "package_profession_plans.py",
+    "ForeverRuleset": "package_ruleset.py",
     "ForeverSetBuilder": "package_set_builder.py",
 }
 CF_API = "https://wow.curseforge.com/api"

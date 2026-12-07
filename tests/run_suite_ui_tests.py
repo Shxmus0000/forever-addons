@@ -72,7 +72,12 @@ for name in names:
             FP.market.overrides[14344], FP.market.overrides[12811] = oldShard, oldOrb
         """)
 
-lua.globals().names = lua.table_from(names)
+def tooltip_only(name):
+    return "## X-Forever-Launcher: none" in (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
+
+
+launchers = [name for name in names if not tooltip_only(name)]
+lua.globals().names = lua.table_from(launchers)
 lua.execute("""
     local old = {}
     for _, name in ipairs(names) do
@@ -148,7 +153,11 @@ for name in BUILDERS:
     logo = rf"Interface\AddOns\{name}\Media\Logo"
     toc = (addons / name / f"{name}.toc").read_text("utf-8").splitlines()
     assert f"## IconTexture: {logo}" in toc and (addons / name / "Media/Logo.tga").is_file()
-    assert lua.globals()[name + "MinimapButton"].icon.texture == logo, name
+    button = lua.globals()[name + "MinimapButton"]
+    if tooltip_only(name):
+        assert button is None, name
+    else:
+        assert button.icon.texture == logo, name
 lua.execute("""
     local hub, menu = ForeverMinimapMenuMinimapButton, ForeverMinimapMenuDropdown
     Click(hub)
@@ -178,4 +187,4 @@ lua.execute("""
     Click(bySource[ForeverCraftOrdersMinimapButton])
     assert(not menu:IsShown() and ForeverCraftOrdersFrame:IsShown() ~= before)
 """)
-print(f"Verified {len(names)} distinct minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
+print(f"Verified {len(launchers)} standalone minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
