@@ -222,7 +222,7 @@ local function draw()
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
-    panel.planInfo={ctx=ctx,pref=pref,group=group,groupCount=groupCount(),
+    panel.planInfo={ctx=ctx,pref=pref,group=group,groupCount=groupCount(),set=set,profile=profile,weights=lists.context.weights,
         recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
@@ -455,9 +455,13 @@ local function createPanel()
         cards[i]=card
         gearTipOwners[card]=true
     end
-    panel.browse=button(panel,"Browse all items",350,483,222,"browse",function() browsing=not browsing; page=1; draw() end)
-    panel.previous=button(panel,"Previous",578,483,98,"previous",function() page=page-1; draw() end)
-    panel.next=button(panel,"Next",682,483,105,"next",function() page=page+1; draw() end)
+    panel.browse=button(panel,"Browse all items",350,483,148,"browse",function() browsing=not browsing; page=1; draw() end)
+    panel.previous=button(panel,"Previous",502,483,80,"previous",function() page=page-1; draw() end)
+    panel.next=button(panel,"Next",586,483,67,"next",function() page=page+1; draw() end)
+    panel.consumablesButton=button(panel,"Consumables",657,483,130,"consumables",function()
+        picker:Hide(); levelPicker:Hide()
+        panel.wizard.setStep(5)
+    end)
     panel.explanation=label(panel,"GameFontHighlightSmall",351,521,427,muted)
     panel.explanation:SetHeight(48)
     panel.explanation:SetJustifyV("TOP")

@@ -14,8 +14,8 @@ function B.createWizard(parent,label,button,surface,read,change)
         f.step=step
         if parent.savedSets then parent.savedSets:Hide() end
         if parent.preview then parent.preview:Hide() end
+        parent.runWindow:Hide()
         if step==4 then
-            parent.runWindow:Hide()
             f:Hide()
         else
             if step==3 and read() then
@@ -24,9 +24,9 @@ function B.createWizard(parent,label,button,surface,read,change)
             f:Show(); render()
         end
     end
-    local stepIcons={"activity","level","talents","gear"}
-    for i,title in ipairs({"1  Activity","2  Level","3  Talents","4  Gear + enchants"}) do
-        f.steps[i]=button(f,title,8+(i-1)*193,8,187,stepIcons[i],function() f.setStep(i) end)
+    local stepIcons={"activity","level","talents","gear","consumables"}
+    for i,title in ipairs({"1  Activity","2  Level","3  Talents","4  Gear + enchants","5  Consumables"}) do
+        f.steps[i]=button(f,title,8+(i-1)*154,8,149,stepIcons[i],function() f.setStep(i) end)
     end
     f.headingIcon=B.SuiteUI.icon(f,B.menuIcons.activity,24,18,-51)
     f.heading=label(f,"GameFontNormalLarge",49,55,719)
@@ -59,6 +59,7 @@ function B.createWizard(parent,label,button,surface,read,change)
     f.level.professionNote:SetHeight(48)
     f.level.professionNote:SetJustifyV("TOP")
     f.talents=B.CreateGuide(f,read,change)
+    f.consumables=B.createConsumables(f,label,button,surface,read)
     f.back=button(f,"Back",18,495,110,"previous",function() f.setStep(f.step-1) end)
     f.continue=button(f,"Choose level",570,495,198,"level",function()
         f.setStep(f.step+1)
@@ -78,6 +79,9 @@ function B.createWizard(parent,label,button,surface,read,change)
         f.activity:SetShown(f.step==1)
         f.level:SetShown(f.step==2)
         f.talents:SetShown(f.step==3)
+        f.consumables:SetShown(f.step==5)
+        f.continue:SetShown(f.step<4)
+        f.back:SetText(f.step==5 and "Gear" or "Back")
         f.heading:SetShown(f.step~=3); f.description:SetShown(f.step~=3)
         f.headingIcon:SetShown(f.step~=3)
         f.headingIcon:SetTexture(B.menuIcons[stepIcons[f.step]])
@@ -103,6 +107,10 @@ function B.createWizard(parent,label,button,surface,read,change)
                 ("Assumes %s trained to %d by level %d. Eligible profession gear is included before you train it. Click to change."):format(
                     profession[2],ctx.skillCap or B.skillRank(ctx,profession[1]),ctx.level) or
                 "Choose a planned profession here, such as Engineering for goggles. Current professions uses your existing choices, trained to the target-level cap.")
+        elseif f.step==5 then
+            f.heading:SetText("Consumables")
+            f.description:SetText(("Level %d %s • %s • %s"):format(ctx.level,B.TalentData.classes[ctx.class].name,info.profile[1],pref.mode))
+            f.consumables.render()
         elseif f.step==3 then
             B.RefreshGuide()
         end

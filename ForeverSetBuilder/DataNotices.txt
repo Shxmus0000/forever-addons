@@ -282,3 +282,9 @@ Other data files of the site carry parts of this data too (for example the Class
 in `/data/items/` and the world map's service layer); those parts are licensed GPL-3.0 as well, and the files name
 this source in a `cdb` or `src` header field.
 
+
+Consumables (ConsumableData.lua) use reviewed item and spell facts from the WoW Forever
+1.60.1.71309 client, including EverlookDB's items export and the ItemSparse and
+SpellEquippedItems tables. https://everlookdb.com/api/v1/schema
+Amounts displayed for recovery are nominal or reported ranges. The native item
+tooltip supplies the current client description and additional conditions.

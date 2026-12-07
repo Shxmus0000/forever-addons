@@ -18,6 +18,12 @@ The reminder follows your planned gear, including pinned picks and sets chosen w
 
 Winning a gear roll or picking up a matching item automatically checks off its slot in **Gear runs** and puts a green check beside the piece in the gear list. If your set uses two copies, the first fills one slot and the Need reminder stays active for the other. You can correct a checkmark with **Undo** in Gear runs.
 
+## Consumables
+
+Open **Consumables** from the gear page or choose **5 Consumables** in Setup. Choose a category to compare health and mana potions, combat potions, elixirs, flasks, Well Fed food, scrolls, weapon buffs and other temporary buffs. Each row shows the item, planning level and effect. Hover for the native item tooltip or Shift-click to search an open auction house.
+
+Recovery potions are ordered by the amount restored. Buffs use the selected build’s stat weights while active. A row is an individual option. Buff duration, cooldowns and stacking rules matter when deciding which to use together. Weapon buffs use the weapons in the planned set. For pickup-only quest rewards, the planning level includes the minimum quest level.
+
 ## Equipped BiS score
 
 Open your character page or inspect another player to see their equipped **BiS Score** beside their level and class. Hover over that line to see the scoring profile and activity. Both screens use the PvE or PvP setting saved for your active talent group. The score uses the displayed character’s level, talent tree and worn items, including their actual rolls, modeled applied enchants and active set bonuses. Both screens use the gear slots visible to Inspect. Bags, ammunition stacks and cosmetic slots are excluded. Uncatalogued equipment and enhancements contribute the stats the client exposes.
@@ -44,6 +50,7 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 2. Choose a level and a **Plan: profession** option, then **Open talent guide**. Select **Engineering** to include gear you intend to train for, including goggles, before learning the profession.
 3. Review the automatically suggested specialization and spend points in the displayed order for that target build. The **View** control shows the resulting ranks by talent. **Change role** selects a different role, including healing or tanking. **Auto role** restores the default. **Talented** shows the Legacy rank used for the preview.
 4. Click **Show gear + enchants**. Select a slot for up to three recommended alternatives, each showing its enchant bonus and the change in complete-plan score. For example, Superior Agility on gloves shows **+15 Agility**. Hover for sources, requirements, score contributions and effect assumptions. Random-suffix items display the target roll. Click an item to pin it; **Unpin slot** restores the automatic pick. **Reset picks** clears all pins for the current level/role/activity plan. **Browse all items** pages through every eligible candidate, including situational effects and lower-scoring alternatives.
+5. Open **Consumables** to compare recovery potions and temporary buffs for this plan.
 
 **Setup** returns to these steps. **Primary plan** and **Secondary plan** have independent settings once dual spec is available. Opening setup follows your active talent group. Inspecting a plan never changes your active spec or spends talent points. Existing manual role selections are retained until you click **Auto role**.
 

@@ -100,6 +100,34 @@ for _,card in ipairs(panel.children) do
     end
 end
 check(displayed,"a gear recommendation displays an enchant")
+Click(panel.consumablesButton)
+local supplies=panel.wizard.consumables
+check(supplies:IsVisible() and supplies.rows[1].item.id==929,"gear opens the level 19 healing potions")
+Click(supplies.categories.Mana)
+check(supplies.rows[1].item.id==3385 and supplies.rows[1].detail:GetText():find("280–360 mana",1,true),"Hunter mana tiers and quantities")
+do
+    local original=GameTooltip
+    local hovered
+    GameTooltip={SetOwner=function() end,SetHyperlink=function(_,link) hovered=link end,Show=function() end}
+    supplies.rows[1]:GetScript("OnEnter")(supplies.rows[1])
+    check(hovered=="item:3385","native tooltip uses the consumable's exact item ID")
+    GameTooltip=original
+end
+Click(supplies.categories.Food)
+local first=supplies.rows[1].item.id
+Click(supplies.next)
+check(supplies.rows[1].item.id~=first and supplies.previous:IsEnabled(),"food alternatives remain accessible")
+Click(supplies.previous)
+check(supplies.rows[1].item.id==first,"paging returns to the top ranked food")
+Click(supplies.categories.Flasks)
+check(supplies.empty:IsShown() and not supplies.rows[1]:IsShown() and not supplies.next:IsEnabled(),"no flask for level 19")
+Click(panel.wizard.back)
+check(not panel.wizard:IsShown(),"return directly to the gear plan")
+Click(panel.setup)
+Click(panel.wizard.steps[5])
+check(supplies:IsVisible(),"consumables also accessible from Setup")
+Click(panel.wizard.steps[4])
+
 check(panel.ammo:IsShown() and panel.ammo:GetText():find("Feathered Arrow"),"gear window shows recommended arrows")
 Click(panel.ammo)
 local window=panel.runWindow
