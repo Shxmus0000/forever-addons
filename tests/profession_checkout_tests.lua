@@ -117,6 +117,44 @@ test('215 to 225 Leatherworking scans and buys the missing thread and leather fr
     FP.frame:Hide()
 end)
 
+test('milestone checkout stops at the training cap and Next step returns to the full target', function()
+    local s = VendorBuyFixture(true)
+    PROFESSION_ROWS[1].rank = 215
+    BAGS[4304], BAGS[4291] = 140, 36
+    C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
+    C_AuctionHouse.GetCommoditySearchResultInfo = function()
+        return {unitPrice=100, quantity=50, containsOwnerItem=false, containsAccountItem=false}
+    end
+    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 250")
+    local view = ForeverProfessionPlansFrame
+    local button = assert(findControl(view, "Button", "Buy to milestone (225)"))
+    assert(button:IsVisible())
+    FP.ahOpen = false
+    Click(button)
+    assert(api.Status("Leatherworking/current/250/milestone/225"):find("click Buy to milestone (225)", 1, true))
+    FP.ahOpen = true
+    Click(button)
+    s.responses()
+    local step = FP.WorkflowState()
+    near(step.itemID, 4291); near(step.quantity, 4)
+    assert(step.progress:find("target 225", 1, true))
+    assert(FP.WorkflowAction(step))
+    s.acceptCommodity()
+    events.dispatch(nil, "COMMODITY_PURCHASED", 4291, 4)
+    events.dispatch(nil, "COMMODITY_PURCHASE_SUCCEEDED")
+    s.commodityPopup:Hide(); s.tick(); FP.PlanCheckoutTick()
+    assert(#s.buys == 1)
+    local done = FP.WorkflowState()
+    assert(done.action == "planReturn" and api.Status("Leatherworking/current/250/milestone/225"):find("covered"))
+    PROFESSION_ROWS[1].rank = 225
+    assert(not FP.WorkflowAction(done), "a skill gain changed the collection step")
+    assert(FP.WorkflowAction(FP.WorkflowState()))
+    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target == 250)
+    assert(findControl(view, "FontString", "Leatherworking   225 to 250"))
+    assert(findControl(view, "Button", "Buy to milestone (250)"):IsVisible())
+    FP.frame:Hide()
+end)
+
 test('the guide retries a rejected material without crediting it or accepting a changed quote', function()
     local s = VendorBuyFixture(true)
     api.Buy("retry", function() return {[90001] = 2} end)

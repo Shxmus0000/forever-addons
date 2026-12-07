@@ -67,6 +67,10 @@ function API.RefreshPrices(needs)
 end
 
 local basket
+local function checkoutButton()
+    return basket.context and basket.context.buyLabel or "Buy entire plan"
+end
+
 local function report(message)
     basket.message = message
     FP.professionPlans.changed()
@@ -125,18 +129,18 @@ local function advance(playerClick)
                     if ok then report("Waiting for " .. FP.ItemName(id) .. " to arrive in your bags."); return end
                     basket.vendorPending = nil
                 end
-                report(FP.ItemName(id) .. " / " .. book.seller .. ". Click Buy entire plan at the merchant.")
+                report(FP.ItemName(id) .. " / " .. book.seller .. ". Click " .. checkoutButton() .. " at the merchant.")
             elseif not FP.ahOpen then
-                report("Open the auction house, then click Buy entire plan to continue.")
+                report("Open the auction house, then click " .. checkoutButton() .. " to continue.")
             elseif FP.Call(InCombatLockdown) then
-                report("Click Buy entire plan after combat.")
+                report("Click " .. checkoutButton() .. " after combat.")
             else
                 local started = FP.StartPlanMaterialBuy(id, math.min(qty, FP.dealBuyLimit), basket)
                 if FP.dealBuy and FP.dealBuy.checkout == basket and FP.DealBuyBusy() then
                     basket.job = FP.dealBuy
                     report("Buying " .. FP.ItemName(id) .. " / " .. qty .. " remaining.")
                 elseif not started then
-                    report("Could not open " .. FP.ItemName(id) .. ". Retry Buy entire plan or skip this material.")
+                    report("Could not open " .. FP.ItemName(id) .. ". Retry " .. checkoutButton() .. " or skip this material.")
                 end
             end
             return
@@ -148,12 +152,12 @@ local function advance(playerClick)
         if outstanding(id, needs) > 0 then skipped = skipped + 1 else basket.skipped[id] = nil end
     end
     if skipped > 0 then
-        report(skipped .. (skipped == 1 and " material skipped." or " materials skipped.") .. " Click Buy entire plan to retry.")
+        report(skipped .. (skipped == 1 and " material skipped." or " materials skipped.") .. " Click " .. checkoutButton() .. " to retry.")
         return
     end
     for _, qty in pairs(needs) do
         if qty > 0 then
-            report("Shopping list finished. Click Buy entire plan to recheck outstanding materials.")
+            report("Shopping list finished. Click " .. checkoutButton() .. " to recheck outstanding materials.")
             return
         end
     end
@@ -227,7 +231,7 @@ function FP.PlanCheckoutAction(step, control)
             basket.job = nil
         end
         if basket.finished then FP.RefreshWorkflowUI()
-        else report("Checkout paused. Click Buy entire plan to continue.") end
+        else report("Checkout paused. Click " .. checkoutButton() .. " to continue.") end
         return true
     end
     if step.action == "planOffer" then return FP.BuyNextDealAuction() end
@@ -257,7 +261,7 @@ function FP.PlanCheckoutTick()
             advance(false)
         elseif not MerchantFrame or not MerchantFrame:IsShown() then
             basket.vendorPending = nil
-            report("Merchant closed. Check your bags, then click Buy entire plan to continue.")
+            report("Merchant closed. Check your bags, then click " .. checkoutButton() .. " to continue.")
         end
         return
     end
@@ -275,7 +279,7 @@ function FP.PlanCheckoutTick()
     elseif job.phase == "stopped" and not job.pending then
         basket.job = nil
         basket.guiding = false
-        report("Checkout paused. Click Buy entire plan to continue.")
+        report("Checkout paused. Click " .. checkoutButton() .. " to continue.")
     end
 end
 

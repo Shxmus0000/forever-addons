@@ -137,4 +137,6 @@ ForeverProfessionPlansFrame:Hide()
 SlashCmdList.FOREVERPROFESSIONPLANS('')
 assert(ForeverProfessionPlansDB.selected=='First Aid')
 """)
-print("Verified all 3,588 single-skill ranges, all 12 full routes, pricing, shopping and UI controls.")
+lua.execute((ADDONS / "tests/profession_route_options.lua").read_text(encoding="utf-8"),
+            name="profession_route_options.lua")
+print("Verified all 3,588 single-skill ranges, all 12 routes, pricing, alternate crafts, milestone limits, budgets and live pins.")

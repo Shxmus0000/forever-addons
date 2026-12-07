@@ -44,6 +44,9 @@ P.vendorBooks = {
 }
 
 P.fieldTool = {Fishing = 6256, Mining = 2901, Skinning = 7005}
+P.toolSpells = {[6218]=7421, [6339]=7795, [11130]=13628, [11145]=13702, [6219]=7430,
+    [16207]=20051, [10498]=12590, [9149]=11459}
+P.toolBooks = {[16207]=16243, [9149]=9303}
 -- Spell tool requirements, independent of the skill at which a range starts.
 P.toolsForSpell = {}
 local toolGroups = {
@@ -73,6 +76,16 @@ P.guidance = {
 }
 
 P.rankBooks = {Cooking = 16072, Fishing = 16083, ["First Aid"] = 16084}
+P.artisanDirections = {
+    Leatherworking = {Alliance = "Drakk Stonehand, Aerie Peak", Horde = "Hahrana Ironhide, Camp Mojache",
+        detail = "Alliance: Drakk Stonehand, Aerie Peak, The Hinterlands. Horde: Hahrana Ironhide, Camp Mojache, Feralas."},
+    Engineering = {place = "Gadgetzan", detail = "Train with Buzzek Bracketswing in Gadgetzan, Tanaris."},
+    Blacksmithing = {place = "Booty Bay", detail = "Train with Brikk Keencraft in Booty Bay, Stranglethorn Vale."},
+    Alchemy = {place = "Emerald Sanctuary", detail = "Speak with Master Mycologist Shurome at Emerald Sanctuary, Felwood."},
+    Enchanting = {place = "Uldaman", detail = "Train with Annora inside Uldaman."},
+    Tailoring = {Alliance = "Theramore", Horde = "Tarren Mill",
+        detail = "Alliance: Timothy Worthington, Theramore, Dustwallow Marsh. Horde: Daryl Stack, Tarren Mill, Hillsbrad Foothills."},
+}
 P.artisanQuests = {
     Cooking = "Complete Clamlette Surprise for Dirge Quikcleave in Gadgetzan. Bring 12 Giant Eggs, 10 Zesty Clam Meat and 20 Alterac Swiss.",
     Fishing = "Complete Nat Pagle, Angler Extreme in Dustwallow Marsh. Catch his four quest fish in Feralas, Desolace, Stranglethorn and Swamp of Sorrows.",

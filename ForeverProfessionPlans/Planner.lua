@@ -14,21 +14,62 @@ function P.Skill(profession)
     end
 end
 
-local function inBags(id)
+function P.InBags(id)
     local count = C_Item and C_Item.GetItemCount or GetItemCount
     return count and count(id, false) or 0
 end
 
-local function learned(spell)
-    local db = ForeverProfitDB
-    local recipe = db and db.recipes and db.recipes[spell]
+local function ownBook()
     local api = C_TradeSkillUI
     if api and api.GetRecipeInfo and not (api.IsTradeSkillLinked and api.IsTradeSkillLinked())
-        and not (api.IsTradeSkillGuild and api.IsTradeSkillGuild()) then
-        local info = api.GetRecipeInfo(spell)
-        if info and info.learned ~= nil then return info.learned end
+        and not (api.IsTradeSkillGuild and api.IsTradeSkillGuild())
+        and not (api.IsTradeSkillGuildMember and api.IsTradeSkillGuildMember())
+        and not (api.IsNPCCrafting and api.IsNPCCrafting()) and not (api.IsDataSourceChanging and api.IsDataSourceChanging()) then
+        return api
     end
-    return recipe and recipe.learned == true
+end
+
+local function professionID(api)
+    local book = api.GetBaseProfessionInfo and api.GetBaseProfessionInfo()
+    if book then return (book.parentProfessionID or 0) > 0 and book.parentProfessionID or book.professionID end
+end
+
+function P.RememberRecipes()
+    local api = ownBook()
+    local root = api and professionID(api)
+    if not root or not api.GetAllRecipeIDs or not P.learnedRecipes then return end
+    for name, recipes in pairs(P.alternatives) do
+        if P.routes[name].id == root and P.Skill(name) then
+            for _, id in ipairs(api.GetAllRecipeIDs() or {}) do
+                if recipes[id] then
+                    local info = api.GetRecipeInfo(id)
+                    if info and not info.isDummyRecipe and info.learned ~= nil and (not info.recipeID or info.recipeID == id) then
+                        P.learnedRecipes[id] = info.learned
+                    end
+                end
+            end
+            return
+        end
+    end
+end
+
+function P.Knows(spell, profession)
+    local db = ForeverProfitDB
+    local recipe = db and db.recipes and db.recipes[spell]
+    local api = ownBook()
+    if api then
+        local info = api.GetRecipeInfo(spell)
+        if info and not info.isDummyRecipe and (not info.recipeID or info.recipeID == spell) then
+            if info.learned or (info.learned == false and profession and professionID(api) == P.routes[profession].id) then
+                if P.learnedRecipes then P.learnedRecipes[spell] = info.learned end
+                return info.learned
+            end
+        end
+    end
+    if C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(spell) then return true end
+    local cached = P.learnedRecipes and P.learnedRecipes[spell]
+    if cached == nil then cached = recipe and recipe.learned == true end
+    return cached == true and (not profession or P.Skill(profession) ~= nil)
 end
 
 function P.Crafts(step, first, last)
@@ -69,29 +110,49 @@ end
 local function tool(plan, id)
     if plan.tools[id] then return end
     plan.tools[id] = true
-    if plan.countItem(id) > 0 then return end
-    if id == 6219 then tool(plan, 5956) end -- Making the spanner requires a hammer.
+    if plan.countItem(id) > 0 or (plan.stock[id] or 0) > 0 then return end
+    if id == 6219 or id == 10498 then tool(plan, 5956) end
     local materials = P.toolRecipes[id]
     local row = append(plan, (materials and "Make once: " or "Bring: ") .. P.items[id], "Keep this tool in your bags.")
     row.materials = materials
     if materials then
         row.output = id
+        row.toolSpell = P.toolSpells[id]
+        local book = P.toolBooks[id]
+        if book and not plan.knows(row.toolSpell) then
+            need(plan, row, book, 1, true)
+            row.detail = "Learn the tool recipe from " .. P.items[book] .. ". " .. row.detail
+        end
         for mat, amount in pairs(materials) do need(plan, row, mat, amount, plan.useBags) end
     else
         need(plan, row, id, 1, false)
     end
 end
 
-local function rankGate(plan, name, skill, cap)
-    if (skill ~= 75 and skill ~= 150 and skill ~= 225) or (cap and cap > skill) then return end
+function P.Training(name, skill)
     local rank = ({[75] = "Journeyman", [150] = "Expert", [225] = "Artisan"})[skill]
+    if not rank then return end
     local book = skill == 150 and P.rankBooks[name]
     local quest = skill == 225 and P.artisanQuests[name]
-    local detail = "Visit a " .. name .. " trainer before gaining more skill."
-    if book then detail = "Read " .. P.items[book] .. " to raise your skill cap."
-    elseif quest then detail = quest
-    elseif skill == 225 and name == "Enchanting" then detail = "Train with Annora inside Uldaman." end
-    local row = append(plan, skill .. "  Learn " .. rank .. " " .. name, detail)
+    local destination = "city profession trainer"
+    local detail = "Ask a city guard for directions to the " .. name .. " trainer."
+    if book then
+        detail, destination = "Read " .. P.items[book] .. " to raise your skill cap.", P.items[book]
+    elseif quest then
+        detail, destination = quest, "rank quest"
+    elseif skill == 225 and P.artisanDirections[name] then
+        local trainer = P.artisanDirections[name]
+        detail, destination = trainer.detail, trainer.place or trainer[UnitFactionGroup("player")] or "trainer directions"
+    end
+    return "Learn " .. rank .. " " .. name, detail, book, quest, destination
+end
+
+local function rankGate(plan, name, skill, cap)
+    if cap and cap > skill then return end
+    local title, detail, book, quest = P.Training(name, skill)
+    if not title then return end
+    local row = append(plan, skill .. "  " .. title, detail)
+    row.training = true
     if book then need(plan, row, book, 1, true) end
     if quest and name == "Cooking" then
         row.materials = {[7974] = 10, [12207] = 12, [8932] = 20}
@@ -100,7 +161,7 @@ local function rankGate(plan, name, skill, cap)
 end
 
 local function craft(plan, step, first, last)
-    for _, id in ipairs(P.toolsForSpell[step.spell] or {}) do tool(plan, id) end
+    for _, id in ipairs(step.tools or P.toolsForSpell[step.spell] or {}) do tool(plan, id) end
     if step.book and not plan.books[step.book] and not plan.knows(step.spell) then
         local vendor = P.vendorBooks[step.book]
         local row = append(plan, "Learn " .. step.name, vendor and vendor.seller or "Read " .. P.items[step.book] .. ".")
@@ -123,6 +184,7 @@ local function craft(plan, step, first, last)
     plan.seen[step.spell] = true
     local row = append(plan, title, detail)
     row.crafts, row.spell, row.materials = crafts, step.spell, {}
+    row.recipe, row.first, row.last = step, first, last
     for id, count in pairs(step.mats) do
         row.materials[id] = count * crafts
         need(plan, row, id, count * crafts, plan.useBags)
@@ -144,7 +206,7 @@ function P.Build(name, first, target, opts)
     assert(P.routes[name] and first >= 1 and first <= target and target <= 300)
     opts = opts or {}
     local plan = {steps = {}, shopping = {}, stock = {}, produced = {}, tools = {}, books = {}, seen = {},
-        countItem = opts.countItem or inBags, knows = opts.knows or learned, useBags = opts.useBags}
+        countItem = opts.countItem or P.InBags, knows = opts.knows or function(id) return P.Knows(id, name) end, useBags = opts.useBags}
     local boundaries = {75, 150, 225}
     local at = first
     for _, step in ipairs(P.routes[name].steps) do
@@ -154,10 +216,15 @@ function P.Build(name, first, target, opts)
                 if boundary > at and boundary < stop then stop = boundary; break end
             end
             rankGate(plan, name, at, opts.cap)
-            if step.spell then craft(plan, step, at, stop)
+            if step.spell then
+                local recipe
+                recipe, stop = P.SelectedRecipe(name, step, at, stop, opts.choices, plan.knows)
+                craft(plan, recipe, at, stop)
+                plan.steps[#plan.steps].suggested = step
             else
                 if P.fieldTool[name] then tool(plan, P.fieldTool[name]) end
-                append(plan, string.format("%d-%d   %s", at, stop, step.name), step.area)
+                local row = append(plan, string.format("%d-%d   %s", at, stop, step.name), step.area)
+                row.activity, row.last = step.name, stop
             end
             at = stop
         end

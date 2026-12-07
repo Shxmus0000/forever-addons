@@ -161,7 +161,7 @@ def build():
     spells, skill, reagents, items, created = lookup()
     item_by_name = {v["Display_lang"].casefold(): k for k, v in items.items()}
     # Include rank books, quest turn-ins and reusable tools from the field routes.
-    used = {5956, 2901, 7005, 6256, 16072, 16083, 16084, 7974, 12207, 8932}
+    used = {5956, 2901, 7005, 6256, 16072, 16083, 16084, 7974, 12207, 8932, 16243, 9303}
     out = ["-- Generated from Forever 1.60.1.71037. See tools/build_profession_plans.py.",
            "local _, P = ...", "P.routes = {"]
     for profession, (line, route) in ROUTES.items():
@@ -206,7 +206,7 @@ def build():
         assert start == 300
         out.append("    }},")
     out.extend(["}", "P.toolRecipes = {"])
-    for spell in ["7421", "7795", "13628", "13702", "7430"]:
+    for spell in ["7421", "7795", "13628", "13702", "7430", "20051", "12590", "11459"]:
         item, count = created[spell]
         assert count == 1
         raw = reagents[spell]
@@ -218,9 +218,50 @@ def build():
                 parts.append(f"[{mat}] = {amount}")
         used.add(item)
         out.append(f"    [{item}] = {{{', '.join(parts)}}}, -- {spells[spell]}")
+    out.extend(["}", "P.alternatives = {"])
+    # Use the Forever export for tool names and learning requirements, and the
+    # client skill/reagent tables for quantities and difficulty in this build.
+    reference = json.loads((ROOT / "work/craft-orders-reference/recipes.json").read_text(encoding="utf-8"))
+    for profession, (line, _) in ROUTES.items():
+        out.append(f"    [{json.dumps(profession)}] = {{")
+        for recipe in sorted(reference["recipes"], key=lambda r: r["spell"]):
+            if recipe["profession"] != profession:
+                continue
+            spell = str(recipe["spell"])
+            matches = [r for r in skill.get((line, spells.get(spell, "").casefold()), []) if r["Spell"] == spell]
+            raw = reagents.get(spell)
+            if not matches or not raw or any(r["NumSkillUps"] != "1" for r in matches):
+                continue
+            row = matches[0]
+            minimum = max(int(row["MinSkillLineRank"]), recipe["skill"]["learn"] or 1, recipe["skill"]["trainer"] or 1)
+            yellow, grey = int(row["TrivialSkillLineRankLow"]), int(row["TrivialSkillLineRankHigh"])
+            amounts = {}
+            for i in range(8):
+                item, count = int(raw[f"Reagent_{i}"]), int(raw[f"ReagentCount_{i}"])
+                if item:
+                    amounts[item] = amounts.get(item, 0) + count
+            if (minimum > 299 or grey <= minimum or not 0 < yellow <= grey or not amounts
+                    or any(i not in items or q <= 0 for i, q in amounts.items())):
+                continue
+            used.update(amounts)
+            fields = [f"spell = {spell}", f"name = {json.dumps(spells[spell], ensure_ascii=False)}",
+                      f"min = {minimum}", f"yellow = {yellow}", f"grey = {grey}",
+                      "mats = {" + ", ".join(f"[{i}] = {q}" for i, q in amounts.items()) + "}"]
+            if spell in created:
+                item, count = created[spell]
+                if item not in items:
+                    continue
+                used.add(item)
+                fields.extend([f"output = {item}", f"yield = {count}"])
+            tools = [item_by_name[t.casefold()] for t in recipe["tools"]]
+            if tools:
+                used.update(tools)
+                fields.append("tools = {" + ", ".join(map(str, tools)) + "}")
+            out.append(f"        [{spell}] = {{" + ", ".join(fields) + "},")
+        out.append("    },")
     out.extend(["}", "P.items = {"])
     for item in sorted(used):
-        out.append(f"    [{item}] = {json.dumps(items[item]['Display_lang'])},")
+        out.append(f"    [{item}] = {json.dumps(items[item]['Display_lang'], ensure_ascii=False)},")
     out.append("}")
     DEST.parent.mkdir(exist_ok=True)
     DEST.write_text("\n".join(out) + "\n", encoding="utf-8")

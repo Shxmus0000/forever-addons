@@ -5,6 +5,9 @@ local profession, tab = "Leatherworking", "Craft order"
 local choices, tabs, labels = {}, {}, {}
 local dirty, lastRevision, nextCheck, nextAge = false, nil, 0, 0
 local api, skipButton, startLabel
+local buyButton, milestoneButton, pinButton, budgetBox, budgetLabel, budgetButton, previous, following, bandLabel
+local openView, checkout, compareMaterials
+local bandIndex = 1
 local cream, muted, green, amber = "|cffdfb66b", "|cffabb5bf", "|cff8cdaa0", "|cfff0bd70"
 
 local function label(parent, font, value, x, y)
@@ -41,19 +44,29 @@ local function selected(b, on)
 end
 
 local function planKey(name, range)
-    return name .. "/" .. (range.manual and range.first or "current") .. "/" .. range.target
+    local key = name .. "/" .. (range.manual and range.first or "current") .. "/" .. range.target
+    for _, choice in ipairs(db.choices[name] or {}) do
+        if choice.first < range.target and (not range.manual or choice.last > range.first) then
+            key = key .. "/" .. choice.first .. "-" .. choice.last .. "-" .. choice.spell
+        end
+    end
+    return key
 end
 
 local function currentSkill(name)
     return math.min(300, math.max(1, P.Skill(name) or 1))
 end
 
+local function buildOptions(name, stock, bagsOnly)
+    local _, cap = P.Skill(name)
+    return {cap = cap, useBags = stock, choices = db.choices[name],
+        countItem = stock and not bagsOnly and api and api.CountStock or nil}
+end
+
 local function build(name, range, stock, bagsOnly)
     local skill, cap = P.Skill(name)
     local first = range.manual and range.first or math.min(300, math.max(1, skill or 1))
-    return P.Build(name, math.min(first, range.target), range.target, {
-        cap = cap, useBags = stock, countItem = stock and not bagsOnly and api and api.CountStock or nil
-    }), first
+    return P.Build(name, math.min(first, range.target), range.target, buildOptions(name, stock, bagsOnly)), first, cap
 end
 
 local function materialText(mats)
@@ -81,7 +94,7 @@ local function showItemTip(owner)
     if tip then tip:SetItemByID(owner.itemID) end
 end
 
-local function showRows(rows, itemIDs, reset)
+local function showRows(rows, itemIDs, reset, actions)
     local y = 2
     for i, line in ipairs(rows) do
         local text = labels[i]
@@ -89,10 +102,11 @@ local function showRows(rows, itemIDs, reset)
             text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             text:SetJustifyH("LEFT")
             text:SetJustifyV("TOP")
-            local hover = CreateFrame("Frame", nil, page)
+            local hover = CreateFrame("Button", nil, page)
             hover:SetAllPoints(text)
             hover:EnableMouse(true)
             hover:SetScript("OnEnter", showItemTip)
+            hover:SetScript("OnClick", function(self) if self.pick then self.pick() end end)
             hover:SetScript("OnLeave", P.SuiteUI.hideTooltip)
             hover:SetScript("OnHide", P.SuiteUI.hideTooltip)
             text.hover = hover
@@ -106,7 +120,8 @@ local function showRows(rows, itemIDs, reset)
         local hover = text.hover
         local changed = hover.itemID ~= itemIDs[i]
         hover.itemID = itemIDs[i]
-        hover:SetShown(hover.itemID ~= nil)
+        hover.pick = actions[i]
+        hover:SetShown(hover.itemID ~= nil or hover.pick ~= nil)
         if changed and hover.itemID and GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == hover then showItemTip(hover) end
         y = y + math.ceil(text:GetStringHeight()) + 9
     end
@@ -122,7 +137,7 @@ local function render(reset)
     if not (window and window:IsShown()) then return end
     local range = db.ranges[profession]
     local market = P.Market()
-    local plan, first = build(profession, range, db.bags)
+    local plan, first, cap = build(profession, range, db.bags)
     if first ~= range.first then
         if tonumber(fromBox:GetText()) == range.first then fromBox:SetText(first) end
         range.first = first
@@ -139,11 +154,26 @@ local function render(reset)
     if not market.shared and not market.own then state = "Enable Forever Profit and scan the AH for market prices."
     elseif cost.missing > 0 then state = "Check unpriced items in Shopping list. Refresh Forever Profit at the AH." end
     local key = planKey(profession, range)
+    if checkout and checkout.base == key then key = checkout.key end
     status:SetText(api and api.Status(key) or state)
-    if skipButton then skipButton:SetShown(api.CanSkip(key) and true or false) end
-    local rows, itemIDs = {}, {}
+    local buys = tab == "Craft order" or tab == "Shopping list"
+    buyButton:SetShown(buys and api ~= nil)
+    milestoneButton:SetShown(buys and api ~= nil and first < range.target)
+    milestoneButton:SetText("Buy to milestone (" .. P.Milestone(first, range.target, cap) .. ")")
+    if skipButton then skipButton:SetShown(buys and api.CanSkip(key) and true or false) end
+    local compare, budget = tab == "Compare recipes", tab == "Budget"
+    previous:SetShown(compare and first < range.target); following:SetShown(compare and first < range.target)
+    bandLabel:SetShown(compare and first < range.target)
+    budgetBox:SetShown(budget); budgetLabel:SetShown(budget); budgetButton:SetShown(budget)
+    pinButton:SetText(db.pin and db.pin.profession == profession and db.pin.target == range.target and "Unpin craft" or "Pin next craft")
+    local rows, itemIDs, actions = {}, {}, {}
+    compareMaterials = nil
     if first >= range.target then
         rows[1] = green .. "Target reached.|r Choose a higher target to see the next steps."
+        if first == cap then
+            local training, directions = P.Training(profession, first)
+            if training then rows[2] = training .. "\n" .. muted .. directions .. "|r" end
+        end
     elseif tab == "Craft order" then
         if P.guidance[profession] then rows[#rows + 1] = muted .. P.guidance[profession] .. "|r" end
         for i, step in ipairs(plan.steps) do
@@ -159,6 +189,61 @@ local function render(reset)
             rows[#rows + 1] = body
             itemIDs[#rows] = step.output
         end
+    elseif compare then
+        local bands = {}
+        for _, step in ipairs(plan.steps) do if step.recipe then bands[#bands + 1] = step end end
+        bandIndex = math.min(math.max(1, bandIndex), math.max(1, #bands))
+        local band = bands[bandIndex]
+        previous:SetEnabled(bandIndex > 1)
+        following:SetEnabled(bandIndex < #bands)
+        bandLabel:SetText(band and ("Skill " .. band.first .. " to " .. band.last .. "   (" .. bandIndex .. "/" .. #bands .. ")") or "")
+        if band then
+            compareMaterials = {}
+            for _, option in ipairs(P.Compare(profession, band, market)) do
+                local recipe = option.recipe
+                for id in pairs(recipe.mats) do compareMaterials[id] = true end
+                local active = recipe.spell == band.spell
+                local source = recipe.spell == band.suggested.spell and " · Suggested" or ""
+                local price = option.perPoint and P.Money(option.perPoint) .. " per skill point" or "Price uncertain"
+                rows[#rows + 1] = craftTitle({title = recipe.name, output = recipe.output, spell = recipe.spell})
+                    .. source .. (active and green .. " · Selected|r" or cream .. " · Click to use|r")
+                    .. "\n" .. muted .. price .. "   /   Bags cover " .. option.ready .. " crafts   /   " .. option.learning .. "|r"
+                itemIDs[#rows] = recipe.output
+                if not active then
+                    actions[#rows] = function()
+                        local replacement = recipe.spell ~= band.suggested.spell and recipe.spell or nil
+                        db.choices[profession] = P.WithChoice(db.choices[profession], band.first, band.last, replacement)
+                        P.UpdatePin(db, openView)
+                        render(true)
+                    end
+                end
+            end
+            if #rows == 1 then rows[2] = "No other learned recipe covers this stretch. Open your own profession book to refresh learned recipes." end
+        else rows[1] = "This range uses gathering activities and has no recipes to compare." end
+    elseif budget then
+        local highest, quote, nextQuote = P.Budget(profession, first, range.target, db.budget, market, buildOptions(profession, db.bags))
+        rows[1] = green .. "Estimated skill " .. highest .. "   /   " .. P.Money(quote.total) .. " of " .. P.Money(db.budget) .. "|r"
+        local breakdown = highest == first and nextQuote or quote
+        local biggest
+        for _, line in ipairs(breakdown.lines) do
+            if line.cost and (not biggest or line.cost > biggest.cost) then biggest = line end
+        end
+        if biggest then
+            rows[2] = (highest == first and "Largest priced purchase for the first point" or "Largest purchase through " .. highest)
+                .. " · " .. biggest.amount .. " x " .. P.items[biggest.id] .. "   /   " .. P.Money(biggest.cost)
+            itemIDs[2] = biggest.id
+        end
+        if nextQuote and nextQuote.missing > 0 then
+            rows[#rows + 1] = amber .. "Skill " .. (highest + 1) .. " has an uncertain cost. Refresh these prices at the auction house.|r"
+            for _, line in ipairs(nextQuote.lines) do
+                if not line.cost then
+                    rows[#rows + 1] = P.items[line.id] .. " · " .. line.source
+                    itemIDs[#rows] = line.id
+                end
+            end
+        elseif nextQuote then rows[#rows + 1] = "Reaching " .. (highest + 1) .. " costs an estimated " .. P.Money(nextQuote.total) .. " in total."
+        else rows[#rows + 1] = "Your budget covers the selected target." end
+        rows[#rows + 1] = muted .. "Includes planned shopping. Skill-up rolls can vary. Trainer fees are extra.|r"
     else
         for _, item in ipairs(cost.lines) do
             local price = item.cost and green .. P.Money(item.cost) .. "|r" or amber .. item.source .. "|r"
@@ -172,7 +257,7 @@ local function render(reset)
         end
         if #rows == 0 then rows[1] = "This range needs no purchases." end
     end
-    showRows(rows, itemIDs, reset)
+    showRows(rows, itemIDs, reset, actions)
     lastRevision = market.shared and market.shared.priceRevision
     nextAge = GetTime() + 30
     dirty = false
@@ -194,6 +279,7 @@ local function setRange(first, target, manual)
 end
 
 local function choose(name)
+    if profession ~= name then bandIndex = 1 end
     profession, db.selected = name, name
     local saved = db.ranges[name]
     if type(saved) ~= "table" or type(saved.target) ~= "number" or saved.target < 1 or saved.target > 300 then
@@ -226,7 +312,7 @@ local function create()
     end
     P.SuiteUI.region(window, 12, -46, 150, 470)
     P.SuiteUI.region(window, 171, -49, 633, 135)
-    P.SuiteUI.region(window, 171, -218, 633, 279)
+    P.SuiteUI.region(window, 171, -249, 633, 248)
     local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -3, -3)
     close:SetScript("OnClick", function() window:Hide() end)
@@ -270,38 +356,77 @@ local function create()
     bagButton:SetText(db.bags and "Use bags: on" or "Use bags: off")
     local refresh = button(pane, "Refresh prices", 475, -42, 132, function()
         if not apply() then return end
-        if api then status:SetText(api.RefreshPrices(build(profession, db.ranges[profession], db.bags).shopping)) end
+        if api then status:SetText(api.RefreshPrices(compareMaterials or build(profession, db.ranges[profession], db.bags).shopping)) end
     end)
     refresh:SetShown(api ~= nil)
     total = label(pane, "GameFontNormal", "", 0, -81)
     status = label(pane, "GameFontHighlightSmall", "", 0, -103)
     status:SetWidth(603)
-    for i, name in ipairs({"Craft order", "Shopping list"}) do
+    for i, name in ipairs({"Craft order", "Shopping list", "Compare recipes", "Budget"}) do
         local pick = name
-        tabs[name] = nav(pane, name, (i - 1) * 124, -139, 120, function()
+        tabs[name] = nav(pane, name, (i - 1) * 119, -139, 116, function()
             tab = pick
             for key, b in pairs(tabs) do selected(b, key == tab) end
             render(true)
         end)
     end
-    local buyButton = button(pane, "Buy entire plan", 453, -139, 154, function()
-        if not apply() then return end
-        if not api then status:SetText("Enable Forever Profit 0.40 or later to buy this plan."); return end
-        local name, range = profession, db.ranges[profession]
-        api.Buy(planKey(name, range), function(bagsOnly) return build(name, range, true, bagsOnly).shopping end,
-            {profession = name, first = range.first, manual = range.manual, target = range.target})
+    pinButton = button(pane, "Pin next craft", 480, -139, 127, function()
+        local target = db.ranges[profession].target
+        if db.pin and db.pin.profession == profession and db.pin.target == target then db.pin = nil
+        else db.pin = {profession = profession, target = target} end
+        P.UpdatePin(db, openView)
         render(false)
     end)
-    buyButton:SetShown(api ~= nil)
+    local function buy(milestone)
+        if not apply() then return end
+        local name, range = profession, db.ranges[profession]
+        local _, cap = P.Skill(name)
+        local stop = milestone and P.Milestone(range.first, range.target, cap) or range.target
+        local base = planKey(name, range)
+        local key = milestone and base .. "/milestone/" .. stop or base
+        local start, manual, choices = range.first, range.manual, db.choices[name]
+        api.Buy(key, function(bagsOnly)
+            local first = manual and start or currentSkill(name)
+            local opts = buildOptions(name, true, bagsOnly)
+            opts.choices = choices
+            return P.Build(name, math.min(first, stop), stop, opts).shopping
+        end, {profession = name, first = start, manual = manual, target = stop, planTarget = range.target,
+            buyLabel = milestone and milestoneButton:GetText() or nil})
+        if api.Status(key) then checkout = {base = base, key = key} end
+        render(false)
+    end
+    buyButton = button(pane, "Buy entire plan", 0, -167, 140, function() buy(false) end)
+    milestoneButton = button(pane, "Buy to milestone", 146, -167, 184, function() buy(true) end)
     if api then
-        skipButton = button(pane, "Skip material", 324, -139, 121, function()
-            api.Skip(planKey(profession, db.ranges[profession]))
+        skipButton = button(pane, "Skip material", 336, -167, 121, function()
+            local base = planKey(profession, db.ranges[profession])
+            api.Skip(checkout and checkout.base == base and checkout.key or base)
         end)
         skipButton:Hide()
     end
+    previous = button(pane, "Previous stretch", 0, -167, 140, function() bandIndex = bandIndex - 1; render(true) end)
+    following = button(pane, "Next stretch", 146, -167, 130, function() bandIndex = bandIndex + 1; render(true) end)
+    bandLabel = label(pane, "GameFontNormal", "", 292, -173)
+    budgetLabel = label(pane, "GameFontHighlight", "Gold budget", 0, -173)
+    budgetBox = CreateFrame("EditBox", nil, pane, "InputBoxTemplate")
+    budgetBox:SetPoint("TOPLEFT", 90, -167)
+    budgetBox:SetSize(93, 24)
+    budgetBox:SetAutoFocus(false)
+    budgetBox:SetMaxLetters(16)
+    budgetBox:SetText(tostring(db.budget / 10000))
+    local function calculate()
+        local value = P.ParseGold(budgetBox:GetText())
+        if not value then status:SetText("Enter a gold amount such as 20g or 0.50."); return end
+        budgetBox:ClearFocus()
+        db.budget = value
+        render(true)
+    end
+    budgetBox:SetScript("OnEnterPressed", calculate)
+    budgetBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    budgetButton = button(pane, "Calculate", 195, -167, 100, calculate)
     selected(tabs[tab], true)
     scroll = CreateFrame("ScrollFrame", "ForeverProfessionPlansScroll", pane, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 0, -176)
+    scroll:SetPoint("TOPLEFT", 0, -205)
     scroll:SetPoint("BOTTOMRIGHT", -29, 32)
     page = CreateFrame("Frame", nil, scroll)
     page:SetSize(580, 1)
@@ -317,11 +442,11 @@ local function create()
     end)
 end
 
-local function openView(context)
+openView = function(context)
     if not window then create() end
     window:Show()
     if type(context) == "table" and P.routes[context.profession] then
-        db.ranges[context.profession] = {first = context.first, manual = context.manual, target = context.target}
+        db.ranges[context.profession] = {first = context.first, manual = context.manual, target = context.planTarget or context.target}
         tab = "Craft order"
         for key, b in pairs(tabs) do selected(b, key == tab) end
         choose(context.profession)
@@ -362,11 +487,18 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 events:RegisterEvent("SKILL_LINES_CHANGED")
+events:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
+events:RegisterEvent("NEW_RECIPE_LEARNED")
+events:RegisterEvent("SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, addon)
     if event == "ADDON_LOADED" then
         if addon ~= "ForeverProfessionPlans" then return end
         db = type(ForeverProfessionPlansDB) == "table" and ForeverProfessionPlansDB or {}
         db.ranges = type(db.ranges) == "table" and db.ranges or {}
+        db.choices = type(db.choices) == "table" and db.choices or {}
+        db.budget = type(db.budget) == "number" and db.budget >= 0 and db.budget or 200000
+        db.learned = type(db.learned) == "table" and db.learned or {}
+        P.learnedRecipes = db.learned
         api = ForeverProfitPlansAPI
         if api then
             api.Register({openView = openView, vendorBooks = P.vendorBooks, changed = function() render(false) end})
@@ -380,8 +512,15 @@ events:SetScript("OnEvent", function(_, event, addon)
         events:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_LOGIN" then
         createLauncher()
+        P.UpdatePin(db, openView)
         events:UnregisterEvent("PLAYER_LOGIN")
-    else dirty = true end
+    else
+        dirty = true
+        if event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "NEW_RECIPE_LEARNED" then
+            P.RememberRecipes()
+        end
+        if db and db.pin then P.UpdatePin(db, openView) end
+    end
 end)
 
 SLASH_FOREVERPROFESSIONPLANS1 = "/profplans"
