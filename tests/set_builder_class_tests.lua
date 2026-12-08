@@ -48,6 +48,13 @@ local function recommendations()
     return table.concat(result,"\n")
 end
 local native=recommendations()
+Click(panel.statsButton)
+assert(panel.stats:IsVisible() and panel.stats.context:GetText():find("Level 19 • Night Elf Hunter"))
+assert(panel.stats.context:GetText():find("15 points",1,true))
+local hunterHP=panel.stats.rows[1].value:GetText()
+local hunterAP=panel.stats.rows[10].value:GetText()
+assert(tonumber(hunterHP)>0 and tonumber(hunterAP)>0)
+Click(panel.stats.back)
 panel.planInfo.state.stock={[3385]=11}
 local book=panel.savedSets
 Click(panel.savedButton)
@@ -116,6 +123,12 @@ Click(book.load)
 local info=panel.runWindow.info
 assert(info.ctx.class=="HUNTER" and info.ctx.race==8 and B.currentLootPlan()==rogue)
 assert(info.state.stock[3385]==11 and not B.stockSet(info),"foreign saved gear loads its own supply targets")
+Click(panel.statsButton)
+assert(panel.stats.title:GetText():find("Hunter kit",1,true))
+assert(panel.stats.rows[1].value:GetText()==hunterHP and panel.stats.rows[10].value:GetText()==hunterAP)
+Click(panel.runButton)
+assert(not panel.stats:IsShown() and panel.runWindow:IsShown())
+Click(panel.runButton)
 info.state.stock[3385]=7
 B.saveStock(info,true)
 local foreignOrder=ForeverSetBuilderShopping.Rows()[1]

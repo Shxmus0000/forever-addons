@@ -2,6 +2,12 @@
 
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the purple helm beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the purple helm to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
+## Projected character stats
+
+On the gear page, click **Set stats** beside the selected slot. **Planned** shows your estimated character sheet at the set level. **From set** shows how much the gear adds compared with the same race, level and talent allocation wearing nothing. It includes the selected random suffixes, permanent enchants from Gear runs + costs and earned item-set bonuses. You can load a saved set or switch characters before opening the overview.
+
+The header shows the planned race, role, activity and points spent in each talent tree. Generic class previews use the class baseline until a character with a recorded race is selected. Druid projections name the assumed form and keep the underlying mana pool visible. Stocked consumables, activated abilities, external buffs and pets are outside the unbuffed estimate. Levels 1–59 use Classic reference progression for base attributes and health adjusted for race. Mana and passive talent values use Forever client data.
+
 ## Hunter ammunition, quivers and pouches
 
 The **Ammo bag** row follows your planned ranged weapon. Bows and crossbows use arrow quivers. Guns use bullet pouches. For your level, faction and sources, Set Builder ranks matching bags by ranged attack speed, then by capacity. Pick or pin an alternative by clicking the row. **Gear runs + costs** shows where to get it, and saving the set includes the bag.

@@ -14,6 +14,7 @@ function B.createWizard(parent,label,button,surface,read,change)
         f.step=step
         if parent.savedSets then parent.savedSets:Hide() end
         if parent.preview then parent.preview:Hide() end
+        if parent.stats then parent.stats:Hide() end
         parent.runWindow:Hide()
         if step==4 then
             f:Hide()

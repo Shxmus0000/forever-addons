@@ -3,7 +3,7 @@
 ## Notes: Plan level-appropriate PvE and PvP gear for both talent groups. Open with /fsb.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1847922
-## Version: 1.24.0
+## Version: 1.25.0
 ## IconTexture: Interface\AddOns\ForeverSetBuilder\Media\Logo
 ## SavedVariables: ForeverSetBuilderAccountDB
 ## SavedVariablesPerCharacter: ForeverSetBuilderDB
@@ -34,6 +34,8 @@ RunWindow.lua
 Consumables.lua
 Wizard.lua
 Preview.lua
+CharacterBases.lua
+CharacterStats.lua
 LootRolls.lua
 EquippedScore.lua
 Window.lua

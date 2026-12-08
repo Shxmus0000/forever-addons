@@ -14,6 +14,15 @@ function B.gearKey(slot,row)
     return slot.."/"..row.item.id..(suffix and " "..suffix or "")
 end
 
+function B.plannedEnchant(row,selected,options)
+    if selected then
+        for _,option in ipairs(options) do
+            if option.enchant.spell==selected then return option.enchant end
+        end
+    end
+    return row.enchant
+end
+
 function B.savePrice(key,gold)
     local value=tonumber(gold)
     if gold~="" and (not value or value<0 or value~=value or value>100000000) then return false end
@@ -158,9 +167,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                 end
             end
             local options=B.enchantOptions(item,slot,ctx,profile,mode)
-            local enchant=row.enchant
-            local selected=state.enchants[gearKey]
-            for _,option in ipairs(options) do if option.enchant.spell==selected then enchant=option.enchant end end
+            local enchant=B.plannedEnchant(row,state.enchants[gearKey],options)
             local entry={gearKey=gearKey,icon=item.icon,id=item.id,slot=slot,title=B.slotName[slot].." • "..item.name..suffix,options=options}
             if enchant then
                 local enchantKey=gearKey.."/"..enchant.spell

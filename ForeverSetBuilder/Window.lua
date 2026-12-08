@@ -228,6 +228,7 @@ local function draw()
     if panel.runWindow:IsShown() then panel.runWindow.render() end
     if panel.preview:IsShown() then panel.preview.render() end
     if panel.savedSets:IsShown() then panel.savedSets.render() end
+    if panel.stats:IsShown() then panel.stats.render() end
 end
 
 local function planContext(pref,class)
@@ -310,6 +311,8 @@ local function rebuild()
     local plan,id=planContext(pref,viewedClass)
     if not plan then
         lists=nil
+        panel.planInfo=nil
+        panel.stats:Hide()
         panel.context:SetText("Waiting for character data…")
         return
     end
@@ -410,7 +413,12 @@ local function createPanel()
         buttons[index]=b
         gearTipOwners[b]=true
     end
-    panel.slot=label(panel,"GameFontNormalLarge",350,103,270,gold)
+    panel.slot=label(panel,"GameFontNormalLarge",350,103,197,gold)
+    panel.statsButton=button(panel,"Set stats",551,98,122,"stats",function()
+        picker:Hide(); levelPicker:Hide(); classPicker:Hide()
+        panel.wizard.setStep(4)
+        if panel.planInfo then panel.stats:Show() end
+    end)
     panel.release=button(panel,"Unpin slot",682,98,105,"reset",function()
         if pins then pins[slot]=nil; draw() end
     end)
@@ -583,6 +591,7 @@ local function createPanel()
         choice.menuIcon:SetTexture(B.profileIcon(class))
     end
     classPicker:Hide()
+    panel.stats=B.createStatOverview(panel,label,button,surface)
     panel.preview=B.createPreview(panel,label,button,surface)
     panel.previewButton=button(panel,"Preview set",362,12,112,"preview",function()
         picker:Hide();levelPicker:Hide()
@@ -620,7 +629,7 @@ local function createPanel()
     panel:SetScript("OnHide",function()
         local owner=GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
         if gearTipOwners[owner] then B.SuiteUI.hideTooltip(owner) end
-        classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); lists=nil end)
+        classPicker:Hide(); picker:Hide(); levelPicker:Hide(); panel.preview:Hide(); panel.savedSets:Hide(); panel.stats:Hide(); lists=nil end)
 end
 
 function B.openTalentStep()

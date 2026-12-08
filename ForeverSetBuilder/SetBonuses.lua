@@ -6,14 +6,19 @@ local function copy(t)
     return r
 end
 
+-- A second copy of the same ring contributes its stats but counts as one set piece.
+function B.countSetPiece(counts,seen,item)
+    if item.setID and not seen[item.id] then
+        counts[item.setID]=(counts[item.setID] or 0)+1
+        seen[item.id]=true
+    end
+end
+
 function B.setScore(set,context)
     local total,bonus,counts,seen=0,0,{},{}
     for _,row in pairs(set) do
         total=total+row.score
-        local id=row.item.setID
-        -- Two copies of a ring count as one distinct set piece.
-        if id and not seen[row.item.id] then counts[id]=(counts[id] or 0)+1 end
-        seen[row.item.id]=true
+        B.countSetPiece(counts,seen,row.item)
     end
     if context then
         for id,count in pairs(counts) do

@@ -7,7 +7,7 @@ local icons = {
     shopping="INV_Misc_Bag_08", profit="INV_Misc_Coin_01", enchant="Trade_Engraving",
     consumables="INV_Potion_51", materials="INV_Ingot_Iron", profession="Trade_BlackSmithing", bags="INV_Misc_Bag_10",
     primary="INV_Misc_Book_09", secondary="INV_Misc_Book_11", browse="INV_Misc_Spyglass_03",
-    reference="INV_Scroll_03", preview="INV_Helmet_51",
+    reference="INV_Scroll_03", preview="INV_Helmet_51", stats="INV_Misc_Note_02",
     quest="INV_Misc_Note_01", entrance="INV_Misc_Key_03", route="INV_Misc_Map_01", fishing="Trade_Fishing",
     melee="INV_Sword_04", ranged="INV_Weapon_Bow_07", legacy="INV_Misc_Gem_Amethyst_02",
 }

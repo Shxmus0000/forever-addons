@@ -283,6 +283,21 @@ in `/data/items/` and the world map's service layer); those parts are licensed G
 this source in a `cdb` or `src` header field.
 
 
+Projected character stats (CharacterBases.lua and CharacterStats.lua)
+Base mana by class and level, passive talent rank curves, shapeshift spell effects
+and form levels use WoW Forever build 1.60.1.71309. Tables: PlayerExpectedStat,
+TraitDefinition, TraitNodeEntry, TraitDefinitionEffectPoints, CurvePoint, SpellEffect
+and SpellLevels. https://wago.tools/db2/PlayerExpectedStat?build=1.60.1.71309
+Level 1–59 base health and attribute progression are estimates from the numerical
+player_classlevelstats and player_levelstats tables in the GPL-3.0 ClassicDB
+database. tools/build_set_character_stats.py normalizes a reference race per
+class, then uses Forever race offsets for all ten playable race variants.
+https://github.com/cmangos/classic-db/tree/8f2c469940ebb0834b14a0577e9ba3c06909914f
+Race offsets, level 60 baselines and racial modifiers were checked against
+WoWSims Forever's measured and inferred character baselines and spell data.
+https://github.com/wowsims/forever/blob/4fb0bc11b36c4d2e5d508ab3aafb2455f18331ac/sim/core/base_stats.go
+https://github.com/wowsims/forever/blob/4fb0bc11b36c4d2e5d508ab3aafb2455f18331ac/sim/core/racials.go
+
 Consumables (ConsumableData.lua) use reviewed item and spell facts from the WoW Forever
 1.60.1.71309 client, including EverlookDB's items export and the ItemSparse and
 SpellEquippedItems tables. https://everlookdb.com/api/v1/schema
