@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Forever Battleground Calls
+## Notes: Prepare incoming and clear calls for your battleground team. Use /fbcalls.
+## Author: Shamus
+## Version: 1.0.0
+## SavedVariablesPerCharacter: ForeverBattlegroundCallsDB
+## IconTexture: Interface\AddOns\ForeverBattlegroundCalls\Media\Logo
+
+SuiteUI.lua
+Calls.lua

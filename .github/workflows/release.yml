@@ -10,7 +10,7 @@ on:
         description: Build only, or publish the current version of one addon
         type: choice
         default: build-only
-        options: [build-only, ForeverCraftOrders, ForeverMeter, ForeverMinimapMenu, ForeverPartyQuest, ForeverProfit, ForeverProfessionBrowser, ForeverProfessionPlans, ForeverQuiver, ForeverRuleset, ForeverSetBuilder]
+        options: [build-only, ForeverBattlegroundCalls, ForeverCraftOrders, ForeverFlightbook, ForeverMeter, ForeverMinimapMenu, ForeverPartyQuest, ForeverProfessionBrowser, ForeverProfessionPlans, ForeverQuiver, ForeverRuleset, ForeverSetBuilder]
       notes:
         description: Player-facing changes for a manually selected release
         type: string
@@ -35,6 +35,8 @@ jobs:
         run: |
           python3 -m pip install --target ../work/lua-test-runtime --only-binary=:all: lupa==2.8
           python3 tests/run_minimap_menu_tests.py
+          python3 tests/run_battleground_calls_tests.py
+          python3 tests/run_flightbook_tests.py
           python3 tests/run_craft_orders_tests.py
           python3 tests/run_profession_browser_tests.py
           python3 tests/run_quiver_tests.py

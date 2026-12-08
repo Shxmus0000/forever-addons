@@ -4,7 +4,9 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 
 | Addon | Scope | Local regression command |
 | --- | --- | --- |
+| Forever Battleground Calls | Player-selected battleground callouts and editable instance chat drafts | `python tests/run_battleground_calls_tests.py` |
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |
+| Forever Flightbook | Flight-master destination tooltips, completed ride times and airborne countdowns | `python tests/run_flightbook_tests.py` |
 | Forever Meter | Combat meters, reports and character statistics | `python tests/run_meter_tests.py` |
 | Forever Minimap Menu | Optional dropdown for the suite’s minimap buttons | `python tests/run_minimap_menu_tests.py` |
 | Forever Party Quest | Group quest routes, quest sharing and instance quests | `python tests/run_party_quest_tests.py` |
