@@ -14,7 +14,7 @@ required = ("Blizzard_AuctionHouseFrame.lua", "Blizzard_AuctionHouseCommoditiesB
             "Blizzard_ProfessionsRecipeList.lua", "ScrollUtil.lua", "Blizzard_AuctionHouseItemSellFrame.lua",
             "TreeListDataProvider.lua", "Blizzard_Professions.lua", "Camelot_Blizzard_Professions.lua", "TooltipDataHandler.lua", "UiMapPoint.lua", "Blizzard_AuctionHouseTableBuilder.lua",
             "Blizzard_ProfessionsCrafting.lua", "Blizzard_ProfessionsFrame.lua", "Blizzard_AuctionHouseBuyDialog.lua",
-            "SharedUIPanelTemplates.lua", "SharedUIPanelTemplates.xml", "Blizzard_AuctionHouseTab.lua",
+            "SharedUIPanelTemplates.lua", "SharedUIPanelTemplates.xml", "Blizzard_AuctionHouseTab.lua", "ContainerFrame.lua",
             "Blizzard_AuctionHouseBrowseResultsFrame.lua", "Blizzard_AuctionHouseSearchBar.lua", "TableBuilder.lua", "Blizzard_AuctionHouseCategoriesList.lua", "SecureTemplates.lua", "Blizzard_ProfessionsTransaction.lua", "Mainline_GameDialogDefs.lua", "GameDialogDefs.lua")
 if any(not (ref / name).exists() for name in required):
     raise SystemExit("Fetch the native UI test references first: run addons/tools/fetch_reference.py, then --professions, --ui, --selling, --filters, --tooltips, --maps, --payouts, --tabs, --auction-filter, --disenchant-queue and --enchant-queue.")
@@ -59,6 +59,15 @@ ref = ROOT / "work/profession-profit-reference"
 def native_block(filename, start, end):
     text = (ref / filename).read_text(encoding="utf-8")
     return text[text.index(start):text.index(end, text.index(start))]
+
+# Exercise the client's bag sizing and bottom-up grid anchors with fixture slots.
+lua.execute("local ContainerFrameMixin, ContainerFrameBackpackMixin, ContainerFrameCombinedBagsMixin = {}, {}, {}; "
+    "local NineSliceUtil = {UpdateCornerCropping=function() end}; local AnchorUtil = {CreateAnchor=function(...) return {...} end};\n" +
+    native_block("ContainerFrame.lua", "function ContainerFrameMixin:UpdateFrameSize()", "function ContainerFrameMixin:GetAnchorLayout()") +
+    native_block("ContainerFrame.lua", "function ContainerFrameBackpackMixin:GetInitialItemAnchor()", "function ContainerFrameBackpackMixin:GetPaddingHeight()") +
+    native_block("ContainerFrame.lua", "function ContainerFrameCombinedBagsMixin:GetInitialItemAnchor()", "function ContainerFrameCombinedBagsMixin:OnTokenWatchChanged()") +
+    "\nNATIVE_BAG_SIZE=ContainerFrameMixin.UpdateFrameSize; NATIVE_BACKPACK_ANCHOR=ContainerFrameBackpackMixin.GetInitialItemAnchor; "
+    "NATIVE_COMBINED_ANCHOR=ContainerFrameCombinedBagsMixin.GetInitialItemAnchor")
 
 # Exercise the actual secure spell action and item-targeting handler. API stubs
 # in the fixture assert that both calls occur inside one simulated player click.

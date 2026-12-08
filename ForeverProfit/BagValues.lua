@@ -93,64 +93,58 @@ function FP.BagValueLabels()
     return vendor, auction
 end
 
-local panel, hooked, anchorsHooked, layoutQueued = nil, {}, false, false
-local width, height = 280, 47
+local function renderBagSummary(bag)
+    local label = bag and bag.fpBagSummary
+    if not label or not bag:IsVisible() then return end
+    local vendor, auction = FP.BagValueLabels()
+    label:SetText(vendor .. "\n" .. auction)
+    label:SetWidth(math.max(1, bag:GetWidth() - 24))
 
+    -- The native item grid grows up from the coin row. Extending the bag at
+    -- the top leaves the grid, locked slots and tracked currencies together.
+    local extra = math.ceil(label:GetStringHeight()) + 4
+    if InputUtil and InputUtil.IsGamepadUIEnabled() and bag == ContainerFrame1 then
+        extra = extra + 30 -- The native gamepad backpack omits the search-box padding.
+    end
+    local height = label.nativeHeight + extra
+    if math.abs(bag:GetHeight() - height) > 0.5 then
+        if InCombatLockdown() and bag:IsProtected() then label:Hide(); return end
+        bag:SetHeight(height)
+        label:Show()
+        return true
+    end
+    label:Show()
+end
+
+local restackPending
 function FP.RefreshBagValues()
-    if panel and panel:IsVisible() then
-        local vendor, auction = FP.BagValueLabels()
-        panel.vendor:SetText(vendor); panel.auction:SetText(auction)
+    local backpackResized = renderBagSummary(ContainerFrame1)
+    local combinedResized = renderBagSummary(ContainerFrameCombinedBags)
+    if backpackResized or combinedResized then restackPending = true end
+    if restackPending and not InCombatLockdown() and UpdateContainerFrameAnchors then
+        restackPending = nil
+        UpdateContainerFrameAnchors()
     end
 end
 
-local function placePanel()
-    layoutQueued = false
-    local obstacles, carried, anchor = {}, {}
-    for _, id in ipairs(FP.CarriedBagIDs()) do carried[id] = true end
-    for frame in pairs(hooked) do
-        if frame:IsVisible() then
-            local rect = FP.FrameBounds(frame)
-            if rect then
-                obstacles[#obstacles + 1] = rect
-                local id = FP.Call(frame.GetBagID or frame.GetID, frame)
-                if (frame == ContainerFrameCombinedBags or carried[id]) and
-                    (not anchor or rect.y < anchor.y or (rect.y == anchor.y and rect.x > anchor.x)) then anchor = rect end
-            end
-        end
-    end
-    local area = {x = 0, y = 0, w = UIParent:GetWidth(), h = UIParent:GetHeight()}
-    local rect = anchor and FP.LayoutSpace(width, height, obstacles, area,
-        {x = anchor.x + anchor.w - width, y = anchor.y - height - 10})
-    if not rect then if panel then panel:Hide() end; return end
-    if not panel then
-        panel = CreateFrame("Frame", "ForeverProfitBagValues", UIParent, "BackdropTemplate")
-        panel:SetSize(width, height); panel:SetFrameStrata("HIGH"); FP.Background(panel)
-        panel.vendor = FP.Label(panel, "", 10, -8, width - 20)
-        panel.auction = FP.Label(panel, "", 10, -26, width - 20)
-    end
-    panel:ClearAllPoints(); panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", rect.x, -rect.y)
-    panel:Show(); FP.RefreshBagValues()
-end
-
-local function queueLayout()
-    if layoutQueued then return end
-    layoutQueued = true
-    C_Timer.After(0, placePanel)
-end
-
-local function hookBag(frame)
-    if not frame or hooked[frame] then return end
-    hooked[frame] = true
-    frame:HookScript("OnShow", queueLayout); frame:HookScript("OnHide", queueLayout)
-    if frame:IsVisible() then queueLayout() end
+local function attachBagSummary(bag)
+    if not bag or bag.fpBagSummary or not bag.UpdateFrameSize or not bag.MoneyFrame then return end
+    local label = bag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("TOPLEFT", bag, "TOPLEFT", 12, -64) -- Below native Search and Sort.
+    label:SetJustifyH("LEFT"); label:SetWordWrap(true); label:Hide()
+    label.nativeHeight = bag:GetHeight()
+    bag.fpBagSummary = label
+    -- Blizzard recalculates the unmodified height on every native resize,
+    -- including currency tracking and bag-mode changes. Never add padding twice.
+    hooksecurefunc(bag, "UpdateFrameSize", function(self)
+        label.nativeHeight = self:GetHeight()
+        renderBagSummary(self)
+    end)
+    bag:HookScript("OnShow", FP.RefreshBagValues)
+    if bag:IsVisible() then FP.RefreshBagValues() end
 end
 
 function FP.AttachBagValues()
-    hookBag(ContainerFrameCombinedBags)
-    local frames = ContainerFrameContainer and ContainerFrameContainer.ContainerFrames or {}
-    for i = 1, NUM_CONTAINER_FRAMES or (#FP.CarriedBagIDs()) do hookBag(frames[i] or _G["ContainerFrame" .. i]) end
-    if not anchorsHooked and type(UpdateContainerFrameAnchors) == "function" then
-        anchorsHooked = true
-        hooksecurefunc("UpdateContainerFrameAnchors", queueLayout)
-    end
+    attachBagSummary(ContainerFrame1)
+    attachBagSummary(ContainerFrameCombinedBags)
 end

@@ -83,23 +83,85 @@ test('missing vendor metadata, known zero, unknown AH prices and empty bags stay
     assert(TextOnly(vendor):find('-- (0/0+)', 1, true))
 end)
 
-test('native split and combined bag windows show one panel and bank-only windows hide it', function()
+local function bagWindow(combined)
+    local bag = CreateFrame('Frame', combined and 'ContainerFrameCombinedBags' or 'ContainerFrame1', UIParent)
+    bag:Hide(); bag:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -10, 80)
+    bag.CalculateWidth = function() return combined and 404 or 178 end
+    bag.MoneyFrame = CreateFrame('Frame', nil, bag)
+    bag.MoneyFrame:SetPoint('BOTTOMRIGHT', bag, 'BOTTOMRIGHT', -8, 8); bag.MoneyFrame:SetSize(160, 13)
+    bag.grid = CreateFrame('Frame', nil, bag)
+    local anchor = combined and NATIVE_COMBINED_ANCHOR or NATIVE_BACKPACK_ANCHOR
+    bag.grid:SetPoint(unpack(anchor(bag))); bag.grid:SetSize(bag:CalculateWidth() - 16, 196)
+    bag.CalculateHeight = function(self)
+        local gamepad = not combined and InputUtil and InputUtil.IsGamepadUIEnabled()
+        return self.grid:GetHeight() + (gamepad and 57 or 87) + self.MoneyFrame:GetHeight() + (self.tokenHeight or 0)
+    end
+    bag.UpdateFrameSize = NATIVE_BAG_SIZE
+    bag:UpdateFrameSize()
+    return bag
+end
+
+local function checkBagFit(bag)
+    local label = bag.fpBagSummary
+    assert(label:GetParent() == bag and label:IsVisible())
+    local frame, text, slots, money = FP.FrameBounds(bag), FP.FrameBounds(label), FP.FrameBounds(bag.grid), FP.FrameBounds(bag.MoneyFrame)
+    local scale = bag:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    assert(text.y >= frame.y + 60 * scale) -- Search and Sort extend down to 60.
+    assert(text.x >= frame.x and text.x + text.w <= frame.x + frame.w)
+    assert(text.y + label:GetStringHeight() * scale <= slots.y)
+    assert(slots.y + slots.h <= money.y and money.y + money.h <= frame.y + frame.h)
+end
+
+test('totals fit inside the native Backpack and combined bags under Search and above the slots', function()
     fixture()
-    local backpack = CreateFrame('Frame', 'ContainerFrame1', UIParent)
-    backpack:SetID(0); backpack:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -10, 80)
-    backpack:SetSize(240, 400); backpack:Hide()
-    local combined = CreateFrame('Frame', 'ContainerFrameCombinedBags', UIParent)
-    combined:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -10, 80); combined:SetSize(500, 600); combined:Hide()
-    FP.AttachBagValues(); backpack:Show()
-    local panel = ForeverProfitBagValues
-    assert(panel:IsVisible()); assert(not FP.LayoutOverlaps(FP.FrameBounds(backpack), FP.FrameBounds(panel)))
-    assert(TextOnly(panel.vendor:GetText()):find('10s 70c', 1, true))
-    assert(TextOnly(panel.auction:GetText()):find('24s 80c (17/17)', 1, true))
-    backpack:Hide(); assert(not panel:IsShown()); combined:Show(); assert(panel:IsShown())
-    assert(not FP.LayoutOverlaps(FP.FrameBounds(combined), FP.FrameBounds(panel)))
-    combined:Hide(); backpack:SetID(-1); backpack:Show(); assert(not panel:IsShown())
-    backpack:Hide()
+    local backpack, combined = bagWindow(false), bagWindow(true)
+    backpack:Show() -- Also attach when the bag is already open.
+    FP.AttachBagValues(); FP.AttachBagValues()
+    checkBagFit(backpack)
+    local plain = TextOnly(backpack.fpBagSummary:GetText())
+    assert(plain:find('10s 70c', 1, true) and plain:find('24s 80c (17/17)', 1, true))
+    local height = backpack:GetHeight()
+    backpack:UpdateFrameSize(); FP.RefreshBagValues(); near(backpack:GetHeight(), height)
+    backpack:Hide(); assert(not backpack.fpBagSummary:IsVisible())
+    combined:Show(); combined:UpdateFrameSize(); checkBagFit(combined)
+    assert(combined.fpBagSummary:GetText() == backpack.fpBagSummary:GetText())
+    combined:Hide(); assert(not combined.fpBagSummary:IsVisible())
     ContainerFrame1, ContainerFrameCombinedBags = nil, nil
+end)
+
+test('wrapped prices still fit after a bag resize, tracked currency, UI scaling and gamepad changes', function()
+    fixture()
+    local backpack, previousInput = bagWindow(false), InputUtil
+    backpack:SetScale(.75)
+    FP.AttachBagValues(); backpack:Show()
+    local firstHeight = backpack:GetHeight()
+    local labels = FP.BagValueLabels
+    FP.BagValueLabels = function() return 'Vendor total  123456789g 99s 99c (12345/99999)',
+        'AH total  987654321g 12s 34c (54321/99999) · 12345 old' end
+    FP.RefreshBagValues(); checkBagFit(backpack); assert(backpack:GetHeight() > firstHeight)
+    InputUtil = {IsGamepadUIEnabled = function() return true end}
+    backpack.tokenHeight = 19
+    backpack.MoneyFrame:ClearAllPoints()
+    backpack.MoneyFrame:SetPoint('BOTTOMRIGHT', backpack, 'BOTTOMRIGHT', -8, 8 + backpack.tokenHeight + 3)
+    backpack.grid:SetHeight(236)
+    backpack:UpdateFrameSize(); checkBagFit(backpack)
+    FP.BagValueLabels = labels; InputUtil = previousInput
+    backpack:UpdateFrameSize(); near(backpack:GetHeight(), firstHeight + 40 + backpack.tokenHeight)
+    backpack:Hide(); ContainerFrame1 = nil
+end)
+
+test('a protected Backpack defers its resize in combat and recovers when combat ends', function()
+    fixture()
+    local backpack, combat = bagWindow(false), InCombatLockdown
+    FP.AttachBagValues()
+    InCombatLockdown = function() return true end
+    backpack.IsProtected = function() return true end
+    backpack:Show(); backpack:UpdateFrameSize()
+    near(backpack:GetHeight(), backpack:CalculateHeight()); assert(not backpack.fpBagSummary:IsShown())
+    InCombatLockdown = combat
+    events.dispatch(nil, 'PLAYER_REGEN_ENABLED')
+    checkBagFit(backpack)
+    backpack:Hide(); ContainerFrame1 = nil
 end)
 
 test('the selling sidebar shows whole-bag totals through filters and hides them for listings', function()

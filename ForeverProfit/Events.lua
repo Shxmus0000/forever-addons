@@ -195,7 +195,8 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.pendingCompetition = nil
         if FP.scanner.job or FP.scanner.purchaseJob or FP.scanner.lateFull then FP.CancelScan("Auction house closed. Scan stopped.", false) end
         queuePrices()
-    elseif event == "PLAYER_REGEN_ENABLED" then FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.QueueProfessionRefresh(); FP.RequestLayout()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.QueueProfessionRefresh(); FP.RequestLayout(); FP.RefreshBagValues()
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then FP.RequestLayout()
     elseif event == "MODIFIER_STATE_CHANGED" and (name == "LSHIFT" or name == "RSHIFT") then
         FP.RefreshBagTooltip()
