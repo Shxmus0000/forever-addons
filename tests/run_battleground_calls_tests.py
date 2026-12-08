@@ -51,7 +51,7 @@ for file in (folder / (folder.name + ".toc")).read_text().splitlines():
         lua.execute((folder / file).read_text("utf-8"), folder.name, ns, name=file)
 lua.execute("""
 local dispatch=events.dispatch
-local function fire(e) dispatch(nil,e) end
+local function fire(e) assert(events[e], 'Missing event registration: '..e); dispatch(nil,e) end
 ForeverBattlegroundCallsDB="broken"; fire("PLAYER_LOGIN"); assert(ForeverBattlegroundCallsMinimapButton)
 assert(not ForeverBattlegroundCallsFrame)
 kind,map,subzone='pvp',529,'Lumber Mill'; fire("PLAYER_ENTERING_WORLD")
@@ -83,5 +83,54 @@ fire("ZONE_CHANGED"); Click(btn('West Dock')); Click(btn('6+')); assert(box:GetT
 box:SetText(''); subzone=''; fire("ZONE_CHANGED"); assert(not btn('1'):IsEnabled())
 SlashCmdList.FOREVERBATTLEGROUNDCALLS(); assert(not panel:IsShown())
 Click(ForeverBattlegroundCallsMinimapButton); assert(panel:IsShown())
+
+-- All eight objective slots and all seven calls fit the compact panel together.
+map,subzone=30,'Field of Strife'; fire("ZONE_CHANGED_NEW_AREA")
+local left,bottom,width,height=panel:GetRect()
+assert(width<368 and height<242)
+local controls={}
+for _,control in ipairs(panel.children) do
+    if control.template=='UIPanelButtonTemplate' and control:IsShown() then
+        local x,y,w,h=control:GetRect()
+        assert(x>=left and y>=bottom and x+w<=left+width and y+h<=bottom+height)
+        for _,other in ipairs(controls) do
+            local ox,oy,ow,oh=other:GetRect()
+            assert(x+w<=ox or ox+ow<=x or y+h<=oy or oy+oh<=y, 'Overlapping call panel buttons')
+        end
+        controls[#controls+1]=control
+    end
+end
+assert(#controls==15)
+
+-- World departure can precede the instance data changing. Ignore stale events in transit.
+Click(btn('Icewing')); assert(btn('2'):IsEnabled())
+fire("PLAYER_LEAVING_WORLD"); assert(not panel:IsShown())
+fire("GROUP_ROSTER_UPDATE"); assert(not panel:IsShown())
+local locationType='none'
+IsInInstance=function() return locationType~='none', locationType end
+local bg=false
+C_PvP={IsBattleground=function() return bg end}
+local recheck
+C_Timer.After=function(_,fn) recheck=fn end
+fire("PLAYER_ENTERING_WORLD"); assert(not panel:IsShown(), 'Stale map reopened the panel outside')
+kind,map,subzone='none',nil,''
+fire("UPDATE_BATTLEFIELD_STATUS"); assert(not panel:IsShown(), 'A queue update opened the panel outside')
+
+-- Enter before map details arrive, then dismiss and keep it dismissed as those details fill in.
+bg=true; fire("UPDATE_BATTLEFIELD_STATUS")
+assert(panel:IsShown() and not btn('2'):IsEnabled())
+local close
+for _,control in ipairs(panel.children) do if control.template=='UIPanelCloseButton' then close=control end end
+Click(assert(close))
+kind,map='pvp',529; fire("PVP_MATCH_STATE_CHANGED"); recheck(); assert(not panel:IsShown())
+Click(ForeverBattlegroundCallsMinimapButton); Click(btn('Farm'))
+assert(panel:IsShown() and btn('2'):IsEnabled())
+
+-- Leave and re-enter the same map. A late location update alone can open the next match.
+fire("PLAYER_LEAVING_WORLD"); recheck(); assert(not panel:IsShown())
+bg=false; kind,map='none',nil; fire("PLAYER_ENTERING_WORLD"); assert(not panel:IsShown())
+locationType='pvp'; recheck(); assert(panel:IsShown() and not btn('2'):IsEnabled())
+kind,map='pvp',529; fire("ZONE_CHANGED_NEW_AREA"); assert(btn('Farm'):IsShown())
+locationType='arena'; fire("PVP_MATCH_STATE_CHANGED"); assert(not panel:IsShown())
 """)
-print("Passed objective selection, manual counts, Clear, editable instance chat, draft preservation and match changes.")
+print("Passed compact layout, automatic battleground entry and exit, manual dismissal, and editable call drafts.")

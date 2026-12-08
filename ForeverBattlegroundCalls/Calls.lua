@@ -7,6 +7,7 @@ local objectives = {
 }
 local counts = {"1", "2", "3", "4", "5", "6+"}
 local panel, status, launcher, current, selected, sites
+local inBattleground, leavingWorld
 local siteButtons, callButtons = {}, {}
 
 local function public(v)
@@ -15,9 +16,19 @@ local function public(v)
 end
 
 local function battleground()
-    if not GetInstanceInfo then return end
-    local name, kind, _, _, _, _, _, id = GetInstanceInfo()
-    if public(kind) == "pvp" then return public(id) or public(name) end
+    local instanceType
+    if IsInInstance then
+        local _, kind = IsInInstance()
+        instanceType = public(kind)
+    end
+    local pvp = C_PvP and C_PvP.IsBattleground and public(C_PvP.IsBattleground())
+    if not pvp and instanceType and instanceType ~= "pvp" then return false end
+    if GetInstanceInfo then
+        local _, kind, _, _, _, _, _, id = GetInstanceInfo()
+        if public(kind) == "pvp" then return true, public(id) end
+    end
+    -- The client can report battleground presence before it supplies the map details.
+    return pvp or instanceType == "pvp"
 end
 
 local function siteList(map)
@@ -33,7 +44,7 @@ end
 
 local function refresh()
     if not panel then return end
-    sites = current and siteList(current) or {}
+    sites = inBattleground and siteList(current) or {}
     local valid
     for _, site in ipairs(sites) do if selected == site then valid = true end end
     if not valid then selected = nil end
@@ -46,7 +57,7 @@ local function refresh()
     end
     for _, button in ipairs(callButtons) do button:SetEnabled(selected ~= nil) end
     if selected then status:SetText(selected .. "  ·  Choose a call")
-    elseif not current then status:SetText("Enter a battleground to prepare a call.")
+    elseif not inBattleground then status:SetText("Enter a battleground to prepare a call.")
     elseif #sites == 0 then status:SetText("Move into a named area to call it.")
     else status:SetText("Choose the location you are calling.") end
 end
@@ -58,7 +69,8 @@ local function hasDraft(box)
 end
 
 local function prepare(count)
-    if not selected or not current or battleground() ~= current then refresh(); return end
+    local inside, map = battleground()
+    if not selected or not inBattleground or not inside or (map and map ~= current) then refresh(); return end
     local location = selected
     refresh()
     if selected ~= location then return end
@@ -106,7 +118,7 @@ end
 local function createPanel()
     panel = CreateFrame("Frame", "ForeverBattlegroundCallsFrame", UIParent, "BackdropTemplate")
     panel:Hide()
-    panel:SetSize(368, 242)
+    panel:SetSize(348, 198)
     panel:SetPoint("RIGHT", UIParent, "RIGHT", -45, 25)
     panel:SetClampedToScreen(true)
     panel:SetMovable(true)
@@ -121,21 +133,21 @@ local function createPanel()
     close:SetScript("OnClick", function() panel:Hide() end)
     for i = 1, 8 do
         local index = i
-        siteButtons[i] = button(112, 12 + (i-1)%3 * 116, -40 - math.floor((i-1)/3)*25, "", function()
+        siteButtons[i] = button(106, 12 + (i-1)%3 * 109, -40 - math.floor((i-1)/3)*25, "", function()
             selected = sites[index]
             refresh()
         end)
     end
     local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    label:SetPoint("TOPLEFT", 14, -122)
+    label:SetPoint("TOPLEFT", 14, -119)
     label:SetText("Incoming")
     for i, value in ipairs(counts) do
         local count = value
-        callButtons[i] = button(52, 12+(i-1)*58, -141, count, function() prepare(count) end)
+        callButtons[i] = button(40, 12+(i-1)*44, -137, count, function() prepare(count) end)
     end
-    callButtons[#counts + 1] = button(112, 12, -169, "Clear", function() prepare(nil) end)
+    callButtons[#counts + 1] = button(56, 280, -137, "Clear", function() prepare(nil) end)
     status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    status:SetPoint("TOPLEFT", 14, -207)
+    status:SetPoint("TOPLEFT", 14, -171)
     status:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
     status:SetJustifyH("LEFT")
     UISpecialFrames[#UISpecialFrames+1] = "ForeverBattlegroundCallsFrame"
@@ -143,13 +155,34 @@ end
 
 local function toggle()
     if not panel then createPanel() end
-    current = battleground()
     refresh()
     panel:SetShown(not panel:IsShown())
 end
 
+local function syncBattleground()
+    local inside, map
+    if not leavingWorld then inside, map = battleground() end
+    if inside then
+        if not inBattleground or (map and current and map ~= current) then
+            selected = nil
+            if not panel then createPanel() end
+            panel:Show()
+        end
+        current = map or current
+    elseif inBattleground then
+        current, selected = nil, nil
+        panel:Hide()
+    end
+    inBattleground = inside
+    if panel and panel:IsShown() then refresh() end
+end
+
 local events = CreateFrame("Frame")
-for _, event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","ZONE_CHANGED","ZONE_CHANGED_INDOORS","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"}) do
+for _, event in ipairs({
+    "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
+    "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE",
+    "UPDATE_BATTLEFIELD_STATUS", "PVP_MATCH_STATE_CHANGED",
+}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event)
@@ -160,14 +193,12 @@ events:SetScript("OnEvent", function(_, event)
             target="Battleground calls", rightTarget="Battleground calls", click=toggle, rightClick=toggle})
         SLASH_FOREVERBATTLEGROUNDCALLS1 = "/fbcalls"
         SlashCmdList.FOREVERBATTLEGROUNDCALLS = toggle
-    elseif event == "ADDON_LOADED" then return end
-    local map = battleground()
-    if map ~= current then
-        current, selected = map, nil
-        if map then
-            if not panel then createPanel() end
-            panel:Show()
-        elseif panel then panel:Hide() end
+    elseif event == "PLAYER_LEAVING_WORLD" then
+        leavingWorld = true
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        leavingWorld = false
+        -- Recheck once after zoning in case the first event still has the old instance data.
+        C_Timer.After(1, syncBattleground)
     end
-    if panel and panel:IsShown() then refresh() end
+    syncBattleground()
 end)
