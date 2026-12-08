@@ -16,14 +16,30 @@ LE_PARTY_CATEGORY_INSTANCE=2
 IsInGroup=function(category) assert(category==2); return grouped end
 DEFAULT_CHAT_FRAME={}
 box=CreateFrame('EditBox')
+function box:SetText(text) self.visibleText=text end
+function box:GetText() return self.visibleText or '' end
 function box:SetChatType(c) self.channel=c end
 function box:GetChatType() return self.channel end
 function box:UpdateHeader() if redirect then self.channel='PARTY' end end
 function box:SetCursorPosition(p) self.cursor=p end
-local opens=0
 ChatFrameUtil={ChooseBoxForSend=function(frame) assert(frame==DEFAULT_CHAT_FRAME); return box end,
                GetActiveWindow=function() return active end,
-               OpenChat=function(text,frame) assert(text=='' and frame==DEFAULT_CHAT_FRAME); active=box; opens=opens+1 end}
+               OpenChat=function(text,frame,cursor)
+                   assert(frame==DEFAULT_CHAT_FRAME)
+                   active=box
+                   box.desiredCursorPosition=cursor
+                   if text then box.text=text; box.setText=1 end
+                   return box
+               end}
+-- The native edit box applies OpenChat's text (including '') on its next OnUpdate.
+function updateChat()
+    if box.setText==1 then
+        box:SetText(box.text)
+        box.setText=0
+        if box.desiredCursorPosition then box:SetCursorPosition(box.desiredCursorPosition) end
+        box.desiredCursorPosition=nil
+    end
+end
 SendChatMessage=function() error("unexpected automated send") end
 C_ChatInfo={SendChatMessage=SendChatMessage}
 C_SocialRestrictions={CanSendChat=function() return not restricted end}
@@ -43,14 +59,22 @@ local panel=assert(ForeverBattlegroundCallsFrame)
 local function btn(text) return assert(FindButton(panel,text),text) end
 assert(panel:IsShown() and not btn('3'):IsEnabled())
 Click(btn('Lumber Mill')); Click(btn('3'))
-assert(box.channel=='INSTANCE_CHAT' and box:GetText()=='Lumber Mill - 3 incoming' and box.cursor==#box:GetText())
+updateChat()
+assert(active==box and box.channel=='INSTANCE_CHAT')
+assert(box:GetText()=='Lumber Mill - 3 incoming', 'Incoming draft disappeared after the chat frame updated')
+assert(box.cursor==#box:GetText())
 Click(btn('Clear')); assert(box:GetText()=='Lumber Mill - 3 incoming')
-box:SetText(''); Click(btn('Clear')); assert(box:GetText()=='Lumber Mill - Clear')
+box:SetText(''); Click(btn('Clear')); updateChat()
+assert(box:GetText()=='Lumber Mill - Clear' and box.cursor==#box:GetText())
+box:SetText(''); box:SetChatType('WHISPER')
+ChatFrameUtil.OpenChat('an opening whisper', DEFAULT_CHAT_FRAME)
+Click(btn('1')); updateChat()
+assert(box.channel=='WHISPER' and box:GetText()=='an opening whisper')
 box:SetText(''); active=CreateFrame('EditBox'); active:SetText('an unrelated whisper')
 Click(btn('1')); assert(active:GetText()=='an unrelated whisper' and box:GetText()=='')
 active=nil; restricted=true; Click(btn('1')); assert(not active)
 restricted=false; grouped=false; Click(btn('1')); assert(not active)
-grouped=true; redirect=true; Click(btn('2')); assert(box:GetText()==''); redirect=false
+grouped=true; redirect=true; Click(btn('2')); updateChat(); assert(box:GetText()==''); redirect=false
 kind='none'; Click(btn('3')); assert(box:GetText()==''); fire("PLAYER_ENTERING_WORLD"); assert(not panel:IsShown())
 kind,map,subzone='pvp',999,'East Dock'; fire("PLAYER_ENTERING_WORLD")
 assert(panel:IsShown() and not btn('1'):IsEnabled())

@@ -53,8 +53,8 @@ end
 
 local function hasDraft(box)
     if not box then return false end
-    local text = public(box:GetText())
-    return text == nil or text ~= ""
+    -- OpenChat may have queued a draft that GetText won't see until the next frame.
+    return box.setText == 1 or public(box:GetText()) ~= ""
 end
 
 local function prepare(count)
@@ -82,7 +82,8 @@ local function prepare(count)
         status:SetText("Finish or cancel your current chat draft first.")
         return
     end
-    chat.OpenChat("", DEFAULT_CHAT_FRAME)
+    -- Passing "" queues a clear on the next frame, erasing the call we insert below.
+    chat.OpenChat(nil, DEFAULT_CHAT_FRAME)
     if chat.GetActiveWindow() ~= box then status:SetText("Select a regular chat window."); return end
     box:SetChatType("INSTANCE_CHAT")
     box:UpdateHeader()
