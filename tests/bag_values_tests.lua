@@ -45,13 +45,15 @@ test('changing AH quotes refreshes totals and age without visiting bag slots or 
     near(FP.BagValues().ah, 2480); near(reads, 3)
     NOW = now + 11
     local _, auction = FP.BagValueLabels()
-    assert(auction:find('17 old', 1, true)); near(reads, 3)
+    assert(TextOnly(auction) == 'AH total  24s 80c'); near(FP.BagValues().old, 17); near(reads, 3)
     save(101, 25, 12)
     near(FP.BagValues().ah, 2300); near(FP.BagValues().old, 5); near(reads, 3)
     local observation = FP.SharedObservation(FP.KeyString(key(100, 20)))
     observation.complete, observation.invalidatedAt = false, NOW
     local planning = FP.AccountPlanning(); planning.priceRevision = planning.priceRevision + 1
     near(FP.BagValues().ahKnown, 12); near(FP.BagValues().ah, 300); near(reads, 3)
+    local _, subtotal = FP.BagValueLabels()
+    assert(TextOnly(subtotal) == 'AH total  3s 0c')
     SALE_BAGS[3].count = 2
     FP.InvalidateBagValues()
     near(FP.BagValues().ah, 50); near(FP.BagValues().count, 7); near(reads, 6)
@@ -69,18 +71,18 @@ test('missing vendor metadata, known zero, unknown AH prices and empty bags stay
         return info
     end
     local vendor, auction = FP.BagValueLabels()
-    assert(TextOnly(vendor):find('0s 0c (3/5)', 1, true))
-    assert(TextOnly(auction):find('-- (0/5)', 1, true))
+    assert(TextOnly(vendor) == 'Vendor total  0s 0c')
+    assert(TextOnly(auction) == 'AH total  --')
     FACTS[950].loading = false
     FP.InvalidateBagValues(101); near(FP.BagValues().vendorKnown, 3); near(reads, 2)
     FP.InvalidateBagValues(950); near(FP.BagValues().vendorKnown, 5); near(FP.BagValues().vendor, 160)
     SALE_BAGS = {}; FP.InvalidateBagValues()
     vendor, auction = FP.BagValueLabels()
-    assert(TextOnly(auction):find('0s 0c (0/0)', 1, true))
+    assert(TextOnly(auction) == 'AH total  0s 0c')
     C_Container.GetContainerNumSlots = function() return nil end
     FP.InvalidateBagValues()
     vendor, auction = FP.BagValueLabels()
-    assert(TextOnly(vendor):find('-- (0/0+)', 1, true))
+    assert(TextOnly(vendor) == 'Vendor total  --')
 end)
 
 local function bagWindow(combined)
@@ -119,7 +121,7 @@ test('totals fit inside the native Backpack and combined bags under Search and a
     FP.AttachBagValues(); FP.AttachBagValues()
     checkBagFit(backpack)
     local plain = TextOnly(backpack.fpBagSummary:GetText())
-    assert(plain:find('10s 70c', 1, true) and plain:find('24s 80c (17/17)', 1, true))
+    assert(plain == 'Vendor total  10s 70c\nAH total  24s 80c')
     local height = backpack:GetHeight()
     backpack:UpdateFrameSize(); FP.RefreshBagValues(); near(backpack:GetHeight(), height)
     backpack:Hide(); assert(not backpack.fpBagSummary:IsVisible())
@@ -136,8 +138,7 @@ test('wrapped prices still fit after a bag resize, tracked currency, UI scaling 
     FP.AttachBagValues(); backpack:Show()
     local firstHeight = backpack:GetHeight()
     local labels = FP.BagValueLabels
-    FP.BagValueLabels = function() return 'Vendor total  123456789g 99s 99c (12345/99999)',
-        'AH total  987654321g 12s 34c (54321/99999) · 12345 old' end
+    FP.BagValueLabels = function() return 'Vendor total  123456789g 99s 99c', 'AH total  987654321g 12s 34c' end
     FP.RefreshBagValues(); checkBagFit(backpack); assert(backpack:GetHeight() > firstHeight)
     InputUtil = {IsGamepadUIEnabled = function() return true end}
     backpack.tokenHeight = 19

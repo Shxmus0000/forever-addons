@@ -80,17 +80,10 @@ end
 
 function FP.BagValueLabels()
     local bags = FP.BagValues()
-    local function line(label, role, amount, known, coverage)
-        local count = bags.count .. (bags.partial and "+" or "")
-        local money = (known > 0 or (bags.count == 0 and not bags.partial)) and amount or nil
-        local text = label .. "  " .. FP.MoneyText(money, role)
-        if coverage or known < bags.count or bags.partial then text = text .. " (" .. known .. "/" .. count .. ")" end
-        return text
-    end
-    local vendor = line("Vendor total", "vendor", bags.vendor, bags.vendorKnown)
-    local auction = line("AH total", "price", bags.ah, bags.ahKnown, true)
-    if bags.old > 0 then auction = auction .. FP.ColorText(" · " .. bags.old .. " old", "warning") end
-    return vendor, auction
+    local empty = bags.count == 0 and not bags.partial
+    local vendor = (empty or bags.vendorKnown > 0) and bags.vendor or nil
+    local auction = (empty or bags.ahKnown > 0) and bags.ah or nil
+    return "Vendor total  " .. FP.MoneyText(vendor, "vendor"), "AH total  " .. FP.MoneyText(auction, "price")
 end
 
 local function renderBagSummary(bag)
