@@ -22,11 +22,14 @@ function FP.InventoryDB()
     return db, db.characters[key]
 end
 
-local function bagIDs()
+function FP.CarriedBagIDs()
     local ids = {}
-    for bag = 0, NUM_BAG_SLOTS or 4 do ids[#ids + 1] = bag end
+    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+    for bag = 0, last do ids[#ids + 1] = bag end
     local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
-    if reagent and reagent > (NUM_BAG_SLOTS or 4) then ids[#ids + 1] = reagent end
+    if reagent and reagent > last then ids[#ids + 1] = reagent end
+    local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring or KEYRING_CONTAINER
+    if keyring and FP.Call(C_ActionBar and C_ActionBar.ShouldShowKeyring) then ids[#ids + 1] = keyring end
     return ids
 end
 
@@ -54,7 +57,7 @@ function FP.ReadContainers(ids)
 end
 
 function FP.CaptureBags()
-    local snapshot = FP.ReadContainers(bagIDs())
+    local snapshot = FP.ReadContainers(FP.CarriedBagIDs())
     if snapshot and snapshot.complete then
         local _, character = FP.InventoryDB()
         character.sources.bags = snapshot

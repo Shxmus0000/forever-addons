@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.58.1"
+FP.version = "0.59.0"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)
@@ -173,6 +173,7 @@ local function renderViews()
     if FP.RefreshRecipeMarketUI then FP.RefreshRecipeMarketUI() end
     if FP.RefreshWorkflowUI then FP.RefreshWorkflowUI() end
     if FP.RefreshBagTooltip then FP.RefreshBagTooltip() end
+    FP.RefreshBagValues()
     if FP.RefreshVendorDealsUI then FP.RefreshVendorDealsUI() end
     if FP.RefreshAuctionBuyControls then FP.RefreshAuctionBuyControls() end
     if FP.RefreshWishlistUI then FP.RefreshWishlistUI() end

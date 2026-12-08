@@ -282,14 +282,16 @@ function FP.RenderSellingTools(f)
     f.refreshOwned:Show(); f.refreshOwned:SetEnabled(FP.ahOpen and not FP.DealBuyBusy() and (not cancelling or FP.cancelBatch.paused))
     f.status:SetText(not FP.ahOpen and "Visit the auction house to scan, post or cancel auctions. Prices and mail totals are cached." or cancelling and FP.cancelNotice or (listed and FP.listed.awaitOwned and "Refreshing your current listed auctions...") or
         (FP.scanner.job and FP.scanner.message) or (listed and FP.cancelNotice) or FP.scanner.message)
-    local total = 0
     f.current = nil
     for _, row in ipairs(rows) do
-        if not listed then total = total + (row.value or 0) end
         if (listed and (row.listingID or row.auction.auctionID) or row.identity) == f.selected then f.current = row end
     end
     if not f.current then f.current = rows[(f.page - 1) * 7 + 1]; f.selected = f.current and (listed and (f.current.listingID or f.current.auction.auctionID) or f.current.identity) end
-    f.summary:SetText(listed and (undercuts .. " undercut / " .. soldCount .. " sold / " .. listedCount .. " listings") or ("Known value: " .. FP.MoneyText(total)))
+    if listed then f.summary:SetText(undercuts .. " undercut / " .. soldCount .. " sold / " .. listedCount .. " listings")
+    else
+        local vendor, auction = FP.BagValueLabels()
+        f.summary:SetText(vendor .. "     " .. auction)
+    end
     renderPayoutTotals(f, FP.SoldPayoutTotal(true), FP.MailboxGold(), true)
     for i, frame in ipairs(f.rows) do
         local row = rows[(f.page - 1) * 7 + i]; frame:SetShown(row ~= nil)
@@ -421,7 +423,11 @@ function FP.FilterSellSide(side)
         if match then filtered[#filtered + 1] = row; total = total + (row.value or 0) end
     end
     side.filtered = filtered
-    side.total:SetText(side.isListed and (#filtered .. " listed auctions") or (#filtered .. " items / known value: " .. FP.MoneyText(total)))
+    side.total:SetText(side.isListed and (#filtered .. " listed auctions") or (#filtered .. " shown / advice value: " .. FP.MoneyText(total)))
+    if not side.isListed then
+        local vendor, auction = FP.BagValueLabels()
+        side.vendorValue:SetText(vendor); side.auctionValue:SetText(auction)
+    end
     side.filters:SetText(side.filter == "all" and "Filters" or "Filters *")
     FP.RenderSellSideRows(side)
 end
@@ -478,6 +484,8 @@ local function createSellSide(ah)
     side:EnableMouseWheel(true); side:SetScript("OnMouseWheel", wheel)
     slider:EnableMouseWheel(true); slider:SetScript("OnMouseWheel", wheel)
     side.total = FP.Label(side, "", 12, 0, 320, nil, gold); side.total:SetWordWrap(false)
+    side.vendorValue = FP.Label(side, "", 12, 0, 320)
+    side.auctionValue = FP.Label(side, "", 12, 0, 320)
     side.potentialTotal = FP.Label(side, "", 12, 0, 320, nil, gold); side.potentialTotal:SetWordWrap(false)
     side.potentialHelp = potentialHelp(side, side.potentialTotal)
     side.status = FP.Label(side, "", 12, 0, 320, nil, muted); side.status:SetHeight(34); side.status:SetSpacing(2); side.status:SetWordWrap(false)
@@ -510,16 +518,19 @@ local function createSellSide(ah)
         menu:SetHeight(16 + math.ceil(#choices / 2) * 29)
     end)
     side:HookScript("OnHide", function() menu:Hide() end)
-    local function resize(height)
+    local function resize(height, deferRows)
         side:SetHeight(height)
-        side.visibleRows = math.max(1, math.min(SIDE_ROWS, math.floor((height - 262) / SIDE_ROW_HEIGHT)))
+        local extra = side.isListed and 0 or 26
+        side.visibleRows = math.max(1, math.min(SIDE_ROWS, math.floor((height - 262 - extra) / SIDE_ROW_HEIGHT)))
+        side.vendorValue:SetShown(not side.isListed); side.auctionValue:SetShown(not side.isListed)
         slider:SetHeight(side.visibleRows * SIDE_ROW_HEIGHT - 4)
-        for _, spec in ipairs({{side.total, 12, height - 170}, {side.potentialTotal, 12, height - 151}, {side.status, 12, height - 132},
+        for _, spec in ipairs({{side.vendorValue, 12, height - 200}, {side.auctionValue, 12, height - 185},
+            {side.total, 12, height - 170}, {side.potentialTotal, 12, height - 151}, {side.status, 12, height - 132},
             {side.bagTotal, 12, height - 94}, {side.combinedTotal, 12, height - 75}, {side.withBagsTotal, 12, height - 56},
             {side.open, 12, height - 32}, {side.scan, 176, height - 32}}) do
             spec[1]:ClearAllPoints(); spec[1]:SetPoint("TOPLEFT", spec[2], -spec[3])
         end
-        FP.RenderSellSideRows(side)
+        if not deferRows then FP.RenderSellSideRows(side) end
     end
     resize(ah:GetHeight())
     FP.RegisterLayoutPanel(side, "selling", "Selling inventory", ah, resize, 356)
@@ -609,8 +620,9 @@ function FP.RefreshSellingUI()
     if not listed and not selling then return end
     if side.isListed ~= listed then
         side.filter, side.offset, side.selected = "all", 0, nil; side.filterMenu:Hide()
+        side.isListed = listed
+        side.fpLayoutPanel.resize(side:GetHeight(), true)
     end
-    side.isListed = listed
     side.sourceRows = listed and FP.ListedAuctionRows() or FP.SellingInventory(true)
     side.activity:SetText(FP.scanner.job and FP.scanner.message or (listed and "Your listed auctions" or "Items in bags / selling advice"))
     if selling then

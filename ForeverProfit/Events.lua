@@ -101,7 +101,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
             SlashCmdList.FOREVERPROFIT = command
             FP.ScannerHooks()
         elseif name == "Blizzard_AuctionHouseUI" and FP.db then FP.AttachAuctionUI(); FP.PurchaseHooks() end
-        if FP.db then FP.AttachProfessionUI(); FP.BagTooltipHooks() end
+        if FP.db then FP.AttachProfessionUI(); FP.BagTooltipHooks(); FP.AttachBagValues() end
         return
     end
     if not FP.db then return end
@@ -110,7 +110,11 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
     -- A replication event belongs to the scanner. Unrelated inventory/crafting
     -- handlers must not delay it or prevent it reaching the waiting request.
     if event == "REPLICATE_ITEM_LIST_UPDATE" then FP.ReplicateEvent(); return end
-    if event == "GET_ITEM_INFO_RECEIVED" then FP.ClearDisenchantEligibility(name) end
+    if event == "BAG_UPDATE_DELAYED" or event == "PLAYER_LOGIN" then FP.InvalidateBagValues()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        FP.ClearDisenchantEligibility(name)
+        if arg2 ~= false then FP.InvalidateBagValues(name) end
+    end
     if event == "GET_ITEM_INFO_RECEIVED" and FP.FullScanActive() then
         FP.itemDataRefreshDeferred = true; FP.NoteDeferredScanWork("item"); return
     end

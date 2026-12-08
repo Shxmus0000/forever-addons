@@ -3,7 +3,7 @@
 ## Notes: Guided scan, buy, collect, craft and sell workflow; profession profits, shopping, accounting and selling tools.
 ## Author: Shamus
 ## X-Curse-Project-ID: 1810721
-## Version: 0.58.2
+## Version: 0.59.0
 ## SavedVariablesPerCharacter: ForeverProfitDB
 ## SavedVariables: ForeverProfitAccountDB
 ## IconTexture: Interface\AddOns\ForeverProfit\Media\Logo
@@ -47,6 +47,7 @@ Workflow.lua
 BagTooltips.lua
 Layout.lua
 UI.lua
+BagValues.lua
 ShoppingUI.lua
 AuctionUI.lua
 AuctionSearch.lua
