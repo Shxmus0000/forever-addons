@@ -3,6 +3,7 @@
 ## Notes: Learn flight times from completed rides and see how long you have left.
 ## Author: Shamus
 ## Version: 1.0.0
+## X-Curse-Project-ID: 1860238
 ## SavedVariablesPerCharacter: ForeverFlightbookDB
 ## IconTexture: Interface\AddOns\ForeverFlightbook\Media\Logo
 ## X-Forever-Launcher: none
