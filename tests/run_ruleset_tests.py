@@ -7,7 +7,7 @@ sys.path.insert(0, str(root.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
 
 
-def client(whisper=False):
+def client(whisper=False, missing_player_format="No player named '%s' is currently playing."):
     lua = LuaRuntime(unpack_returned_tuples=True)
     folder = root / "ForeverRuleset"
     lua.execute((root / "tests/wow_mock.lua").read_text("utf-8"))
@@ -47,6 +47,7 @@ def client(whisper=False):
         end
     """)
     if whisper:
+        lua.globals().ERR_CHAT_PLAYER_NOT_FOUND_S = missing_player_format
         lua.execute("""
             GameTooltip=tip; visible=true; refreshes=0; sentMessages=0; requests={}
             tip.IsShown=function() return visible end
@@ -269,17 +270,17 @@ w.execute("""
     advance(0.5); assert(#requests==2 and requests[2]=='Player-A')
     reply(secret,states.CanWhisper); reply('Player-Z',states.CanWhisper); assert(refreshes==0)
     reply('Player-A',states.CanWhisper)
-    assert(refreshes==1 and whisperLine=='Available' and line=='Unknown')
+    assert(refreshes==1 and whisperLine=='Unconfirmed (check passed)' and line=='Unknown')
     reply('Player-A',states.WrongFaction); assert(refreshes==1)
     hover='party1'; guild=hover; assert(show()=='Normal (same as you)' and whisperLine=='Unavailable (offline)')
     advance(6); assert(#requests==2 and refreshes==1)
     guild=nil; Enum.PhaseReason={RuleSet=5}; UnitPhaseReason=function() return 5 end
-    hover='mouseover'; assert(show()=='Not on your ruleset' and whisperLine=='Available')
+    hover='mouseover'; assert(show()=='Not on your ruleset' and whisperLine=='Unconfirmed (check passed)')
 
     advance(20); show(); advance(0.5); assert(#requests==3)
     advance(5); assert(whisperLine=='Unknown' and refreshes==2)
     reply('Player-A',states.CanWhisper); assert(refreshes==2)
-    for _,case in ipairs({{states.WrongFaction,'Unavailable (wrong faction)'},{states.CanWhisperGuild,'Available'},
+    for _,case in ipairs({{states.WrongFaction,'Unavailable (wrong faction)'},{states.CanWhisperGuild,'Unconfirmed (guild check)'},
                           {secret,'Unknown'},{23,'Unknown'}}) do
         advance(21); show(); advance(0.5); reply('Player-A',case[1]); assert(whisperLine==case[2])
     end
@@ -295,4 +296,42 @@ w.execute("""
     C_SocialRestrictions=nil; C_ChatInfo.RequestCanLocalWhisperTarget=nil
     show(); assert(whisperLine=='Unknown' and sentMessages==0)
 """)
-print("Passed Forever Ruleset tooltip, battleground whisper checks, restrictions, evidence, expiry and sharing checks.")
+
+# The GUID check succeeds, but WoW cannot resolve the same character's full
+# name for a real whisper. Exercise both orderings and a different hover.
+for localized in ("No player named '%s' is currently playing.", "[Aucun joueur] (%1$s)."):
+    chat = client(whisper=True, missing_player_format=localized)
+    chat.execute("""
+        fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD'); world='pvp'
+        local function failure(name)
+            local fmt=ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("%%1%$s","%%s")
+            fire('CHAT_MSG_SYSTEM',string.format(fmt,name))
+        end
+        hover='mouseover'; show(); advance(0.5); reply('Player-A',states.CanWhisper)
+        assert(whisperLine=='Unconfirmed (check passed)')
+        failure('Alex'); failure('Alex Other'); failure('Alex Pine-Realm'); fire('CHAT_MSG_SYSTEM',secret)
+        fire('CHAT_MSG_WHISPER_INFORM','manual message',secret)
+        assert(whisperLine=='Unconfirmed (check passed)')
+        failure('alex pine'); assert(whisperLine=='Player not found' and line=='Unknown')
+        advance(21); show(); assert(whisperLine=='Player not found' and #requests==1)
+        advance(40); show(); advance(0.5); failure('Alex Pine')
+        reply('Player-A',states.CanWhisper); advance(5)
+        assert(whisperLine=='Player not found' and #requests==2)
+
+        grouped=true; names.party1={'Alex','Oak'}
+        failure('Alex Oak'); hover='party1'; show(); assert(whisperLine=='Player not found')
+        GetUnitName=function(u) if u=='party1' then return 'Alex Oak-Realm' end end
+        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Other'); assert(whisperLine=='Player not found')
+        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Realm'); assert(whisperLine=='Sent recently')
+        hover='mouseover'; show(); assert(whisperLine=='Player not found')
+        fire('CHAT_MSG_WHISPER_INFORM','hello','Alex'); assert(whisperLine=='Player not found')
+        failure('Alex Oak'); hover='party1'; show(); assert(whisperLine=='Player not found')
+
+        fire('PLAYER_LEAVING_WORLD'); show(); failure('Alex Oak'); advance(0.5)
+        assert(whisperLine=='Player not found' and #requests==2)
+        fire('PLAYER_LEAVING_WORLD'); world='none'; failure('Alex Oak')
+        world='pvp'; show(); advance(0.5); assert(#requests==3 and whisperLine=='Checking…')
+        reply('Player-B',states.CanWhisperGuild); assert(whisperLine=='Unconfirmed (guild check)')
+        assert(sentMessages==0)
+    """)
+print("Passed Forever Ruleset tooltip, whisper preflight and actual chat outcomes, restrictions, expiry and sharing checks.")

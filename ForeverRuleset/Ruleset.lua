@@ -23,6 +23,7 @@ local function characterName(unit)
     if type(surname) ~= "string" or surname == "" then return end
     return first .. " " .. surname
 end
+R.characterName = characterName
 
 local function openWorld()
     if not IsInInstance then return false end
