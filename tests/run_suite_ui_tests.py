@@ -185,6 +185,10 @@ lua.execute("""
         assert(bySource[button].children[1]:GetTexture() == button.icon:GetTexture(), name)
     end
     assert(hub:IsVisible() and not bySource[hub])
+    Click(assert(bySource[ForeverBattlegroundStatsMinimapButton]))
+    assert(not menu:IsShown() and ForeverBattlegroundStatsFrame:IsShown())
+    ForeverBattlegroundStatsFrame:Hide()
+    Click(hub)
     local call = assert(bySource[ForeverBattlegroundCallsMinimapButton])
     call:GetScript("OnClick")(call, "LeftButton")
     assert(not menu:IsShown() and ForeverBattlegroundCallsFrame:IsShown())

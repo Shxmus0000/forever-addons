@@ -96,7 +96,7 @@ end
 
 local function createLauncher()
     Meter.launcher = Meter.launcher or Meter.SuiteUI.launcher({
-        title = "Forever Meter", icon = Meter.SuiteUI.logo, x = 0, y = -1,
+        title = "Forever Meter", icon = Meter.SuiteUI.logo, x = -.105, y = -.995,
         settings = function() return ForeverMeterDB end, target = "Primary meter",
         click = function() local view = Meter.windows[1]; Meter.setShown(view, not view.saved.shown) end,
         rightTarget = "Character statistics", rightClick = function() Meter.openStatistics("stats") end,

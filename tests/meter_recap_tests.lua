@@ -116,7 +116,13 @@ C_PvP.GetScoreInfoByPlayerGuid = function(id)
     if id == units.player then return me elseif id == units.party1 then return ally end
 end
 score, teamSize = {{guid="Player-enemy", faction=1, damageDone=1000, healingDone=1000}}, 2
+local opened, previousRequests = 0, requests
+ForeverBattlegroundStatsAPI = {OpenLatest=function() opened=opened+1 end}
 event("PVP_MATCH_COMPLETE", 0, 500)
+check(p.stats:IsShown() and requests==previousRequests, "companion owns final scoreboard request")
+Click(p.stats)
+check(opened==1, "full stats opens the companion match report")
+ForeverBattlegroundStatsAPI = nil
 row(1, "Damage", "100", "#2 of 2")
 row(2, "Healing", "40", "#1 of 2")
 C_PvP.GetScoreInfoByPlayerGuid = nil

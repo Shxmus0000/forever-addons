@@ -34,6 +34,7 @@ local function draw()
     panel:SetScale(math.min(1, UIParent:GetWidth() / WIDTH, UIParent:GetHeight() / panel:GetHeight()))
     panel.next:SetShown(panel.offset + PAGE < #rows)
     panel.prev:SetShown(panel.offset > 0)
+    panel.stats:SetShown(latest ~= nil and latest.kind == "Battleground" and ForeverBattlegroundStatsAPI ~= nil)
     for i, row in ipairs(panel.rows) do
         local item = rows[panel.offset + i]
         row:SetShown(item ~= nil)
@@ -76,6 +77,11 @@ local function createPanel()
     local close = Meter.button(p, "Close", function() p:Hide() end)
     close:SetSize(48, 22)
     close:SetPoint("TOPRIGHT", -8, -5)
+    p.stats = Meter.button(p, "Full stats", function()
+        if ForeverBattlegroundStatsAPI then ForeverBattlegroundStatsAPI.OpenLatest() end
+    end)
+    p.stats:SetSize(69, 22)
+    p.stats:SetPoint("RIGHT", close, "LEFT", -4, 0)
     p.nameText = Meter.label(p, "GameFontNormalLarge")
     p.nameText:SetPoint("TOPLEFT", 12, -34)
     p.nameText:SetWidth(WIDTH - 24)
@@ -167,7 +173,7 @@ local function endMatch(winner, duration)
     end
     local first = not match.ended
     match.ended = true
-    if first and RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
+    if first and not ForeverBattlegroundStatsAPI and RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
     refresh()
     schedule(8)
 end

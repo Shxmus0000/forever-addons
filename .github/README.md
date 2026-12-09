@@ -3,6 +3,7 @@
 | Addon | CurseForge project | Player guide |
 | --- | --- | --- |
 | Forever Battleground Calls | [Forever Battleground Calls](https://www.curseforge.com/wow/addons/forever-battleground-calls) | [Incoming and Clear calls](../ForeverBattlegroundCalls/README.md) |
+| Forever Battleground Stats | [Forever Battleground Stats](https://www.curseforge.com/wow/addons/forever-battleground-stats) | [Scoreboards and rolling match statistics](../ForeverBattlegroundStats/README.md) |
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Flightbook | [Forever Flightbook](https://www.curseforge.com/wow/addons/forever-flightbook) | [Flight times and destination tooltips](../ForeverFlightbook/README.md) |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
