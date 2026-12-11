@@ -54,9 +54,9 @@ def client(whisper=False, missing_player_format="No player named '%s' is current
             tip.RefreshDataNextUpdate=function() refreshes=refreshes+1; show() end
             tip.AddDoubleLine=function(_,key,val)
                 if key=='Ruleset' then line=val
-                else assert(key=='Whisper'); whisperLine=val end
+                else assert(key=='Recent chat'); chatLine=val end
             end
-            function show() line=nil; whisperLine=nil; callback(tip,data); return line end
+            function show() line=nil; chatLine=nil; callback(tip,data); return line end
             ids={mouseover='Player-A',party1='Player-B',player='Player-Self'}
             UnitGUID=function(unit) return ids[unit] end
             members={mouseover=1,party1=2,player=3}
@@ -66,7 +66,6 @@ def client(whisper=False, missing_player_format="No player named '%s' is current
             C_ChatInfo.RequestCanLocalWhisperTarget=function(guid)
                 assert(type(guid)=='string')
                 requests[#requests+1]=guid
-                if failRequest then error('restricted') end
             end
             local function sent() sentMessages=sentMessages+1 end
             SendChatMessage=sent; C_ChatInfo.SendChatMessage=sent; C_ChatInfo.SendAddonMessage=sent
@@ -180,7 +179,8 @@ c.execute("""
 # is in trade range, grouped, or running a second copy of the addon.
 d = client()
 d.execute("""
-    ForeverRulesetDB={home="normal",known={["Old Ally"]={rule="rp",source="peer",at=NOW}}}
+    ForeverRulesetDB={home="normal",known={["Old Ally"]={rule="rp",source="peer",at=NOW}},
+        guilds={Wanderers={rule="normal",source="world",at=NOW}}}
     fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
     assert(ForeverRulesetDB.known["Old Ally"].rule=="rp")
     Enum.PhaseReason={RuleSet=5,Sharding=1}
@@ -194,25 +194,24 @@ d.execute("""
     reason=secret; fire('NAME_PLATE_UNIT_ADDED','mouseover'); assert(show()=='Unknown')
     reason=nil; combat=true; assert(show()=='Unknown')
     combat=false; assert(show()=='Seen on Normal')
-    assert(ForeverRulesetDB.guilds[badge].rule=='normal')
+    assert(ForeverRulesetDB.guilds==nil)
     names.mouseover={'Robin'}; UnitGUID=function() return 'Player-1-partial' end
     assert(show()=='Seen on Normal' and not ForeverRulesetDB.known.Robin)
     UnitGUID=nil
     names.mouseover={'Robin','Elm'}; badge='Wanderers'
     fire('NAME_PLATE_UNIT_ADDED','mouseover')
     world='pvp'; fire('PLAYER_ENTERING_WORLD'); assert(show()=='Seen on Normal')
-    names.mouseover={'Robin','Ash'}; assert(show()=='Guild seen on Normal')
+    names.mouseover={'Robin','Ash'}; assert(show()=='Unknown')
     assert(not ForeverRulesetDB.known['Robin Ash'])
     badge='Unseen'; fire('UPDATE_MOUSEOVER_UNIT'); assert(show()=='Unknown')
-    assert(not ForeverRulesetDB.guilds.Unseen)
     badge=secret; assert(show()=='Unknown')
     badge='Wanderers'; reason=5; assert(show()=='Not on your ruleset')
     reason=nil; assert(show()=='Unknown')
-    badge='Autumn Watch'; assert(show()=='Guild seen on Normal')
+    badge='Autumn Watch'; assert(show()=='Unknown')
     NOW=NOW+31*86400; assert(show()=='Unknown')
     world='none'; fire('PLAYER_ENTERING_WORLD'); assert(show()=='Seen on Normal')
     SlashCmdList.FOREVERRULESET('pvp')
-    assert(not next(ForeverRulesetDB.guilds))
+    assert(not ForeverRulesetDB.known['Robin Elm'])
 """)
 
 e = client()
@@ -250,55 +249,29 @@ e.execute("""
     NOW=NOW+31*86400; assert(show()=='Unknown')
 """)
 
+# Exercise contradictory whisper signals for known teammates and an unknown
+# stranger. Reading or refreshing the tooltip must never contact any of them.
 w = client(whisper=True)
 w.execute("""
-    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD')
-    for _,zone in ipairs({'none','party','raid','arena'}) do
-        world=zone; show(); assert(not whisperLine)
-    end
-    world='pvp'; hover='player'; show(); assert(not whisperLine)
-    hover='mouseover'; members.mouseover=nil; show(); assert(not whisperLine)
-    members.mouseover=secret; show(); assert(not whisperLine)
-    members.mouseover=1; ids.mouseover=secret; show(); assert(whisperLine=='Unknown')
-    advance(1); assert(#requests==0); ids.mouseover='Player-A'
-
-    assert(show()=='Unknown' and whisperLine=='Checking…')
-    advance(0.1); hover='party1'; show(); show()
-    advance(0.5); assert(#requests==1 and requests[1]=='Player-B')
-    hover='mouseover'; show(); reply('Player-B',states.Offline)
-    assert(refreshes==0 and whisperLine=='Checking…')
-    advance(0.5); assert(#requests==2 and requests[2]=='Player-A')
-    reply(secret,states.CanWhisper); reply('Player-Z',states.CanWhisper); assert(refreshes==0)
-    reply('Player-A',states.CanWhisper)
-    assert(refreshes==1 and whisperLine=='Unconfirmed (check passed)' and line=='Unknown')
-    reply('Player-A',states.WrongFaction); assert(refreshes==1)
-    hover='party1'; guild=hover; assert(show()=='Normal (same as you)' and whisperLine=='Unavailable (offline)')
-    advance(6); assert(#requests==2 and refreshes==1)
-    guild=nil; Enum.PhaseReason={RuleSet=5}; UnitPhaseReason=function() return 5 end
-    hover='mouseover'; assert(show()=='Not on your ruleset' and whisperLine=='Unconfirmed (check passed)')
-
-    advance(20); show(); advance(0.5); assert(#requests==3)
-    advance(5); assert(whisperLine=='Unknown' and refreshes==2)
-    reply('Player-A',states.CanWhisper); assert(refreshes==2)
-    for _,case in ipairs({{states.WrongFaction,'Unavailable (wrong faction)'},{states.CanWhisperGuild,'Unconfirmed (guild check)'},
-                          {secret,'Unknown'},{23,'Unknown'}}) do
-        advance(21); show(); advance(0.5); reply('Player-A',case[1]); assert(whisperLine==case[2])
-    end
-    advance(21); failRequest=true; show(); advance(0.5); assert(whisperLine=='Unknown'); failRequest=false
-    local count=#requests
-    advance(21); show(); visible=false; advance(1); assert(#requests==count)
-    visible=true; show(); data.guid=secret; advance(1); assert(#requests==count); data.guid=nil
-    show(); fire('PLAYER_LEAVING_WORLD'); advance(1); assert(#requests==count)
-    show(); advance(0.5); fire('PLAYER_LEAVING_WORLD')
-    local previous=refreshes; reply('Player-A',states.CanWhisper); advance(6); assert(refreshes==previous)
+    fire('PLAYER_LOGIN'); fire('PLAYER_ENTERING_WORLD'); world='pvp'
+    Enum.PhaseReason={RuleSet=5}; UnitPhaseReason=function(unit) return reasons[unit] end
+    reasons={mouseover=5}; guild='party1'
+    hover='mouseover'; assert(show()=='Not on your ruleset' and not chatLine)
+    reply('Player-A',states.CanWhisper); reply('Player-A',states.CanWhisperGuild)
+    assert(show()=='Not on your ruleset' and not chatLine)
+    hover='party1'; assert(show()=='Normal (same as you)' and not chatLine)
+    reply('Player-B',states.Offline); reply('Player-B',states.WrongFaction)
     C_SocialRestrictions={CanSendChat=function() return false end}
-    show(); assert(whisperLine=='Unavailable (chat restricted)')
-    C_SocialRestrictions=nil; C_ChatInfo.RequestCanLocalWhisperTarget=nil
-    show(); assert(whisperLine=='Unknown' and sentMessages==0)
+    assert(show()=='Normal (same as you)' and not chatLine)
+    reasons={}; hover='mouseover'
+    for _,status in pairs(states) do
+        reply('Player-A',status); assert(show()=='Unknown' and not chatLine)
+    end
+    data.guid=ids.party1; assert(show()==nil and not chatLine)
+    data.guid=secret; assert(show()==nil); data.guid=nil
+    advance(61); assert(#requests==0 and sentMessages==0)
 """)
 
-# The GUID check succeeds, but WoW cannot resolve the same character's full
-# name for a real whisper. Exercise both orderings and a different hover.
 for localized in ("No player named '%s' is currently playing.", "[Aucun joueur] (%1$s)."):
     chat = client(whisper=True, missing_player_format=localized)
     chat.execute("""
@@ -307,31 +280,34 @@ for localized in ("No player named '%s' is currently playing.", "[Aucun joueur] 
             local fmt=ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("%%1%$s","%%s")
             fire('CHAT_MSG_SYSTEM',string.format(fmt,name))
         end
-        hover='mouseover'; show(); advance(0.5); reply('Player-A',states.CanWhisper)
-        assert(whisperLine=='Unconfirmed (check passed)')
+        grouped=true; hover='mouseover'; guild=hover
         failure('Alex'); failure('Alex Other'); failure('Alex Pine-Realm'); fire('CHAT_MSG_SYSTEM',secret)
         fire('CHAT_MSG_WHISPER_INFORM','manual message',secret)
-        assert(whisperLine=='Unconfirmed (check passed)')
-        failure('alex pine'); assert(whisperLine=='Player not found' and line=='Unknown')
-        advance(21); show(); assert(whisperLine=='Player not found' and #requests==1)
-        advance(40); show(); advance(0.5); failure('Alex Pine')
-        reply('Player-A',states.CanWhisper); advance(5)
-        assert(whisperLine=='Player not found' and #requests==2)
+        assert(show()=='Normal (same as you)' and not chatLine)
+        failure('alex pine'); assert(chatLine=='Player not found' and line=='Normal (same as you)')
 
-        grouped=true; names.party1={'Alex','Oak'}
-        failure('Alex Oak'); hover='party1'; show(); assert(whisperLine=='Player not found')
+        hover='party1'; Enum.PhaseReason={RuleSet=5}
+        UnitPhaseReason=function(u) if u=='party1' then return 5 end end
+        assert(show()=='Not on your ruleset' and not chatLine)
         GetUnitName=function(u) if u=='party1' then return 'Alex Oak-Realm' end end
-        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Other'); assert(whisperLine=='Player not found')
-        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Realm'); assert(whisperLine=='Sent recently')
-        hover='mouseover'; show(); assert(whisperLine=='Player not found')
-        fire('CHAT_MSG_WHISPER_INFORM','hello','Alex'); assert(whisperLine=='Player not found')
-        failure('Alex Oak'); hover='party1'; show(); assert(whisperLine=='Player not found')
+        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Other'); assert(not chatLine)
+        fire('CHAT_MSG_WHISPER_INFORM',secret,'Alex Oak-Realm')
+        assert(chatLine=='Whisper sent' and line=='Not on your ruleset')
+        hover='mouseover'; show(); assert(chatLine=='Player not found')
+        fire('CHAT_MSG_WHISPER_INFORM','hello','Alex'); assert(chatLine=='Player not found')
 
-        fire('PLAYER_LEAVING_WORLD'); show(); failure('Alex Oak'); advance(0.5)
-        assert(whisperLine=='Player not found' and #requests==2)
-        fire('PLAYER_LEAVING_WORLD'); world='none'; failure('Alex Oak')
-        world='pvp'; show(); advance(0.5); assert(#requests==3 and whisperLine=='Checking…')
-        reply('Player-B',states.CanWhisperGuild); assert(whisperLine=='Unconfirmed (guild check)')
-        assert(sentMessages==0)
+        advance(30); failure('Alex Oak'); hover='party1'; show(); assert(chatLine=='Player not found')
+        advance(30); assert(show()=='Not on your ruleset' and chatLine=='Player not found')
+        hover='mouseover'; assert(show()=='Normal (same as you)' and not chatLine)
+        hover='party1'; show(); advance(30); assert(not chatLine)
+        failure('Alex Oak'); assert(chatLine=='Player not found')
+        for _,zone in ipairs({'none','party','raid','arena'}) do
+            world=zone; show(); assert(not chatLine)
+        end
+        world='pvp'; members.party1=secret; show(); assert(not chatLine)
+        members.party1=2; ids.party1=secret; show(); assert(not chatLine); ids.party1='Player-B'
+        fire('PLAYER_LEAVING_WORLD'); show(); assert(not chatLine)
+        hover='player'; failure('Taylor Lake'); show(); assert(not chatLine)
+        assert(#requests==0 and sentMessages==0)
     """)
-print("Passed Forever Ruleset tooltip, whisper preflight and actual chat outcomes, restrictions, expiry and sharing checks.")
+print("Passed Forever Ruleset tooltip, character evidence, recent chat, restrictions, expiry and sharing checks.")

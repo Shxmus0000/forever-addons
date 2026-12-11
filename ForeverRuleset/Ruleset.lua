@@ -71,7 +71,6 @@ function R.home()
 end
 
 local function forgetInferences()
-    db.guilds = {}
     for name, entry in pairs(db.known) do
         if entry.source ~= "peer" and entry.source ~= "presence" then db.known[name] = nil end
     end
@@ -100,13 +99,6 @@ local function collectGroup()
     end
 end
 
-local function unitGuild(unit)
-    if not GetGuildInfo then return end
-    local ok, guild = pcall(GetGuildInfo, unit)
-    guild = public(guild)
-    if ok and type(guild) == "string" and guild ~= "" and guild ~= UNKNOWN then return guild end
-end
-
 local function phase(unit)
     if not UnitPhaseReason then return false end
     local ok, reason = pcall(UnitPhaseReason, unit)
@@ -126,7 +118,6 @@ local function recordSighting(unit, name, home, phaseReadable, reason)
         if not CheckInteractDistance or public(CheckInteractDistance(unit, 2)) ~= true then return end
     end
     remember(db.known, name, home, "world")
-    remember(db.guilds, unitGuild(unit), home, "world")
     return true
 end
 
@@ -172,8 +163,6 @@ function R.forUnit(unit)
     local guid = UnitGUID and public(UnitGUID(unit))
     local friend = friendRuleset(guid)
     if different then
-        local guild = unitGuild(unit)
-        if guild then db.guilds[guild] = nil end
         if not friend or friend == home then
             local previous = db.known[name]
             if not friend and previous and home and previous.rule ~= home and previous.at + ttl >= time() then
@@ -194,18 +183,15 @@ function R.forUnit(unit)
         and public(C_PartyInfo.IsGUIDInGroup(guid, LE_PARTY_CATEGORY_HOME)) == true then
         relation = "premade"
     end
-    if relation and home then
+    if relation then
         remember(db.known, name, home, "group")
         return home, relation
     end
-    if not name and not guid then return nil, relation end
+    if not name and not guid then return end
     local seen = recordSighting(unit, name, home, phaseReadable, reason)
     local entry = db.known[name]
     if entry and entry.at + ttl >= time() then return entry.rule, entry.source end
     if seen then return home, "world" end
-    if relation then return nil, relation end
-    local guildEntry = db.guilds[unitGuild(unit)]
-    if guildEntry and guildEntry.at + ttl >= time() then return guildEntry.rule, "seenGuild" end
 end
 
 local function channel()
@@ -271,12 +257,12 @@ local function init()
     if not labels[db.home] then db.home = nil end
     if not labels[db.override] then db.override = nil end
     local now = time()
-    for _, key in ipairs({"known", "guilds"}) do
-        if type(db[key]) ~= "table" then db[key] = {} end
-        for name, entry in pairs(db[key]) do
-            if type(name) ~= "string" or type(entry) ~= "table" or not labels[entry.rule]
-                or not strength[entry.source] or (key == "guilds" and entry.source ~= "world")
-                or type(entry.at) ~= "number" or entry.at > now or entry.at + ttl < now then db[key][name] = nil end
+    db.guilds = nil -- Older versions associated a guild name with a member's ruleset.
+    if type(db.known) ~= "table" then db.known = {} end
+    for name, entry in pairs(db.known) do
+        if type(name) ~= "string" or type(entry) ~= "table" or not labels[entry.rule]
+            or not strength[entry.source] or type(entry.at) ~= "number" or entry.at > now or entry.at + ttl < now then
+            db.known[name] = nil
         end
     end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then

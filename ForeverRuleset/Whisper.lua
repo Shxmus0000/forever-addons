@@ -1,8 +1,6 @@
 local _, R = ...
 local public = R.public
 local cache = {}
-local queuedGuid, hoverTimer
-local timeout, cacheSeconds = 5, 20
 
 local function inBattleground()
     if not IsInInstance then return false end
@@ -35,64 +33,11 @@ local function refreshTooltip(guid)
     end
 end
 
-local function finish(guid, entry, text)
-    if entry ~= cache[guid] or entry.text then return end
-    entry.text = text
-    entry.expires = GetTime() + cacheSeconds
-    refreshTooltip(guid)
-end
-
-local function request(guid)
-    if queuedGuid ~= guid then return end
-    queuedGuid, hoverTimer = nil, nil
-    if hoveredGuid() ~= guid then return end
-    local now = GetTime()
-    -- Chat can report an actual outcome during the hover delay.
-    if cache[guid] and cache[guid].expires > now then return end
-    for id, entry in pairs(cache) do
-        if entry.text and entry.expires <= now then cache[id] = nil end
-    end
-    local entry = {expires = now + timeout}
-    cache[guid] = entry
-    local ok = pcall(C_ChatInfo.RequestCanLocalWhisperTarget, guid)
-    if not ok then finish(guid, entry, "Unknown"); return end
-    C_Timer.After(timeout, function() finish(guid, entry, "Unknown") end)
-end
-
-function R.whisperStatus(unit)
+function R.recentChat(unit)
     if not isTeammate(unit) then return end
-    if C_SocialRestrictions and C_SocialRestrictions.CanSendChat then
-        local allowed = public(C_SocialRestrictions.CanSendChat())
-        if allowed == false then return "Unavailable (chat restricted)" end
-        if allowed ~= true then return "Unknown" end
-    end
     local guid = UnitGUID and public(UnitGUID(unit))
-    if type(guid) ~= "string" or guid == "" then return "Unknown" end
     local entry = cache[guid]
-    if entry and (not entry.text or entry.expires > GetTime()) then return entry.text or "Checking…" end
-    if not (C_ChatInfo and C_ChatInfo.RequestCanLocalWhisperTarget and Enum and Enum.ChatWhisperTargetStatus
-        and C_Timer and C_Timer.NewTimer and C_Timer.After) then return "Unknown" end
-    if queuedGuid ~= guid then
-        if hoverTimer then hoverTimer:Cancel() end
-        queuedGuid = guid
-        hoverTimer = C_Timer.NewTimer(0.4, function() request(guid) end)
-    end
-    return "Checking…"
-end
-
-local function response(guid, status)
-    guid, status = public(guid), public(status)
-    local entry = cache[guid]
-    if not entry or entry.text then return end
-    local values = Enum.ChatWhisperTargetStatus
-    local text = "Unknown"
-    if status ~= nil and GetTime() < entry.expires then
-        if status == values.CanWhisper then text = "Unconfirmed (check passed)"
-        elseif status == values.CanWhisperGuild then text = "Unconfirmed (guild check)"
-        elseif status == values.Offline then text = "Unavailable (offline)"
-        elseif status == values.WrongFaction then text = "Unavailable (wrong faction)" end
-    end
-    finish(guid, entry, text)
+    if entry and GetTime() < entry.expires then return entry.text end
 end
 
 -- Match the client's localized error, including its punctuation, against a full name.
@@ -138,28 +83,30 @@ local function recordChatResult(name, sent)
     end
     local guid = unit and public(UnitGUID(unit))
     if type(guid) ~= "string" or guid == "" then return end
-    cache[guid] = {text = sent and "Sent recently" or "Player not found", expires = GetTime() + 60}
+    local entry = {text = sent and "Whisper sent" or "Player not found", expires = GetTime() + 60}
+    cache[guid] = entry
     refreshTooltip(guid)
+    if C_Timer and C_Timer.After then
+        C_Timer.After(60, function()
+            if cache[guid] == entry then
+                cache[guid] = nil
+                refreshTooltip(guid)
+            end
+        end)
+    end
 end
 
 local frame = CreateFrame("Frame")
-if C_ChatInfo and C_ChatInfo.RequestCanLocalWhisperTarget then
-    frame:RegisterEvent("CAN_LOCAL_WHISPER_TARGET_RESPONSE")
-end
 frame:RegisterEvent("CHAT_MSG_SYSTEM")
 frame:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
 frame:RegisterEvent("PLAYER_LEAVING_WORLD")
 frame:SetScript("OnEvent", function(_, event, ...)
-    if event == "CAN_LOCAL_WHISPER_TARGET_RESPONSE" then
-        response(...)
-    elseif event == "CHAT_MSG_SYSTEM" then
+    if event == "CHAT_MSG_SYSTEM" then
         local message = public(...)
         if notFound and type(message) == "string" then recordChatResult(message:match(notFound), false) end
     elseif event == "CHAT_MSG_WHISPER_INFORM" then
         recordChatResult(public(select(2, ...)), true)
     else
-        if hoverTimer then hoverTimer:Cancel() end
-        queuedGuid, hoverTimer = nil, nil
         cache = {}
     end
 end)
