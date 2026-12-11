@@ -29,6 +29,7 @@ end
 
 local function capture()
     if not current or not inWorld then return end
+    current.queuedGroup = current.queuedGroup or S.queueForMatch(db,current.name,current.map)
     S.capture(current)
     if S.refresh then S.refresh() end
 end
@@ -53,7 +54,7 @@ local function finish(won,seconds)
     if current and (current.map ~= map or current.name ~= name) then current = nil end
     local new = not current
     if new then
-        current = {name=name,map=map,ended=time(),players={},byName={},objectives={},teams={}}
+        current = {name=name,map=map,ended=time(),players={},byName={},objectives={},teams={},realm=S.realm()}
         table.insert(db.matches,1,current)
         if #db.matches > S.limit then table.remove(db.matches) end
         db.activeEnd = current.ended
@@ -76,6 +77,8 @@ local function enter(reloading)
     stop()
     inWorld = true
     local name,map = location()
+    S.updateQueues(db,false,name ~= nil)
+    if name then S.queueForMatch(db,name,map) else db.queueSession = nil end
     local prior = db.matches[1]
     local won, complete
     if name then won,complete = winner() end
@@ -89,16 +92,27 @@ local function enter(reloading)
 end
 
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PVP_MATCH_ACTIVE",
-        "PVP_MATCH_COMPLETE","PVP_MATCH_STATE_CHANGED","UPDATE_BATTLEFIELD_SCORE"}) do frame:RegisterEvent(event) end
+        "PVP_MATCH_COMPLETE","PVP_MATCH_STATE_CHANGED","UPDATE_BATTLEFIELD_SCORE","UPDATE_BATTLEFIELD_STATUS"}) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent",function(_,event,a,b)
     if event == "PLAYER_LOGIN" then
         if type(ForeverBattlegroundStatsDB) ~= "table" then ForeverBattlegroundStatsDB = {} end
         db = ForeverBattlegroundStatsDB
         if type(db.matches) ~= "table" then db.matches = {} end
+        if type(db.queues) ~= "table" then db.queues = {} end
+        S.updateQueues(db,false,location() ~= nil)
         S.initWindow(db)
         return
     end
     if not db then return end
+    if event == "UPDATE_BATTLEFIELD_STATUS" then
+        local name,map = location()
+        S.updateQueues(db,true,name ~= nil)
+        if inWorld and name then
+            S.queueForMatch(db,name,map)
+            capture()
+        end
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then enter(b); return end
     if event == "PLAYER_LEAVING_WORLD" then
         if current and location() then capture() end

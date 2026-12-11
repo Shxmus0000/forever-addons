@@ -4,7 +4,8 @@ local frame, db, launcher, redraw
 local tabs = {"Overview","Trends","Battlegrounds","History","Teams","Players","Player detail"}
 local page, tab, scope, field, map = 1,"Overview",1,"damageDone",nil
 local match, playerKey, sideFilter
-local ROWS, W, H = 10, 760, 461
+local selected, relation = {},"team"
+local ROWS, W, H = 10, 760, 495
 local cols = {16,242,374,501,626}
 local widths = {220,128,123,122,118}
 local dash = "—"
@@ -44,6 +45,7 @@ end
 
 local function pick(t)
     tab,page = t,1
+    if frame and frame.people then frame.people:Hide() end
     redraw()
 end
 
@@ -84,6 +86,20 @@ local function record(cells,click,lines)
     return {cells=cells,click=click,lines=lines}
 end
 
+local function queueText(m)
+    local group = m.queuedGroup
+    if not group then return "Queue group unknown" end
+    if #group.members == 0 and group.complete then return "Queued solo" end
+    local names = {}
+    for _,person in ipairs(group.members) do names[#names+1] = person.name or person.guid end
+    table.sort(names)
+    return "Queued with "..table.concat(names,", ")..(group.complete and "" or " (partial roster)")
+end
+
+local function filtered(mapName)
+    return S.history(db.matches,mapName,selected,relation)
+end
+
 local function coverage(avg)
     if avg.count == 0 then return dash end
     return fmt(avg.mean)..(avg.count < avg.games and ("  (%d/%d)"):format(avg.count,avg.games) or "")
@@ -105,9 +121,9 @@ end
 local function overview(matches,metrics)
     local rows = {record({"Win rate",outcomeRate(matches),outcomeRate(matches,5),outcomeRate(matches,10),dash})}
     for _,f in ipairs(metrics) do
-        local all = S.summary(matches,scope,f[1])
-        local five = S.summary(matches,scope,f[1],5)
-        local ten = S.summary(matches,scope,f[1],10)
+        local all = S.summary(matches,scope,f[1],nil,selected)
+        local five = S.summary(matches,scope,f[1],5,selected)
+        local ten = S.summary(matches,scope,f[1],10,selected)
         local isRate = f[1]=="damagePerMin" or f[1]=="healingPerMin" or f[1]=="killDeathRatio"
         local key = f[1]
         rows[#rows+1] = record({f[2],fmt(isRate and all.mean or all.total),coverage(five),coverage(ten),fmt(all.best)},
@@ -121,17 +137,18 @@ end
 
 local function history(matches)
     local rows = {}
+    local view = scope
     for _,m in ipairs(matches) do
         local game = m
-        rows[#rows+1] = record({m.name,S.result(m),duration(m.seconds),fmt(S.value(m,1,"damageDone")),fmt(S.value(m,1,"healingDone"))},
-            function() selectMatch(game) end,{stamp(m),"Click to inspect the scoreboard."})
+        rows[#rows+1] = record({m.name,S.result(m),duration(m.seconds),fmt(S.value(m,view,"damageDone",selected)),fmt(S.value(m,view,"healingDone",selected))},
+            function() selectMatch(game) end,{stamp(m),queueText(m),"Click to inspect the scoreboard."})
     end
-    return {"Battleground","Result","Duration","Your damage","Your healing"}, rows
+    return {"Battleground","Result","Duration",view==1 and "Your damage" or "Group damage",view==1 and "Your healing" or "Group healing"}, rows
 end
 
-local function battlegrounds()
+local function battlegrounds(matches)
     local groups,names,rows={},{},{}
-    for _,m in ipairs(db.matches) do
+    for _,m in ipairs(matches) do
         if not groups[m.name] then groups[m.name]={}; names[#names+1]=m.name end
         table.insert(groups[m.name],m)
     end
@@ -139,8 +156,8 @@ local function battlegrounds()
     for _,name in ipairs(names) do
         local zone=name
         local games=groups[name]
-        rows[#rows+1]=record({name,tostring(#games),outcomeRate(games),coverage(S.summary(games,scope,"damageDone")),
-            coverage(S.summary(games,scope,"healingDone"))},function() map=zone; match=nil; pick("Overview") end,
+        rows[#rows+1]=record({name,tostring(#games),outcomeRate(games),coverage(S.summary(games,scope,"damageDone",nil,selected)),
+            coverage(S.summary(games,scope,"healingDone",nil,selected))},function() map=zone; match=nil; pick("Overview") end,
             {summaryText(games),"Click for this battleground's rolling averages."})
     end
     return {"Battleground","Games","Win rate","Avg damage","Avg healing"},rows
@@ -209,7 +226,7 @@ local function graph(matches,metric)
     local bars,n,maxVal = frame.bars,math.min(10,#matches),nil
     local values = {}
     for i=1,n do
-        local v = S.value(matches[n-i+1],scope,field)
+        local v = S.value(matches[n-i+1],scope,field,selected)
         values[i]=v
         if v~=nil then maxVal=math.max(maxVal or v,v) end
     end
@@ -231,9 +248,9 @@ end
 
 redraw = function()
     if not frame then return end
-    local matches=S.history(db.matches,map)
-    if not match then match=matches[1] end
     local agg = tab=="Overview" or tab=="Trends" or tab=="History" or tab=="Battlegrounds"
+    local matches=filtered(tab~="Battlegrounds" and map or nil)
+    if not match then match=matches[1] end
     local metrics=S.metrics(agg and matches or (match and {match} or {}))
     local metric
     for _,f in ipairs(metrics) do if f[1]==field then metric=f[2] end end
@@ -243,15 +260,23 @@ redraw = function()
         b:SetEnabled(name~="Player detail" or (match and (match.players[playerKey] or S.personal(match))) ~= nil)
     end
     frame.map:SetShown(agg and tab~="Battlegrounds"); frame.map:SetText(map or "All battlegrounds")
-    frame.scope:SetShown(tab=="Overview" or tab=="Trends" or tab=="Players" or tab=="Battlegrounds")
+    frame.scope:SetShown(agg or tab=="Players")
     frame.scope:SetText(tab=="Players" and S.scopes[sideFilter or 4] or S.scopes[scope])
     frame.metric:SetShown(tab=="Trends" or tab=="Players"); frame.metric:SetText(metric)
     frame.reselect:SetShown(not agg); frame.reselect:SetText("Choose match")
-    frame.subtitle:SetText(agg and summaryText(tab=="Battlegrounds" and db.matches or matches) or (match and (match.name.."   ·   "..stamp(match).."   ·   "..S.result(match).."   ·   "..duration(match.seconds)) or "No match selected"))
+    frame.playedWith:SetShown(agg)
+    frame.playedWith:SetText(#selected>0 and ("Played with ("..#selected..")") or "Played with — anyone")
+    frame.relation:SetShown(agg); frame.relation:SetText(relation=="queued" and "Queued together" or "Same team")
+    local names={}
+    for _,person in ipairs(selected) do names[#names+1]=person.name or person.guid end
+    local selectionText = #selected>0 and table.concat(names,", ") or "Select players to filter matches."
+    frame.selection:SetShown(agg); frame.selection:SetText(selectionText)
+    frame.queueInfo:SetShown(not agg); frame.queueInfo:SetText(match and queueText(match) or "")
+    frame.subtitle:SetText(agg and summaryText(matches) or (match and (match.name.."   ·   "..stamp(match).."   ·   "..S.result(match).."   ·   "..duration(match.seconds)) or "No match selected"))
     local headers, rows = {},{}
     if tab=="Overview" then headers,rows=overview(matches,metrics)
     elseif tab=="History" then headers,rows=history(matches)
-    elseif tab=="Battlegrounds" then headers,rows=battlegrounds()
+    elseif tab=="Battlegrounds" then headers,rows=battlegrounds(matches)
     elseif tab=="Teams" and match then headers,rows=teams(match)
     elseif tab=="Players" and match then headers,rows=players(match,metric)
     elseif tab=="Player detail" and match then
@@ -266,7 +291,7 @@ redraw = function()
     for i,h in ipairs(frame.headers) do h:SetText(headers[i] or "") end
     for i,row in ipairs(frame.rows) do
         local item=rows[(page-1)*ROWS+i]
-        row:SetShown(item~=nil and #db.matches>0)
+        row:SetShown(item~=nil and #db.matches>0 and (not agg or #matches>0))
         if item then
             for j,c in ipairs(row.cells) do c:SetText(item.cells[j] or "") end
             row:SetScript("OnClick",item.click)
@@ -276,6 +301,7 @@ redraw = function()
     frame.prev:SetShown(page>1); frame.next:SetShown(page<pages)
     frame.page:SetText(pages>1 and ("%d / %d"):format(page,pages) or "")
     local empty=#db.matches==0 and "Finish a battleground on this character to record your first match."
+        or (agg and #matches==0 and "No saved matches match these filters.")
         or (tab=="Players" and #rows==0 and "No player rows were available for this selection.")
     frame.empty:SetText(empty or "")
     local notes={Overview="Click a statistic for its trend. Fractions show games with a complete value.",
@@ -285,7 +311,73 @@ redraw = function()
         Teams="* Partial subtotal from visible players. A dash means the value is unavailable.",
         Players="Sorted highest first. Click a player for objectives, ranks and team shares.",
         ["Player detail"]="Ranks compare players with a recorded value. Team shares require complete team totals."}
-    frame.note:SetText(notes[tab])
+    frame.note:SetText(agg and relation=="queued" and #selected>0 and
+        "Uses recorded queue groups. Matches with unknown queue membership are excluded." or notes[tab])
+end
+
+local function selectPeople()
+    local panel=frame.people
+    if panel then panel:SetShown(not panel:IsShown()); if panel:IsShown() then panel.refresh() end; return end
+    panel=CreateFrame("Frame",nil,frame,"BackdropTemplate")
+    frame.people=panel
+    panel:SetSize(440,324); panel:SetPoint("TOPLEFT",frame,"TOPLEFT",12,-160)
+    panel:SetFrameLevel(frame:GetFrameLevel()+20); panel:EnableMouse(true); UI.surface(panel)
+    label(panel,"GameFontNormal",12,-12,416):SetText("Search players and select everyone to include")
+    panel.search=CreateFrame("EditBox",nil,panel,"InputBoxTemplate")
+    panel.search:SetSize(410,24); panel.search:SetPoint("TOPLEFT",16,-36); panel.search:SetAutoFocus(false)
+    panel.search:SetScript("OnEscapePressed",function(self) self:ClearFocus(); panel:Hide() end)
+    panel.rows={}
+    local offset=0
+    local function changed()
+        page,match=1,nil
+        if #selected==0 and scope==5 then scope=1 end
+        redraw(); panel.refresh()
+    end
+    local function selectionIndex(person)
+        for i,entry in ipairs(selected) do if S.identityKey(entry)==S.identityKey(person) then return i end end
+    end
+    panel.refresh=function()
+        local people=S.companions(db.matches,relation)
+        local known={}
+        for _,person in ipairs(people) do known[S.identityKey(person)]=true end
+        for _,person in ipairs(selected) do if not known[S.identityKey(person)] then people[#people+1]=person end end
+        local visible={}
+        local query=(panel.search:GetText() or ""):lower()
+        for _,person in ipairs(people) do
+            if (person.name or person.guid):lower():find(query,1,true) then visible[#visible+1]=person end
+        end
+        offset=math.min(offset,math.max(0,math.ceil(#visible/8)-1))
+        for i,row in ipairs(panel.rows) do
+            local person=visible[offset*8+i]
+            row:SetShown(person~=nil)
+            if person then
+                row:SetText((selectionIndex(person) and "[x] " or "[ ] ")..(person.name or person.guid))
+                row:SetScript("OnClick",function()
+                    local index=selectionIndex(person)
+                    if index then table.remove(selected,index)
+                    else
+                        if #selected==0 then scope=5 end
+                        selected[#selected+1]=person
+                    end
+                    changed()
+                end)
+                row:SetScript("OnEnter",function(self) tip(self,person.name or person.guid,{person.guid or "Recorded by name", "All selected players must match."}) end)
+            end
+        end
+        panel.empty:SetText(#visible==0 and (relation=="queued" and "No recorded queue companions match your search." or "No recorded teammates match your search.") or "")
+        panel.prev:SetEnabled(offset>0); panel.next:SetEnabled((offset+1)*8<#visible)
+    end
+    for i=1,8 do
+        panel.rows[i]=button(panel,"",12,-68-(i-1)*25,416,function() end)
+        panel.rows[i]:SetScript("OnLeave",UI.hideTooltip)
+    end
+    panel.empty=label(panel,"GameFontHighlightSmall",12,-80,416)
+    panel.prev=button(panel,"Previous",12,-284,83,function() offset=offset-1; panel.refresh() end)
+    panel.next=button(panel,"Next",101,-284,70,function() offset=offset+1; panel.refresh() end)
+    button(panel,"Clear",246,-284,83,function() selected={}; changed() end)
+    button(panel,"Done",335,-284,93,function() panel.search:ClearFocus(); panel:Hide() end)
+    panel.search:SetScript("OnTextChanged",function() offset=0; panel.refresh() end)
+    panel.search:SetText(""); panel.refresh()
 end
 
 local function create()
@@ -314,22 +406,44 @@ local function create()
     frame.reselect=button(frame,"",12,-101,221,function() pick("History") end)
     frame.scope=button(frame,"",240,-101,146,function(owner)
         local entries={}
-        for i,labelText in ipairs(S.scopes) do entries[#entries+1]={i,labelText} end
+        for i,labelText in ipairs(S.scopes) do
+            if i<5 or (tab~="Players" and #selected>0) then entries[#entries+1]={i,labelText} end
+        end
         menu(owner,entries,function(k) if tab=="Players" then sideFilter=k else scope=k end; page=1; redraw() end)
     end)
     frame.metric=button(frame,"",391,-101,219,function(owner)
-        menu(owner,S.metrics(tab=="Players" and match and {match} or S.history(db.matches,map)),function(k) field=k; page=1; redraw() end)
+        menu(owner,S.metrics(tab=="Players" and match and {match} or filtered(map)),function(k) field=k; page=1; redraw() end)
     end)
-    for i,x in ipairs(cols) do frame.headers[i]=label(frame,"GameFontNormalSmall",x,-142,widths[i]) end
+    frame.playedWith=button(frame,"",12,-135,221,selectPeople)
+    frame.playedWith:SetScript("OnEnter",function(self)
+        local names={}
+        for _,person in ipairs(selected) do names[#names+1]=person.name or person.guid end
+        if #names==0 then names[1]="Select one or more recorded players." end
+        tip(self,"Played with",names)
+    end)
+    frame.playedWith:SetScript("OnLeave",UI.hideTooltip)
+    frame.relation=button(frame,"",240,-135,146,function(owner)
+        menu(owner,{{"team","Same team"},{"queued","Queued together"}},function(k)
+            relation=k; page=1; match=nil
+            if frame.people then frame.people:Hide() end
+            redraw()
+        end)
+    end)
+    frame.selection=label(frame,"GameFontHighlightSmall",397,-141,347)
+    frame.queueInfo=button(frame,"",12,-135,732,function(self)
+        if match then tip(self,"Queue group",{queueText(match)}) end
+    end)
+    frame.queueInfo:SetScript("OnLeave",UI.hideTooltip)
+    for i,x in ipairs(cols) do frame.headers[i]=label(frame,"GameFontNormalSmall",x,-176,widths[i]) end
     for i=1,ROWS do
         local row=CreateFrame("Button",nil,frame)
-        row:SetSize(W-24,23); row:SetPoint("TOPLEFT",12,-160-(i-1)*24)
+        row:SetSize(W-24,23); row:SetPoint("TOPLEFT",12,-194-(i-1)*24)
         local bg=row:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.36,.31,.22,i%2==1 and .19 or .07)
         row.cells={}
         for j,x in ipairs(cols) do row.cells[j]=label(row,"GameFontHighlightSmall",x-12,-5,widths[j]) end
         row:SetScript("OnLeave",UI.hideTooltip); frame.rows[i]=row
     end
-    frame.plot=CreateFrame("Frame",nil,frame); frame.plot:SetSize(W-24,250); frame.plot:SetPoint("TOPLEFT",12,-140)
+    frame.plot=CreateFrame("Frame",nil,frame); frame.plot:SetSize(W-24,250); frame.plot:SetPoint("TOPLEFT",12,-174)
     frame.graphTitle=label(frame.plot,"GameFontNormal",4,-4,710)
     frame.graphNote=label(frame.plot,"GameFontHighlightSmall",4,-234,710)
     local axis=frame.plot:CreateTexture(nil,"BACKGROUND"); axis:SetSize(720,1); axis:SetPoint("TOPLEFT",4,-210); axis:SetColorTexture(.55,.50,.38,1)
@@ -340,11 +454,11 @@ local function create()
         b.caption=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall"); b.caption:SetPoint("TOP",b,"BOTTOM",0,-4)
         b:SetScript("OnLeave",UI.hideTooltip); frame.bars[i]=b
     end
-    frame.empty=label(frame,"GameFontHighlight",16,-195,725)
-    frame.note=label(frame,"GameFontHighlightSmall",16,-433,730)
-    frame.prev=button(frame,"Previous",12,-401,83,function() page=page-1; redraw() end)
-    frame.next=button(frame,"Next",665,-401,83,function() page=page+1; redraw() end)
-    frame.page=label(frame,"GameFontNormalSmall",351,-406,70)
+    frame.empty=label(frame,"GameFontHighlight",16,-229,725)
+    frame.note=label(frame,"GameFontHighlightSmall",16,-467,730)
+    frame.prev=button(frame,"Previous",12,-435,83,function() page=page-1; redraw() end)
+    frame.next=button(frame,"Next",665,-435,83,function() page=page+1; redraw() end)
+    frame.page=label(frame,"GameFontNormalSmall",351,-440,70)
     frame:EnableMouseWheel(true); frame:SetScript("OnMouseWheel",function(_,d) page=page+(d>0 and -1 or 1); redraw() end)
 end
 

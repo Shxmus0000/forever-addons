@@ -9,11 +9,96 @@ S.ratings = {
     {"rating", "Rating"}, {"ratingChange", "Rating change"}, {"prematchMMR", "Starting MMR"},
     {"mmrChange", "MMR change"}, {"postmatchMMR", "Ending MMR"},
 }
-S.scopes = {"You", "Your team", "Opponents", "Both teams"}
+S.scopes = {"You", "Your team", "Opponents", "Both teams", "You + selected"}
 S.limit = 250
 
 function S.personal(match)
     return match.players[match.selfKey]
+end
+
+local function fullName(name, realm)
+    if not name then return end
+    if not name:find("-",1,true) and realm then name = name.."-"..realm end
+    local short, server = name:match("^([^-]+)%-(.+)$")
+    if server then return short.."-"..server:gsub("%s","") end
+    return name
+end
+
+function S.identity(match, key, row)
+    local mine = S.personal(match)
+    local realm = match.realm or (mine and mine.name and mine.name:match("^[^-]+%-(.+)$"))
+    return {guid=key ~= row.name and key or nil,name=fullName(row.name,realm)}
+end
+
+function S.identityKey(person)
+    return person.guid or ("name:"..(person.name or ""):lower())
+end
+
+local function samePerson(a,b)
+    if a.guid and b.guid then return a.guid == b.guid end
+    return a.name and b.name and a.name:lower() == b.name:lower()
+end
+
+function S.findPlayer(match, person)
+    if person.guid and match.players[person.guid] then return match.players[person.guid],person.guid end
+    local found, foundKey
+    for key,row in pairs(match.players) do
+        if samePerson(person,S.identity(match,key,row)) then
+            if found then return end
+            found,foundKey = row,key
+        end
+    end
+    return found,foundKey
+end
+
+function S.playedWith(match, selected, relation)
+    for _,person in ipairs(selected or {}) do
+        if relation == "queued" then
+            local found = false
+            for _,member in ipairs(match.queuedGroup and match.queuedGroup.members or {}) do
+                if samePerson(person,member) then found = true; break end
+            end
+            if not found then return false end
+        else
+            local row,key = S.findPlayer(match,person)
+            if not row or key == match.selfKey or match.team == nil or row.faction ~= match.team then return false end
+        end
+    end
+    return true
+end
+
+function S.companions(matches, relation)
+    local people, aliases = {},{}
+    local function add(person)
+        if not person.guid and not person.name then return end
+        people[S.identityKey(person)] = people[S.identityKey(person)] or person
+        if person.name and person.guid then
+            local name = person.name:lower()
+            if aliases[name] and aliases[name] ~= person.guid then aliases[name] = false
+            elseif aliases[name] == nil then aliases[name] = person.guid end
+        end
+    end
+    for _,match in ipairs(matches) do
+        if relation == "queued" then
+            for _,member in ipairs(match.queuedGroup and match.queuedGroup.members or {}) do add(member) end
+        else
+            for key,row in pairs(match.players) do
+                if key ~= match.selfKey and match.team ~= nil and row.faction == match.team then
+                    add(S.identity(match,key,row))
+                end
+            end
+        end
+    end
+    local list = {}
+    for key,person in pairs(people) do
+        if person.guid or not aliases[(person.name or ""):lower()] then list[#list+1] = person end
+    end
+    table.sort(list,function(a,b)
+        local left,right = (a.name or a.guid):lower(),(b.name or b.guid):lower()
+        if left == right then return S.identityKey(a) < S.identityKey(b) end
+        return left < right
+    end)
+    return list
 end
 
 function S.result(match)
@@ -71,8 +156,29 @@ end
 
 -- A team sum enters the averages only when its entire roster and column are known.
 -- Also return the observed subtotal and coverage for inspection in the match view.
-function S.value(match, scope, key)
+function S.value(match, scope, key, selected)
     if scope == 1 then return S.rowValue(match, S.personal(match), key) end
+    if scope == 5 then
+        if key == "killDeathRatio" then
+            local kills = S.value(match,scope,"killingBlows",selected)
+            local deaths = S.value(match,scope,"deaths",selected)
+            if kills and deaths and deaths > 0 then return kills/deaths end
+            return
+        end
+        local value = S.rowValue(match,S.personal(match),key)
+        if value == nil then return end
+        local seen = {[match.selfKey]=true}
+        for _,person in ipairs(selected or {}) do
+            local row,id = S.findPlayer(match,person)
+            if not row or match.team == nil or row.faction ~= match.team then return end
+            if not seen[id] then
+                local nextValue = S.rowValue(match,row,key)
+                if nextValue == nil then return end
+                value,seen[id] = value+nextValue,true
+            end
+        end
+        return value
+    end
     if key == "killDeathRatio" then
         local kills = S.value(match,scope,"killingBlows")
         local deaths = S.value(match,scope,"deaths")
@@ -102,20 +208,20 @@ function S.value(match, scope, key)
     return nil, known > 0 and sum or nil, known
 end
 
-function S.history(matches, map)
-    if not map then return matches end
+function S.history(matches, map, selected, relation)
+    if not map and (not selected or #selected == 0) then return matches end
     local filtered = {}
     for _, m in ipairs(matches) do
-        if m.name == map then filtered[#filtered+1] = m end
+        if (not map or m.name == map) and S.playedWith(m,selected,relation) then filtered[#filtered+1] = m end
     end
     return filtered
 end
 
-function S.summary(matches, scope, key, limit)
+function S.summary(matches, scope, key, limit, selected)
     local sum, count, best = 0, 0, nil
     local games = math.min(#matches, limit or #matches)
     for i=1,games do
-        local value = S.value(matches[i],scope,key)
+        local value = S.value(matches[i],scope,key,selected)
         if value ~= nil then
             sum, count = sum + value, count + 1
             if not best or value > best then best = value end
