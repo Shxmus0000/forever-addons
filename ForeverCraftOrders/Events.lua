@@ -14,9 +14,11 @@ frame:SetScript("OnEvent",function(_,e,...)
     elseif not O.db then return
     elseif e == "CHAT_MSG_CHANNEL" then
         local msg, sender = ...
+        if issecretvalue and issecretvalue(msg) then return end
         if msg ~= O.refreshText and msg ~= O.postText and msg~=O.offerText and msg~=O.findOffersText then return end
         O.ChannelMessage(msg,sender,select(9,...))
     elseif e == "CHAT_MSG_ADDON" then
+        if issecretvalue and issecretvalue((...)) then return end
         if (...) ~= O.prefix then return end
         O.Receive(...)
     elseif e == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then O.Crafted(...)

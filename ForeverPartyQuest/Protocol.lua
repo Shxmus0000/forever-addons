@@ -103,6 +103,9 @@ function Q.QueueSnapshot(s)
 end
 
 function Q.Receive(prefix, message, channel, sender)
+    -- Restricted fields cannot be compared, parsed or used as peer table keys.
+    if issecretvalue and (issecretvalue(prefix) or issecretvalue(message)
+        or issecretvalue(channel) or issecretvalue(sender)) then return end
     if prefix ~= Q.prefix or channel ~= "PARTY" or Q.raid or type(message) ~= "string" or #message > 255 then return end
     sender = Q.ResolvePartySender(sender)
     if not sender or sender == Q.me then return end

@@ -190,6 +190,8 @@ function O.Claim(r)
 end
 
 function O.ChannelMessage(text, sender, channel)
+    -- Restricted chat values must be rejected before comparison or name parsing.
+    if issecretvalue and (issecretvalue(text) or issecretvalue(sender) or issecretvalue(channel)) then return end
     if type(channel) ~= "string" or channel:lower() ~= O.channel:lower() then return end
     sender = O.Character(sender)
     if not sender or sender == O.me then return end
@@ -239,6 +241,8 @@ function O.Report(j)
 end
 
 function O.Receive(prefix, msg, channel, sender)
+    if issecretvalue and (issecretvalue(prefix) or issecretvalue(msg)
+        or issecretvalue(channel) or issecretvalue(sender)) then return end
     if prefix ~= O.prefix or channel ~= "WHISPER" or type(msg) ~= "string" or #msg > 160 then return end
     sender = O.Character(sender)
     if not sender or sender == O.me then return end

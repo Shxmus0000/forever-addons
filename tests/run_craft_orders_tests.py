@@ -388,3 +388,37 @@ tailor.execute("""
     assert(found[14046].deliveryFee==1 and found[14046].cod==30001)
 """)
 print("Paid and free delivery offers, legacy totals, and four bags in one fee-inclusive COD parcel passed.")
+
+guarded = client("Guard Tester")
+guarded.execute("""
+    local oldSecret = issecretvalue
+    local restricted
+    -- Secret strings retain their string type in WoW. Mark otherwise valid traffic.
+    issecretvalue = function(value) return restricted ~= nil and rawequal(value, restricted) end
+    local announcements = {O.postText, 'Robin Reed', O.channel}
+    for index = 1, #announcements do
+        restricted = announcements[index]
+        event('CHAT_MSG_CHANNEL', announcements[1], announcements[2], '', '', '', '', 0, 6, announcements[3])
+        O.ChannelMessage(unpack(announcements))
+        assert(#O.outbox == 0 and not next(O.viewers), 'restricted announcement field '..index)
+    end
+    restricted = nil
+    event('CHAT_MSG_CHANNEL', announcements[1], announcements[2], '', '', '', '', 0, 6, announcements[3])
+    assert(#O.outbox == 1 and O.outbox[1].msg == 'LIST' and O.outbox[1].to == 'Robin Reed')
+    O.outbox = {}
+    local packet = {O.prefix, 'OPEN 1-2 4238 4 120000', 'WHISPER', 'Robin Reed'}
+    for index = 1, #packet do
+        restricted = packet[index]
+        event('CHAT_MSG_ADDON', unpack(packet))
+        O.Receive(unpack(packet))
+        assert(not next(O.board) and #O.outbox == 0, 'restricted addon field '..index)
+    end
+    restricted = nil
+    event('CHAT_MSG_ADDON', unpack(packet))
+    assert(O.board['Robin Reed/1-2'].qty == 4 and O.board['Robin Reed/1-2'].cod == 120000)
+    issecretvalue = nil
+    event('CHAT_MSG_ADDON', O.prefix, 'OPEN 1-3 4238 2 0', 'WHISPER', 'Robin Reed')
+    assert(O.board['Robin Reed/1-3'].qty == 2 and O.board['Robin Reed/1-3'].cod == 0)
+    issecretvalue = oldSecret
+""")
+print("Restricted announcement and addon fields are ignored, and public order traffic resumes with legacy API support.")

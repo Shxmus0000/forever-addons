@@ -93,6 +93,34 @@ pqtest('out-of-order packets publish atomically and ignore duplicates',function(
     Q.Receive(Q.prefix,packets[1],'PARTY','Bob-Realm'); assert(Q.peers['Bob-Realm'])
     local first=Q.peers['Bob-Realm']; Q.Receive(Q.prefix,packets[1],'PARTY','Bob-Realm'); eq(Q.peers['Bob-Realm'],first)
 end)
+pqtest('restricted addon fields leave party snapshots intact and public traffic resumes', function()
+    resetPQ()
+    local oldSecret, initialized = issecretvalue, Q.initialized
+    local restricted
+    Q.initialized = true
+    issecretvalue = function(value) return restricted ~= nil and rawequal(value, restricted) end
+    local packet = {Q.prefix, '1|123|1|1|1|' .. Q.Encode(member()), 'PARTY', 'Bob-Realm'}
+    Q.dirty, Q.publish = false, false
+    for index = 1, #packet do
+        restricted = packet[index]
+        events.dispatch(nil, 'CHAT_MSG_ADDON', unpack(packet))
+        Q.Receive(unpack(packet))
+        assert(not Q.peers['Bob-Realm'] and not Q.inbox['Bob-Realm'], 'restricted addon field '..index)
+        assert(not Q.dirty and not Q.publish)
+    end
+    restricted = nil
+    events.dispatch(nil, 'CHAT_MSG_ADDON', unpack(packet))
+    local received = Q.peers['Bob-Realm']
+    assert(received and received.sequence == 1 and received.session == 123)
+    packet[2] = '1|123|2|1|1|' .. Q.Encode(member())
+    restricted = packet[2]
+    events.dispatch(nil, 'CHAT_MSG_ADDON', unpack(packet))
+    assert(Q.peers['Bob-Realm'] == received and not Q.inbox['Bob-Realm'])
+    issecretvalue = nil
+    events.dispatch(nil, 'CHAT_MSG_ADDON', unpack(packet))
+    assert(Q.peers['Bob-Realm'].sequence == 2)
+    issecretvalue, Q.initialized = oldSecret, initialized
+end)
 pqtest('nonparty and wrong channel packets are ignored',function()
     local s=member({[1]=quest(1,false)}); Q.QueueSnapshot(s)
     for _,p in ipairs(Q.outbox) do Q.Receive(Q.prefix,p,'PARTY','Stranger-Realm'); Q.Receive(Q.prefix,p,'WHISPER','Bob-Realm') end
