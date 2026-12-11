@@ -134,7 +134,8 @@ local function draw()
     panel.classButton.menuIcon:SetTexture(B.profileIcon(ctx.class))
     local pref=saved()
     local profile=B.profiles[ctx.class][profileID]
-    local detection=pref.override and "Selected role" or "Recommended build"
+    local guide=B.twinkPreset(ctx.class,ctx.guide19)
+    local detection=guide and "Mocha 19 • "..guide.name or (pref.override and "Selected role" or "Recommended build")
     panel.context:SetText(("Level %d  •  %s  •  %s"):format(ctx.level,className,detection))
     if viewedClass then
         panel.context:SetText(("%s • Level %d • %s"):format(preview and preview.label or className.." preview",ctx.level,detection))
@@ -143,7 +144,7 @@ local function draw()
             ctx.level,ctx.currentLevel,UnitClass("player"),detection))
     end
     panel.target:SetText(ctx.planning and ("Level "..ctx.level.." v") or "Current v")
-    panel.spec:SetText(profile[1].."  v")
+    panel.spec:SetText((guide and guide.name or profile[1]).."  v")
     panel.spec.menuIcon:SetTexture(B.profileIcon(ctx.class,profileID))
     B.SuiteUI.selectButton(panel.primary, group == 1)
     B.SuiteUI.selectButton(panel.secondary, group == 2)
@@ -178,6 +179,11 @@ local function draw()
     local total,bonus=B.setScore(set,lists.context)
     panel.explanation:SetText(browsing and ("All eligible items • Page %d/%d. Hover for score details and unmodeled effects."):format(page,pages) or
         ("Plan %.1f pts (%.1f from set bonuses). Alternatives compare complete plans. Hover for score details and assumptions."):format(total,bonus))
+    if guide and not browsing then
+        local missing=B.twinkMissing(ctx,set,pins)
+        panel.explanation:SetText("Mocha 19 • "..B.TwinkGuide.updated.." • Guide choices; your pins override them.\n"..
+            (#missing>0 and "Eligible alternatives used: "..table.concat(missing,", ") or "Level, profession and quest-choice restrictions apply."))
+    end
     panel.empty:SetText("")
     if #opts==0 then
         panel.empty:SetText(slot==B.ammoBagSlot and not set[18] and "Choose a ranged weapon to see compatible quivers or ammo pouches."
@@ -219,11 +225,11 @@ local function draw()
         panel.ammo.menuIcon:SetTexture(ammo.icon)
     end
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
-        professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy}
+        professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy,guide19=ctx.guide19}
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,mode=pref.mode,group=group,groupCount=groupCount(),set=set,state=planState,profile=profile,weights=lists.context.weights,
-        recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,pref.override,ctx.legacy)}
+        recommendation=B.recommendation(ctx.class,ctx.level,pref.mode,profileID,ctx.legacy,ctx.guide19)}
     if panel.wizard:IsShown() then panel.wizard.render() end
     if panel.runWindow:IsShown() then panel.runWindow.render() end
     if panel.preview:IsShown() then panel.preview.render() end
@@ -259,15 +265,18 @@ local function planContext(pref,class)
     ctx.filter=pref.filters and pref.filters[mode] or "All"
     ctx.legacy=pref.legacy or source.legacy or (not class and B.characterTalentedRank()) or 0
     local id=pref.override
+    local guide=B.twinkChoice(ctx,mode,pref)
+    if guide then ctx.guide19=guide.key; id=guide.profile end
     if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,ctx.legacy) end
-    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy))
+    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy,ctx.guide19))
     local profile=B.profiles[ctx.class][id]
     return {ctx=ctx,profile=profile,mode=mode,weights=B.scoreWeights(profile,mode,ctx.level,ctx)},id
 end
 
 local function planKey(plan,id,pref)
     local key=plan.ctx.class.."/"..id.."/"..plan.mode
-    return pref.target and key.."/"..plan.ctx.level or key
+    key=pref.target and key.."/"..plan.ctx.level or key
+    return plan.ctx.guide19 and key.."/twink19/"..plan.ctx.guide19 or key
 end
 
 -- Keep the selected group when the planner closes. Older profiles only have
@@ -344,15 +353,22 @@ local function selectProfile()
     if not ctx then return end
     if picker:IsShown() then picker:Hide(); return end
     local profiles=B.profiles[ctx.class]
+    picker.entries={{name="Recommended build"}}
+    for i,entry in ipairs(profiles) do picker.entries[#picker.entries+1]={name=entry[1],profile=i} end
+    if ctx.level==19 and saved().mode=="PvP" then
+        for _,entry in ipairs(B.TwinkGuide.classes[ctx.class]) do
+            picker.entries[#picker.entries+1]={name="19 • "..entry.name,profile=entry.profile,guide19=entry.key}
+        end
+    end
     for i,b in ipairs(picker.buttons) do
-        local entry=profiles[i-1]
-        if i==1 or entry then
-            b:SetText(entry and entry[1] or "Recommended build")
-            b.menuIcon:SetTexture(B.profileIcon(ctx.class,entry and i-1 or nil))
+        local entry=picker.entries[i]
+        if entry then
+            b:SetText(entry.name)
+            b.menuIcon:SetTexture(B.profileIcon(ctx.class,entry.profile))
             b:Show()
         else b:Hide() end
     end
-    picker:SetHeight((#profiles+1)*25+8)
+    picker:SetHeight(#picker.entries*25+8)
     picker:Show()
 end
 
@@ -479,14 +495,17 @@ local function createPanel()
     end)
     picker=CreateFrame("Frame",nil,panel,"BackdropTemplate")
     surface(picker,"inset")
-    picker:SetWidth(201)
+    picker:SetWidth(280)
     picker:SetPoint("TOPLEFT",panel.spec,"BOTTOMLEFT",0,-1)
     picker:SetFrameLevel(panel:GetFrameLevel()+12)
     picker:EnableMouse(true)
     picker.buttons={}
-    for i=1,5 do
-        picker.buttons[i]=button(picker,"",3,4+(i-1)*25,195,"talents",function()
-            saved().override=i>1 and i-1 or nil
+    for i=1,10 do
+        picker.buttons[i]=button(picker,"",3,4+(i-1)*25,274,"talents",function()
+            local entry=picker.entries and picker.entries[i]
+            if not entry then return end
+            saved().override=entry.profile
+            saved().guide19=entry.guide19
             picker:Hide()
             rebuild()
         end)
@@ -533,9 +552,11 @@ local function createPanel()
         local pref=saved()
         if viewedClass then pref.character=s.character end
         pref.target,pref.override,pref.mode,pref.legacy=s.level,s.profileID,s.mode,s.legacy
+        pref.guide19=s.guide19
         pref.professionIndex=s.professionIndex
         pref.filters=pref.filters or {}; pref.filters[s.mode]=s.filter
         local key=table.concat({class,s.profileID,s.mode,s.level},"/")
+        if s.guide19 then key=key.."/twink19/"..s.guide19 end
         pref.sets[key]={}
         for _,r in ipairs(s.pieces) do pref.sets[key][r.slot]=r.id end
         local state={ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={},
@@ -610,7 +631,10 @@ local function createPanel()
     panel.wizard=B.createWizard(panel,label,button,surface,function() return panel.planInfo end,function(key,value)
         if key=="group" then
             group=math.min(value,groupCount())
-        else saved()[key]=value end
+        else
+            saved()[key]=value
+            if key=="override" then saved().guide19=nil end
+        end
         rebuild()
     end)
     panel.setup=button(panel,"Setup",480,12,85,"setup",function()

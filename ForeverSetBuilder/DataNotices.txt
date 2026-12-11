@@ -1,4 +1,28 @@
-Forever Set Builder 1.21.0 | English launch catalogue | 6 December 2026
+Forever Set Builder 1.26.0 | English launch catalogue with level-19 guide selections | 11 December 2026
+
+TwinkGuideData.lua records factual item identifiers, named suffixes, enchant spell
+identifiers and talent ranks from Mocha's 7 December 2026 all-class level-19 guide.
+No article prose, macros or images are redistributed. Labels and explanatory text
+are authored for Set Builder. The source's 10- and 15-point allocations are kept
+separate, including its Rogue respec. The withdrawn Shaman dagger is not recommended.
+https://xpoff.com/threads/mochas-all-classes-level-19-forever-twink-master-guide.103698/
+
+Black Pearl Ring (6332) was missing from the previous catalogue. Its level 19,
+item level 24, unique limit, stats, icon and Lady Vespira source are corroborated
+by the cached EverlookDB 71309 export and current ForeverDB facts. Lifestealing's
+enchant identity, melee mask and six of each reagent use client tables and the
+Forever spell entry. No proc uptime or permanent health is assigned to it.
+https://everlookdb.com/item/6332/black-pearl-ring
+https://foreverdb.net/item/6332-black-pearl-ring
+https://www.wowhead.com/forever/spell=20032/enchant-weapon-lifestealing
+
+Durability estimates use armor / (armor + 400 + 85 * attacker level), capped at
+75%, as an explicit Classic-formula assumption for Forever. Physical EHP divides
+health by the remaining physical damage; mixed EHP weights 50% physical and
+50% armour-bypassing magic. Bleeds also bypass armour. No avoidance, healing,
+absorbs, block chance, cooldowns, stance or temporary buffs are modeled.
+https://foreverdb.net/help/stats-explained
+https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-stat-priority
 
 Item corrections in tools/set_item_updates_71309.json record verified changes
 to the 71037 input. The catalogue audit compared the five primary attributes,

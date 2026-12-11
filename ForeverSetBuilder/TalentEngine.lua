@@ -9,6 +9,11 @@ end
 function Q.TalentPlan(class, id)
     local c = Q.TalentData.classes[class]
     if not c then return end
+    local guide,points=tostring(id):match("^twink19/([%w]+)/(%d+)$")
+    if guide and Q.twinkRecommendation then
+        local rec=Q.twinkRecommendation(class,guide,tonumber(points))
+        return rec and rec.plan.build.id==id and rec.plan or nil
+    end
     local role,mode,level,legacy=tostring(id):match("^level/(%d+)/(Pv[EP])/(%d+)/(%d+)$")
     if role then
         local rec=Q.recommendation(class,tonumber(level),mode,tonumber(role),tonumber(legacy))
@@ -89,7 +94,7 @@ function Q.FollowTalentBuild(class, id, spec, autoLegacy)
     if spec~=1 and spec~=2 then return false end
     local builds=talentBuilds()
     if not builds then return false end
-    builds[spec]={class=class,id=id,autoLegacy=autoLegacy,followLevel=plan.level==Q.playerLevel()}
+    builds[spec]={class=class,id=id,autoLegacy=autoLegacy,followLevel=not plan.guide19 and plan.level==Q.playerLevel()}
     return true
 end
 
@@ -150,6 +155,13 @@ function Q.FollowedTalentPlan(spec)
             saved.autoLegacy=plan.legacy==0 and not (pref and pref.legacy~=nil)
         end
         local rank=saved.autoLegacy and Q.characterTalentedRank()
+        if plan.guide19 then
+            if rank and rank~=plan.legacy then
+                local rec=Q.twinkRecommendation(saved.class,plan.guide19,rank)
+                if rec then saved.id=rec.plan.build.id; plan=rec.plan end
+            end
+            return plan -- A bracket guide remains a level-19 target after a level-up.
+        end
         local current=math.min(60,Q.playerLevel())
         if saved.followLevel==nil and current>0 then saved.followLevel=plan.level<=current end
         local level=saved.followLevel and current>0 and current or plan.level

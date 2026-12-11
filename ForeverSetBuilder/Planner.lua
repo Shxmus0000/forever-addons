@@ -29,6 +29,7 @@ function B.rankBefore(a,b)
 end
 
 function B.usableInSlot(item, slot, ctx, profile)
+    if ctx.guide19 and B.twinkItem(ctx,slot,item) then return true end
     local role, style = profile[2],profile[4]
     if slot==16 then
         if style=="two" then return item.slot==17 end
@@ -156,12 +157,20 @@ function B.rankItems(ctx, profile, mode, weights)
             local roll=B.bestRoll(item,weights,rolls)
             for _,slot in ipairs(B.inventorySlots[item.slot]) do
                 if B.usableInSlot(item,slot,ctx,profile) then
-                    local score,breakdown,enchant=B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
+                    local selectedRoll=roll
+                    if ctx.guide19 then selectedRoll=B.twinkRoll(ctx,slot,item,roll) end
+                    local score,breakdown,enchant=B.planItemScore(item,slot,ctx,profile,weights,mode,selectedRoll,enchants)
+                    if ctx.guide19 and B.twinkItem(ctx,slot,item) then
+                        enchant=B.twinkEnchant(ctx,slot,item)
+                        local bonus=B.scoreStats(enchant and enchant.stats or {},breakdown.weights)
+                        score=score-breakdown.enchant+bonus
+                        breakdown.enchant=bonus
+                    end
                     if score>0 or item.effect or item.setID then
                         sources=sources or sourceList(item,ctx,completed)
                         if #sources>0 then
                             local list=lists[slot]
-                            list[#list+1]={item=item,score=score,sources=sources,roll=roll,enchant=enchant,breakdown=breakdown}
+                            list[#list+1]={item=item,score=score,sources=sources,roll=selectedRoll,enchant=enchant,breakdown=breakdown}
                         end
                     end
                 end
@@ -206,6 +215,7 @@ function B.buildSet(lists,pins,individualOnly)
             locked[slot]=set[slot]
         end
     end
+    if B.applyTwinkChoices then B.applyTwinkChoices(lists,set,locked,pins) end
     weapons(lists,set)
     for _,slot in ipairs(B.slots) do
         if slot~=16 and slot~=17 and slot~=B.ammoBagSlot and not set[slot] then set[slot]=first(lists[slot],slot,set) end

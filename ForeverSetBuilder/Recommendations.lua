@@ -58,7 +58,11 @@ function B.characterTalentedRank()
 end
 
 local cache={}
-function B.recommendation(class,level,mode,override,legacy)
+function B.recommendation(class,level,mode,override,legacy,guide19)
+    if level==19 and mode=="PvP" and guide19 and B.twinkRecommendation then
+        local rec=B.twinkRecommendation(class,guide19,legacy)
+        if rec then return rec end
+    end
     level=math.max(1,math.min(60,math.floor(tonumber(level) or 1)))
     legacy=math.max(0,math.min(5,math.floor(tonumber(legacy) or 0)))
     mode=mode=="PvP" and "PvP" or "PvE"

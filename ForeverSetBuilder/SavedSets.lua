@@ -33,7 +33,7 @@ end
 local function plannerGroups(groups)
     local result={}
     for group,pref in pairs(groups or {}) do
-        result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,
+        result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,guide19=pref.guide19,
             professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
         for key,state in pairs(pref.plans or {}) do
             if state.ammoID or (type(state.stock)=="table" and next(state.stock)) then
@@ -155,6 +155,7 @@ end
 function B.snapshotSet(info,name)
     local snap={name=name,owner=info.ctx.owner,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
+    snap.guide19=info.guide19
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
     snap.ammoID=info.state.ammoID
     snap.stock,snap.stockForeign,snap.stockReserved=B.copyStock(info.state.stock),info.ctx.foreign,{}

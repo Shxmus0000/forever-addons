@@ -1,5 +1,13 @@
 # Forever Set Builder
 
+For Mocha's level-19 PvP builds, choose **level 19**, **PvP**, then open the specialization menu and select a **19 •** preset. There are 24 presets across all nine classes, including flag-carrying, healing and damage variants. Druid offers **Flag carrier: shifting** and **Flag carrier: armour**. The presets use the guide's gear, exact named random suffixes, permanent enchants and separate 10- or 15-point talent allocations; select your actual Talented rank. Intermediate ranks use a legal partial allocation of the 15-point target. Existing automatic plans and manual role selections remain available.
+
+The imported choices come from [Mocha's guide, updated 7 December 2026](https://xpoff.com/threads/mochas-all-classes-level-19-forever-twink-master-guide.103698/). The addon checks class, level, faction, professions, unique items and mutually exclusive quest rewards. Your pinned items take priority. When a guide item cannot be used, the output names the slot using an eligible alternative. Profession requirements and reputation grinds still apply; selecting a preset does not grant them. The author's withdrawn Shaman weapon is left to the ordinary ranking. Conditional low-level scopes and armour kits use verified fallbacks; proc effects are not counted as permanent health.
+
+**Set stats** now estimates armour reduction and effective health (EHP) against an attacker of the planned level. Physical EHP is incoming damage before armour; the mixed scenario is half physical and half magic. These estimates use the Classic armour formula, capped at 75%, and exclude healing, avoidance, shield blocks, defensive stances, cooldowns, consumables, pets and absorbs. They are not a PvP win-rate simulation. Base health and attributes below level 60 still use the documented reference estimates. For level-19 Druids, **Compare Bear Form / Compare caster form** changes only the form, keeping the identical gear, race and talents.
+
+Reproduce the full comparison with `python tools/compare_twink_survival.py`. It writes the assumptions, 108 scenarios and exact item/enchant selections to `outputs/twink19-survival.json`. Refresh the factual import from a locally saved guide page using `python tools/import_set_twink_guide.py <saved HTML>`; article prose is not bundled.
+
 Plan talents, gear and permanent enchants for a target level from 1 to 60 in WoW Forever. Open **/fsb** or click the purple helm beside the minimap. **/fsb 19** starts setup with level 19 selected. Left-click the purple helm to open or close setup. Right-click for the live talent guide. Drag to save its position for this character. Enable the updated Party Quest and Set Builder together once to import your followed builds for both specs.
 
 ## Projected character stats

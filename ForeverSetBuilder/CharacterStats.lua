@@ -152,9 +152,13 @@ local function characterStats(info,gear,form)
     return s
 end
 
-function B.projectedStats(info)
+function B.projectedStats(info,formOverride)
     local gear=gearBonuses(info)
     local form=druidForm(info)
+    if info.ctx.class=="DRUID" then
+        if formOverride=="Caster Form" then form=formOverride
+        elseif formOverride=="Bear Form" and info.ctx.level>=10 then form=formOverride end
+    end
     return characterStats(info,gear,form),characterStats(info,{},form),form,gear
 end
 
@@ -193,15 +197,29 @@ function B.createStatOverview(parent,label,button,surface)
     end
     f.school=label(f,"GameFontHighlightSmall",18,338,750)
     f.school:SetHeight(32)
-    f.note=label(f,"GameFontHighlightSmall",18,378,735,muted)
-    f.note:SetHeight(50)
-    f.note:SetText("Base attributes and health are estimates. From set includes gear, permanent enchants and active set bonuses. Temporary buffs, procs and pet stats are excluded.")
+    f.survival=label(f,"GameFontHighlightSmall",18,369,750)
+    f.note=label(f,"GameFontHighlightSmall",18,396,735,muted)
+    f.note:SetHeight(34)
+    f.note:SetText("Estimates: base stats and Classic armour formula vs. your level. EHP excludes healing, avoidance, cooldowns and buffs; armour does not reduce magic or bleeds.")
+    f.form=button(f,"Compare caster form",18,436,200,"talents",function()
+        f.formOverride=f.currentForm=="Caster Form" and "Bear Form" or "Caster Form"
+        f.render()
+    end)
     f.back=button(f,"Back to gear",626,436,142,"gear",function() f:Hide() end)
     function f.render()
         local info=parent.planInfo
         if not info then return end
         local ctx=info.ctx
-        local stats,base,form,gear=B.projectedStats(info)
+        local formKey=ctx.class.."/"..ctx.level.."/"..info.profile[1]
+        if f.formKey~=formKey then f.formOverride=nil; f.formKey=formKey end
+        local stats,base,form,gear=B.projectedStats(info,f.formOverride)
+        f.currentForm=form
+        f.form:SetShown(ctx.class=="DRUID" and ctx.level>=10 and ctx.level<40)
+        f.form:SetText(form=="Caster Form" and "Compare Bear Form" or "Compare caster form")
+        local survival=B.survivalEstimate(info,f.formOverride)
+        local mixed=B.survivalEstimate(info,f.formOverride,.5)
+        f.survival:SetText(("Armour reduction ~%.1f%% • Physical EHP ~%.0f • 50/50 physical/magic EHP ~%.0f"):format(
+            survival.reduction*100,survival.effectiveHealth,mixed.effectiveHealth))
         local race=B.raceStats[ctx.race]
         local saved=B.stockSet(info)
         local name=saved and saved.name or info.state.stockOrigin
