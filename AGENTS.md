@@ -4,6 +4,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 
 | Addon | Scope | Local regression command |
 | --- | --- | --- |
+| Forever Bank Alt | Designated bank character, account-wide saved inventories and gold, categories and storage filters. Integrates with Minimap Menu. | `python tests/run_bank_alt_tests.py` |
 | Forever Battleground Calls | Player-selected battleground callouts and editable instance chat drafts | `python tests/run_battleground_calls_tests.py` |
 | Forever Battleground Stats | Completed scoreboards, map objectives, per-character history and rolling performance graphs. Integrates with Meter recaps and Minimap Menu. | `python tests/run_battleground_stats_tests.py` |
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |

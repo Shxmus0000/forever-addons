@@ -2,6 +2,7 @@
 
 | Addon | CurseForge project | Player guide |
 | --- | --- | --- |
+| Forever Bank Alt | [Forever Bank Alt](https://www.curseforge.com/wow/addons/forever-bank-alt) | [Saved account inventories and gold](../ForeverBankAlt/README.md) |
 | Forever Battleground Calls | [Forever Battleground Calls](https://www.curseforge.com/wow/addons/forever-battleground-calls) | [Incoming and Clear calls](../ForeverBattlegroundCalls/README.md) |
 | Forever Battleground Stats | [Forever Battleground Stats](https://www.curseforge.com/wow/addons/forever-battleground-stats) | [Scoreboards and rolling match statistics](../ForeverBattlegroundStats/README.md) |
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |

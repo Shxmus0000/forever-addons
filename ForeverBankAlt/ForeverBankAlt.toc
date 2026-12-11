@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Forever Bank Alt
+## Notes: Search saved inventories and gold across your characters. Use /fbankalt.
+## Author: Shamus
+## Version: 1.0.0
+## X-Curse-Project-ID: 1867900
+## SavedVariables: ForeverBankAltAccountDB
+## SavedVariablesPerCharacter: ForeverBankAltDB
+## IconTexture: Interface\AddOns\ForeverBankAlt\Media\Logo
+
+SuiteUI.lua
+Storage.lua
+Capture.lua
+Window.lua
+Core.lua

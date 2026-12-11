@@ -256,7 +256,7 @@ function O.MailboxReady()
 end
 
 function O.Launcher()
-    O.launcher = O.launcher or UI.launcher({title="Forever Craft Orders",icon=icon,x=1,y=1,
+    O.launcher = O.launcher or UI.launcher({title="Forever Craft Orders",icon=icon,x=.6293,y=.7771,
         settings=function() return O.db end, target="Noticeboard",rightTarget="My crafting",
         click=function() if panel and panel:IsShown() then panel:Hide() else O.Open(1) end end,
         rightClick=function() O.Open(3) end})

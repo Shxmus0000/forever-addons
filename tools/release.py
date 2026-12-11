@@ -12,6 +12,7 @@ import tempfile
 
 ADDONS = Path(__file__).resolve().parents[1]
 BUILDERS = {
+    "ForeverBankAlt": "package_bank_alt.py",
     "ForeverBattlegroundCalls": "package_battleground_calls.py",
     "ForeverBattlegroundStats": "package_battleground_stats.py",
     "ForeverCraftOrders": "package_craft_orders.py",
