@@ -23,17 +23,21 @@ end
 local function npcID()
     -- The merchant unit is the actual interaction, not the player's target.
     local guid = FP.Call(UnitGUID, "npc")
-    if type(guid) ~= "string" then return end
+    -- A successful API call can still return a secret string. It cannot be parsed.
+    if (issecretvalue and issecretvalue(guid)) or type(guid) ~= "string" then return end
     return tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
 end
 
 function FP.ObserveVendorLocation(stock, complete)
-    local id, pos = npcID(), playerPosition()
+    local id = npcID()
     if not id or not next(stock) then return end
+    local pos = playerPosition()
     local db = FP.VendorLocations()
     local row = db[id] or {locations = {}, observers = {}}
     db[id] = row
-    row.name = FP.Call(UnitName, "npc") or row.name or ("Vendor " .. id)
+    local name = FP.Call(UnitName, "npc")
+    if issecretvalue and issecretvalue(name) then name = nil end
+    row.name = type(name) == "string" and name or row.name or ("Vendor " .. id)
     if pos then
         -- Public map APIs expose player/party positions, not the merchant's.
         -- Record the interaction location and label it approximate.

@@ -201,6 +201,63 @@ test('merchant observation rejects missing NPC identities and never captures the
     near(FP.market.vendors[20].unit,2)
 end)
 
+test('secret merchant GUIDs preserve price updates and recover when the identity becomes public', function()
+    local _, state = VendorFixture()
+    state.guid = 'Creature-0-1-0-1-8080-0001'
+    state.stock = {{id=20,price=4,stackCount=2,numAvailable=-1,isPurchasable=true}}
+    local oldSecret = issecretvalue
+    local restricted = true
+    -- Secret strings still report type "string" on the client.
+    issecretvalue = function(value) return restricted and rawequal(value, state.guid) end
+    events.dispatch(nil, 'MERCHANT_SHOW')
+    assert(not next(FP.VendorLocations()))
+    near(FP.market.vendors[20].unit, 2)
+    assert(FP.market.vendors[20].npcID == nil)
+    state.stock[1].price = 6
+    events.dispatch(nil, 'MERCHANT_UPDATE')
+    near(FP.market.vendors[20].unit, 3)
+    assert(not next(FP.VendorLocations()))
+    restricted = false
+    events.dispatch(nil, 'MERCHANT_UPDATE')
+    near(FP.market.vendors[20].npcID, 8080)
+    near(FP.VendorLocations()[8080].locations[1453].x, 0.5)
+    issecretvalue = oldSecret
+end)
+
+test('secret merchant names use a public fallback and retain the last known name', function()
+    local _, state = VendorFixture()
+    state.guid = 'Creature-0-1-0-1-8080-0001'
+    state.stock = {{id=20,price=4,stackCount=2,numAvailable=-1,isPurchasable=true}}
+    local oldSecret = issecretvalue
+    local secretName = 'Restricted merchant name'
+    issecretvalue = function(value) return rawequal(value, secretName) end
+    state.name = secretName
+    events.dispatch(nil, 'MERCHANT_SHOW')
+    assert(FP.VendorLocations()[8080].name == 'Vendor 8080')
+    near(FP.market.vendors[20].unit, 2)
+    state.name = 'Known merchant'
+    events.dispatch(nil, 'MERCHANT_UPDATE')
+    assert(FP.VendorLocations()[8080].name == 'Known merchant')
+    state.name = secretName
+    events.dispatch(nil, 'MERCHANT_UPDATE')
+    assert(FP.VendorLocations()[8080].name == 'Known merchant')
+    issecretvalue = oldSecret
+end)
+
+test('an unavailable merchant identity API still lets merchant prices refresh', function()
+    local _, state = VendorFixture()
+    state.stock = {{id=20,price=4,stackCount=2,numAvailable=-1,isPurchasable=true}}
+    UnitGUID = function() error('Unit identity is unavailable') end
+    events.dispatch(nil, 'MERCHANT_SHOW')
+    assert(not next(FP.VendorLocations()))
+    near(FP.market.vendors[20].unit, 2)
+    UnitGUID = nil
+    state.stock[1].price = 6
+    events.dispatch(nil, 'MERCHANT_UPDATE')
+    assert(not next(FP.VendorLocations()))
+    near(FP.market.vendors[20].unit, 3)
+end)
+
 test('filtered or incomplete merchant lists cannot disprove a known catalog seller',function()
     local _,state=VendorFixture();state.guid='Creature-0-1-0-1-101-0001'
     state.stock={{id=30,price=2,stackCount=1,numAvailable=-1,isPurchasable=true}}
