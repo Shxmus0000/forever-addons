@@ -161,7 +161,7 @@ function B.rankItems(ctx, profile, mode, weights)
                     if ctx.guide19 then selectedRoll=B.twinkRoll(ctx,slot,item,roll) end
                     local score,breakdown,enchant=B.planItemScore(item,slot,ctx,profile,weights,mode,selectedRoll,enchants)
                     if ctx.guide19 and B.twinkItem(ctx,slot,item) then
-                        enchant=B.twinkEnchant(ctx,slot,item)
+                        enchant=B.twinkEnchant(ctx,slot,item,enchant)
                         local bonus=B.scoreStats(enchant and enchant.stats or {},breakdown.weights)
                         score=score-breakdown.enchant+bonus
                         breakdown.enchant=bonus

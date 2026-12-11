@@ -41,7 +41,11 @@ assert(found(B.FindBook("Engineering"), 3977, {target={Bows=true}}))
 assert(found(enchanting, 20034, {maxRequired=19}))
 assert(found(enchanting, 20011, {target={Wrist=true}, minRequired=19, maxRequired=19}))
 assert(not found(enchanting, 1231128, {target={Weapons=true}, maxRequired=19}))
-assert(not found(enchanting, 1249019, {target={Neck=true}, maxRequired=19}))
+for _, spell in ipairs({1249019, 1249057, 1249058, 1249059, 1249060}) do
+    assert(found(enchanting, spell, {target={Neck=true}, minRequired=19, maxRequired=19}))
+    assert(not found(enchanting, spell, {target={Hands=true}, maxRequired=19}))
+end
+assert(found(enchanting, 1249059, {target={Neck=true}, stat={Agility=true}, maxRequired=19}))
 local eng = B.FindBook("Engineering")
 assert(found(eng, 3979, {target={Bows=true}, maxRequired=19, maxItem=24}))
 assert(not found(eng, 3979, {target={Bows=true}, maxRequired=19, maxItem=19}))
@@ -259,12 +263,14 @@ page.profession.options[333](); assert(B.db.profession==333)
 assert(not filter.canReset and not filter.menu["Crafted item type"].Plate)
 local bracers = {id=700001,guid="bracers-a",inv=9,level=24}
 local dagger = {id=700002,guid="dagger-b",inv=13,level=22}
+local necklace = {id=700003,guid="necklace-c",inv=2,level=24}
 FACTS[bracers.id]={class=4,subclass=2,requiredLevel=18}
 FACTS[dagger.id]={class=2,subclass=15,requiredLevel=19}
+FACTS[necklace.id]={class=4,subclass=0,requiredLevel=19}
 worn[9],bags[1][1]=bracers,dagger
 local nativeResults = {[20011]=true, [20008]=false, [20034]=true}
 C_TradeSkillUI.IsEnchantTargetValid=function(spell,guid)
-    assert(guid==bracers.guid or guid==dagger.guid)
+    assert(guid==bracers.guid or guid==dagger.guid or guid==necklace.guid)
     return nativeResults[spell] or false
 end
 page.gear:GenerateMenu()
@@ -293,6 +299,20 @@ nativeResults[20034]=false
 events.dispatch(nil,"TRADE_SKILL_LIST_UPDATE"); assert(page.empty:IsShown())
 filter.reset(); page.search:SetText(""); page.search:GetScript("OnTextChanged")(page.search)
 assert(not page.gear.canReset and page.gear:GetText()=="Choose an item to enchant")
+-- A real necklace selection checks the native target API at the wearer's level 19.
+worn[2]=necklace
+nativeResults[1249059]=true
+page.gear:GenerateMenu()
+pick("Equipped")
+assert(page.rows[1].recipe.id==1249059 and not page.rows[2]:IsShown())
+assert(page.category:GetText():find("Game%-checked target"))
+nativeResults[1249059]=false
+events.dispatch(nil,"TRADE_SKILL_LIST_UPDATE"); assert(page.empty:IsShown())
+C_TradeSkillUI.IsEnchantTargetValid=nil
+events.dispatch(nil,"TRADE_SKILL_LIST_UPDATE")
+assert(#B.Search(enchanting,"Necklace",{gear=necklace})==5,"catalogue fallback includes every necklace recipe")
+worn[2]=nil
+filter.reset()
 filter.menu["Enchant target"].Wrist.click()
 filter.menu["Enchant target"].Hands.click()
 assert(filter.menu["Enchant target"].Wrist.checked() and filter.menu["Enchant target"].Hands.checked())

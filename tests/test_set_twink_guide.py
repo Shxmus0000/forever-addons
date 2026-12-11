@@ -49,6 +49,14 @@ class TwinkGuideTests(unittest.TestCase):
                     if preset.key in ("flag","armor","holyflag"):
                         self.assertEqual(len(self.b.twinkMissing(info.ctx,info.set,self.lua.table())),0,(cls,side))
 
+    def test_hunter_presets_include_scored_necklace_enchant(self):
+        for _,preset in self.b.TwinkGuide.classes.HUNTER.items():
+            info,_=plan(self.lua,self.b,"HUNTER",preset,"A",4,5)
+            neck=info.set[2]
+            self.assertEqual(neck.enchant.spell,1249059,preset.key)
+            self.assertEqual(neck.enchant.stats.agi,5)
+            self.assertTrue(self.b.enchantAllowed(neck.enchant,neck.item,info.ctx))
+
     def test_bear_uses_identical_gear_and_armor_does_not_reduce_magic(self):
         preset=self.b.twinkPreset("DRUID","armor")
         info,_=plan(self.lua,self.b,"DRUID",preset,"H",32,5)

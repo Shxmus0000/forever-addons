@@ -128,9 +128,6 @@ def build(folder):
             out.update(mats=mats(s),route="Enchanter • provide reagents and use the trade window")
             if "Grand " in name:
                 out.update(skill=333,rank=280,route="Own Enchanting 280 • learn and apply the formula")
-            if "Necklace" in name:
-                # Only use necklace enchants at cap until a lower unlock is confirmed.
-                out["level"]=60
         out["stats"]=dict(stats)
         upgrades.append({k:v for k,v in out.items() if v!=0})
 

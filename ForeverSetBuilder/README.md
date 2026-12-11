@@ -155,7 +155,9 @@ Manual prices take priority. With Forever Profit loaded, the planner can read it
 
 Base vendor prices and libram turn-in fees come from reference data. Confirm discounts, stock and extra tokens in game. Unrecorded PvP costs remain unpriced. The estimate includes listed gear, permanent upgrades and selected consumables that still need purchasing and have a known price. Allow separately for travel, training, formula purchases and repeated farming.
 
-The enchant snapshot has incomplete coverage for profession-exclusive upgrades and newer content. Necklace enchant unlocks below level 60 remain unverified and are excluded below that level. The catalogue is not a guarantee of absolute best-in-slot gear: stat caps, effect stacking, unmodeled talent/gear interactions and many situational effects are not simulated.
+Level-19 necklace recommendations include +5 Agility, with materials in Gear Runs + Costs and saved-set shopping lists. Guide presets use the scored necklace enchant when their source omits that slot. Enchant eligibility follows the client equipment, wearer and item-level restrictions.
+
+The enchant snapshot has incomplete coverage for profession-exclusive upgrades and newer content. The catalogue is not a guarantee of absolute best-in-slot gear: stat caps, effect stacking, unmodeled talent/gear interactions and many situational effects are not simulated.
 
 The specialization button in the gear view can also override the recommendation. For example, select **Feral • Bear** for a tanking set or **Feral • Cat** for melee damage.
 

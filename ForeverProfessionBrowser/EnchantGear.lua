@@ -85,8 +85,6 @@ function B.EnchantMatches(recipe, rule, f, ctx)
     if high and math.max(low, rule.minLevel or 0, gear and gear.required or 0) > math.min(high, rule.maxLevel or high) then
         return false
     end
-    -- The precise low-level necklace unlock is unknown. Show it in unrestricted browsing.
-    if rule.neck and high and high < 60 then return false end
     if rule.skill then
         local rank = rule.rank or 1
         if high and (rank > 225 and high < 35 or rank > 150 and high < 20 or rank > 75 and high < 10) then return false end

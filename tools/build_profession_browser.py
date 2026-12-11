@@ -115,8 +115,6 @@ def filter_data(table, products, enchant_spells, aura_stats):
             # Forever's four personal Grand formulas require the wearer's own Enchanting 280.
             if spell in (1231128, 1231139, 1232172, 1231164):
                 rule.update(skill=333, rank=280)
-            if spell in (1249019, 1249057, 1249058, 1249059, 1249060):
-                rule["neck"] = True
             rules[spell] = rule
     enchant_stats = defaultdict(set)
     for r in enchants.values():

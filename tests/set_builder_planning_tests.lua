@@ -24,6 +24,40 @@ check(labels[13890]:find("+4% Movement Speed",1,true) and labels[13898]:find("Ch
 check(labels[25079]:find("+35 Healing",1,true) and labels[25079]:find("+12 Spell damage",1,true),"distinct healing and damage amounts")
 local complete=B.buildSet(B.rankItems(ctx,profile,"PvP"),{})
 check(complete[13] and complete[14] and complete[13].item.id~=complete[14].item.id,"both hunter trinket slots")
+do
+    local neck=complete[2]
+    local agility=neck.enchant
+    check(agility and agility.spell==1249059 and agility.stats.agi==5,"level 19 Hunter recommends +5 Agility on necklaces")
+    check(labels[agility.spell]=="+5 Agility • Enchant Necklace - Agility","necklace bonus label")
+    for _,enchant in ipairs(B.enchants) do
+        if enchant.name:find("Enchant Necklace",1,true) then
+            check(B.enchantAllowed(enchant,neck.item,ctx),"necklace enchant can be supplied by another enchanter at 19")
+            check(not B.enchantAllowed(enchant,complete[11].item,ctx),"necklace enchant rejects rings")
+        end
+    end
+    local state={done={}} -- Existing saved sets have no necklace enchant selection.
+    local info={set={[2]=neck},ctx=ctx,profile=profile,mode="PvP",state=state}
+    local plan=B.runPlan(info.set,ctx,profile,"PvP",state)
+    check(plan.enchants[1].enchant==agility,"Gear Runs includes necklace enchant")
+    local snapshot=B.snapshotSet(info,"Neck enchant regression")
+    check(snapshot.enchants[B.gearKey(2,neck)]==agility.spell,"saved set keeps necklace enchant")
+    local expected={[11175]=2,[11178]=8,[11176]=6,[249410]=4,[249430]=4}
+    for id,quantity in pairs(expected) do
+        local purchase=snapshot.purchases[B.priceKey(id)]
+        check(purchase and purchase.quantity==quantity,"saved shopping list includes exact necklace reagents")
+    end
+    local enchanted=B.projectedStats(info)
+    local bare={item=neck.item,source=neck.source,roll=neck.roll}
+    info.set={[2]=bare}
+    local unenchanted=B.projectedStats(info)
+    check(enchanted.agi-unenchanted.agi==5,"set overview counts necklace Agility once")
+    check(enchanted.rangedAP-unenchanted.rangedAP==10,"necklace Agility contributes Hunter ranged attack power")
+    state.done[plan.enchants[1].key]=true
+    plan=B.runPlan({[2]=neck},ctx,profile,"PvP",state)
+    for _,purchase in ipairs(plan.shopping) do
+        check(not expected[purchase.id],"completed necklace enchant no longer requests reagents")
+    end
+end
 local constellation
 for _,e in ipairs(B.enchants) do if e.spell==15389 then constellation=e end end
 local requirements={}
@@ -90,16 +124,22 @@ check(panel.context:GetText():match("Target level 29"),"select any level")
 Click(panel.target)
 Click(panel.levelPicker.levels[19])
 for _,child in ipairs(panel.children) do
-    if child.item and child.row and child.row.item.slot==10 then Click(child); break end
+    if child.item and child.row and child.row.item.slot==2 then Click(child); break end
 end
 local displayed
+local necklaceDisplayed
 for _,card in ipairs(panel.children) do
     if card.enchant and card.row and card.row.enchant and card:IsShown() then
         displayed=card.enchant:GetText()
         check(displayed==labels[card.row.enchant.spell],"gear card shows its own enchant bonus")
+        if card.row.item.slot==2 then necklaceDisplayed=displayed end
     end
 end
 check(displayed,"a gear recommendation displays an enchant")
+check(necklaceDisplayed==labels[1249059],"Hunter gear card displays +5 Agility necklace enchant")
+for _,child in ipairs(panel.children) do
+    if child.item and child.row and child.row.item.slot==10 then Click(child); break end
+end
 Click(panel.consumablesButton)
 local supplies=panel.wizard.consumables
 check(supplies:IsVisible() and supplies.rows[1].item.id==929,"gear opens the level 19 healing potions")

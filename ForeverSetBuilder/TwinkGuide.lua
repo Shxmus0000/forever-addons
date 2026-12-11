@@ -65,9 +65,11 @@ function B.twinkRoll(ctx,slot,item,roll)
     return roll
 end
 
-function B.twinkEnchant(ctx,slot,item)
+function B.twinkEnchant(ctx,slot,item,rankedEnchant)
     local preset=B.twinkPreset(ctx.class,ctx.guide19)
     if not preset then return end
+    -- The imported guide omits necklace enchants. Use the current scored choice for that slot.
+    if slot==2 and not preset.enchants[slot] then return rankedEnchant end
     for _,o in ipairs(preset.enchants[slot] or {}) do
         -- The source makes boot stamina conditional on the movement talent.
         local speedOK=o.id~=20020 or ((ctx.statTalents or {})["Pursuit of Justice"] or 0)>=2
