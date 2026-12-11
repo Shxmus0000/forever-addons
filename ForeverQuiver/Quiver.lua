@@ -66,9 +66,17 @@ local function stock()
 end
 
 local previousAmmo, previousTotal, previousBag
-local function severity(count)
-    if count == nil or count > ForeverQuiverDB.low then return 0 end
-    return count == 0 and 2 or 1
+local noWarning = math.huge
+local function warningThreshold(ammo, count)
+    if count == nil then return noWarning end
+    if count == 0 then return 0 end
+    local threshold = noWarning
+    if count <= ForeverQuiverDB.low then threshold = ForeverQuiverDB.low end
+    if ammo == arrows then
+        if count <= 200 then return math.min(threshold, 200) end
+        if count <= 500 then return math.min(threshold, 500) end
+    end
+    return threshold
 end
 
 local function quantities(ammo, total, inside)
@@ -76,31 +84,67 @@ local function quantities(ammo, total, inside)
     return ("%d %s in your %s, %d in other bags."):format(inside, ammo.name, ammo.bag:lower(), total - inside)
 end
 
+local banner
+local function warn(title, detail, empty)
+    if not banner then
+        banner = CreateFrame("Frame", "ForeverQuiverWarning", UIParent, "BackdropTemplate")
+        banner:SetSize(420, 76)
+        banner:SetPoint("CENTER", UIParent, "CENTER", 0, 125)
+        banner:SetFrameStrata("HIGH")
+        banner:EnableMouse(false)
+        Q.SuiteUI.surface(banner, "window")
+        banner.title = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        banner.title:SetPoint("TOP", 0, -9)
+        banner.detail = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        banner.detail:SetPoint("BOTTOM", 0, 11)
+        banner:SetScript("OnUpdate", function(self)
+            if GetTime() >= self.expires then self:Hide() end
+        end)
+    end
+    local r, g, b = unpack(Q.SuiteUI.colors.heading)
+    if empty then r, g, b = 1, .35, .25 end
+    banner:SetBackdropBorderColor(r, g, b, 1)
+    banner.title:SetTextColor(r, g, b)
+    banner.title:SetText(title)
+    banner.detail:SetText(detail)
+    banner.expires = GetTime() + 6
+    banner:Show()
+    print(Q.SuiteUI.iconText(Q.SuiteUI.logo, title .. " " .. detail))
+    if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
+end
+
 local function refresh()
     if CursorHasItem and CursorHasItem() then return false end
     local ammo, total, inside = stock()
     if not ammo then
-        if total == "inactive" then previousAmmo = nil; return true end
+        if total == "inactive" then
+            previousAmmo = nil
+            if banner then banner:Hide() end
+            return true
+        end
         return false
     end
-    if previousAmmo ~= ammo then previousTotal, previousBag = 0, 0 end
-    local allLevel, bagLevel = severity(total), severity(inside)
-    local title
-    if allLevel > previousTotal and total == 0 then
-        title = "Out of " .. ammo.name .. "!"
-    elseif bagLevel > previousBag then
-        title = ammo.bag .. (inside == 0 and " empty!" or " low!")
-    elseif allLevel > previousTotal then
-        title = "Ammo low!"
+    if previousAmmo ~= ammo then
+        previousTotal, previousBag = noWarning, noWarning
+        if banner then banner:Hide() end
     end
+    local allLevel, bagLevel = warningThreshold(ammo, total), warningThreshold(ammo, inside)
+    local totalDropped, bagDropped = allLevel < previousTotal, bagLevel < previousBag
+    local recovered = allLevel > previousTotal or bagLevel > previousBag
     previousAmmo, previousTotal, previousBag = ammo, allLevel, bagLevel
-    if title then
-        local message = title
-        if total > 0 then message = title .. " " .. quantities(ammo, total, inside) end
-        local r, g, b = unpack(Q.SuiteUI.colors.heading)
-        if allLevel == 2 or bagLevel == 2 then r, g, b = 1, .35, .25 end
-        UIErrorsFrame:AddMessage(message, r, g, b)
-        print(Q.SuiteUI.iconText(Q.SuiteUI.logo, message))
+    if (totalDropped or bagDropped) and total == 0 then
+        warn("Out of " .. ammo.name .. "!", "Restock before your next shot.", true)
+    elseif bagDropped and inside == 0 then
+        warn(ammo.bag .. " empty!", ("%d %s in other bags."):format(total, ammo.name), true)
+    elseif totalDropped then
+        local detail = inside and ("%d in your %s, %d in other bags."):format(inside, ammo.bag:lower(), total - inside)
+            or "Time to restock."
+        warn(("%d %s left!"):format(total, ammo.name), detail, false)
+    elseif bagDropped then
+        warn(("%d %s in your %s!"):format(inside, ammo.name, ammo.bag:lower()),
+            ("%d in other bags. %d %s total."):format(total - inside, total, ammo.name), false)
+    elseif banner and recovered then
+        banner:Hide()
     end
     return true
 end
@@ -131,13 +175,13 @@ frame:SetScript("OnEvent", function(self, event, unit)
             local n = tonumber(input)
             if validLow(n) then
                 ForeverQuiverDB.low = n
-                print(("Forever Quiver will warn at %d shots."):format(n))
+                print(("Forever Quiver: Custom warning at %d shots. Arrow reminders at 500 and 200."):format(n))
                 schedule(2)
             else
                 local ammo, total, inside = stock()
                 local status = ammo and quantities(ammo, total, inside) or
                     (total == "inactive" and "Equip a bow, crossbow or gun." or "Bag data is loading.")
-                print(("Forever Quiver: %s Warning at %d. Use /fquiver 50 to change it (1-10000)."):format(status, ForeverQuiverDB.low))
+                print(("Forever Quiver: %s Arrow reminders at 500 and 200. Custom warning at %d. Use /fquiver 50 to change it (1-10000)."):format(status, ForeverQuiverDB.low))
             end
         end
         for _, e in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "CURSOR_CHANGED", "UNIT_INVENTORY_CHANGED"}) do

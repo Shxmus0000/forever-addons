@@ -1,5 +1,7 @@
 # Forever Quiver
 
-Hunters get an on-screen warning and a copy in chat when their equipped quiver reaches 100 arrows, and again when it runs empty. Guns track bullets in an ammo pouch. If you keep spare ammunition in another bag, the warning shows that reserve. You also get a warning when your total supply runs low or reaches zero. Without a matching quiver or pouch, the addon tracks your carried supply.
+Hunters see a large six-second banner above the center of the screen, hear a warning sound, and get a copy in chat when their quiver or total carried supply drops to 500 or 200 arrows. The banner shows the remaining count and any spares in other bags. If one update crosses several thresholds, you get one warning with the current count.
 
-Type `/fquiver` to see your current count. Type `/fquiver 50` to warn at 50 remaining. The setting is saved per hunter. Warnings rearm after restocking, and other classes stay quiet.
+Arrows and bullets also trigger warnings at your personal threshold (100 by default) and when empty. Bows and crossbows track arrows, and guns track bullets. Without a matching quiver or ammo pouch, the addon watches your total supply.
+
+Type `/fquiver` to check your stock or `/fquiver 50` to set your personal warning to 50. This setting is saved per hunter. Each reminder rearms when you restock above its count.
