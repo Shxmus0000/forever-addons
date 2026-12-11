@@ -6,6 +6,10 @@ Left-click the red bar chart on the minimap to toggle the primary meter. Right-c
 
 A standalone combat meter for **World of Warcraft: Forever** (interface 16001). It uses Blizzard's combat sessions and two independently positioned windows. The first opens on damage done. The optional second opens on healing done.
 
+Open **Esc → Edit Mode** to place the primary and secondary meters. Drag either preview to move it and use its bottom-right corner to resize. Choose **Save Changes** to keep the placement or **Revert All Changes** to undo it. Saving from a Blizzard preset prompts you to name the new layout. A hidden or locked meter can be arranged here and returns to its usual visibility and lock state when you leave.
+
+Switching layouts restores both windows. Account layouts share their meter geometry across characters on this installation. Character layouts keep it on that character. Existing meter positions carry forward, and dragging an unlocked window during play updates its active layout immediately. Meter positions live in the addon's saved settings and do not travel in Blizzard's layout export string.
+
 ## Getting started
 
 Install the `ForeverMeter` folder under `_forever_/Interface/AddOns/` and restart WoW. The manifest belongs directly at `AddOns/ForeverMeter/ForeverMeter.toc`. Type `/fm show` to open the primary window. To use Forever Meter as your only addon meter, you can disable Details and its companion plugins in the character-select AddOns list.

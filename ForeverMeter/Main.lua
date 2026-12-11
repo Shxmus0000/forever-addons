@@ -105,7 +105,8 @@ end
 
 local function initialize()
     local old = type(ForeverMeterDB) == "table" and ForeverMeterDB or {}
-    ForeverMeterDB = {windows = {}, minimapX = old.minimapX, minimapY = old.minimapY}
+    ForeverMeterDB = {windows = {}, layouts = type(old.layouts) == "table" and old.layouts or nil,
+        minimapX = old.minimapX, minimapY = old.minimapY}
     Meter.initColours(old.colour)
     for i = 1, 2 do
         local saved = Meter.settings(type(old.windows) == "table" and old.windows[i], i)
@@ -127,8 +128,10 @@ local function handleEvent(_, event, ...)
     local arg, sessionID = ...
     if event == "ADDON_LOADED" then
         if arg == addonName then
-            driver:UnregisterEvent("ADDON_LOADED")
             initialize()
+        end
+        if Meter.windows[1] and (arg == addonName or arg == "Blizzard_EditMode") and Meter.bindEditMode() then
+            driver:UnregisterEvent("ADDON_LOADED")
         end
         return
     end

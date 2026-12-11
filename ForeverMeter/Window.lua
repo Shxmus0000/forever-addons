@@ -11,20 +11,26 @@ local function bounded(value, fallback, low, high)
     return clamp(value, low, high)
 end
 
-function Meter.settings(saved, index)
+function Meter.geometry(saved, index)
     if type(saved) ~= "table" then saved = {} end
-    local metric = saved.metric
-    if not Meter.labels[metric] or not Meter.metricValue(metric) then
-        metric = index == 1 and "DamageDone" or "HealingDone"
-    end
     return {
-        shown = saved.shown == true or (index == 1 and saved.shown ~= false),
-        locked = saved.locked == true, metric = metric,
-        fight = saved.fight == "Overall" and "Overall" or "Current",
         width = bounded(saved.width, 340, MIN_W, MAX_W),
         height = bounded(saved.height, 264, MIN_H, MAX_H),
         x = bounded(saved.x, 0.98, 0, 1), y = bounded(saved.y, index == 1 and 0.09 or 0.49, 0, 1),
     }
+end
+
+function Meter.settings(saved, index)
+    if type(saved) ~= "table" then saved = {} end
+    local settings = Meter.geometry(saved, index)
+    settings.shown = saved.shown == true or (index == 1 and saved.shown ~= false)
+    settings.locked = saved.locked == true
+    settings.fight = saved.fight == "Overall" and "Overall" or "Current"
+    settings.metric = saved.metric
+    if not Meter.labels[settings.metric] or not Meter.metricValue(settings.metric) then
+        settings.metric = index == 1 and "DamageDone" or "HealingDone"
+    end
+    return settings
 end
 
 local function label(frame, font, align)
@@ -51,7 +57,7 @@ Meter.label, Meter.button = label, button
 Meter.hideTooltip = Meter.SuiteUI.hideTooltip
 
 local function position(view)
-    local f, s = view.frame, view.saved
+    local f, s = view.frame, view.geometry
     local sw, sh = UIParent:GetSize()
     if sw <= 0 or sh <= 0 then return end
     local w, h = math.min(s.width, sw), math.min(s.height, sh)
@@ -64,7 +70,7 @@ end
 local function finishMove(view)
     if not view.moving then return end
     view.moving = nil
-    local f, s = view.frame, view.saved
+    local f, s = view.frame, view.geometry
     f:StopMovingOrSizing()
     local left, bottom, w, h = f:GetRect()
     local sw, sh = UIParent:GetSize()
@@ -75,6 +81,7 @@ local function finishMove(view)
     end
     f:SetUserPlaced(false)
     position(view)
+    if view.editing then Meter.markLayoutChanged() end
 end
 
 local function enter(view, page)
@@ -374,27 +381,28 @@ end
 
 function Meter.restore(view)
     finishMove(view)
-    local defaults = Meter.settings(nil, view.index)
-    for _, key in ipairs({"width", "height", "x", "y"}) do view.saved[key] = defaults[key] end
+    for key, value in pairs(Meter.geometry(nil, view.index)) do view.geometry[key] = value end
     position(view)
+    if view.editing then Meter.markLayoutChanged() end
     enter(view, "data")
 end
 
-function Meter.reposition(view)
+function Meter.reposition(view, geometry)
     finishMove(view)
+    if geometry then view.geometry = geometry end
     position(view)
     Meter.render(view)
 end
 
 function Meter.setShown(view, visible)
     view.saved.shown = visible
-    view.frame:SetShown(visible)
+    view.frame:SetShown(view.editing or visible)
 end
 
 function Meter.createWindow(index, saved)
     local f = CreateFrame("Frame", "ForeverMeterWindow" .. index, UIParent, "BackdropTemplate")
     f:Hide()
-    local v = {index = index, saved = saved, frame = f, rows = {}, metric = saved.metric,
+    local v = {index = index, saved = saved, geometry = saved, frame = f, rows = {}, metric = saved.metric,
         fight = saved.fight, fightLabel = saved.fight == "Current" and "Current fight" or "Overall",
         page = "data", offset = 0, count = 0, capacity = 1}
     f:SetFrameStrata("MEDIUM")
@@ -413,7 +421,7 @@ function Meter.createWindow(index, saved)
     header:EnableMouse(true)
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function()
-        if not saved.locked then v.moving = true; f:StartMoving() end
+        if v.editing or not saved.locked then v.moving = true; f:StartMoving() end
     end)
     header:SetScript("OnDragStop", function() finishMove(v) end)
     v.logo = Meter.SuiteUI.icon(header, Meter.SuiteUI.logo, 18, 7, -5)
@@ -464,7 +472,7 @@ function Meter.createWindow(index, saved)
     v.grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
     v.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     v.grip:SetScript("OnMouseDown", function(_, which)
-        if which == "LeftButton" and not saved.locked then v.moving = true; f:StartSizing("BOTTOMRIGHT") end
+        if which == "LeftButton" and (v.editing or not saved.locked) then v.moving = true; f:StartSizing("BOTTOMRIGHT") end
     end)
     v.grip:SetScript("OnMouseUp", function() finishMove(v) end)
     v.copyBox = CreateFrame("EditBox", nil, f)
