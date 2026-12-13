@@ -1,5 +1,7 @@
 # Forever Set Builder
 
+Choose a class, activity and level, then select a role or keep **Recommended build**. Automatic talent and gear plans cover levels 1–60 for all nine classes and 30 roles. Choose **Use character level** to keep the planner current. To look up a particular piece, select its slot, choose **Browse all items** and enter part of its name or its item ID. Clear the search with Escape.
+
 For Mocha's level-19 PvP builds, choose **level 19**, **PvP**, then open the specialization menu and select a **19 •** preset. There are 24 presets across all nine classes, including flag-carrying, healing and damage variants. Druid offers **Flag carrier: shifting** and **Flag carrier: armour**. The presets use the guide's gear, exact named random suffixes, permanent enchants and separate 10- or 15-point talent allocations; select your actual Talented rank. Intermediate ranks use a legal partial allocation of the 15-point target. Existing automatic plans and manual role selections remain available.
 
 The imported choices come from [Mocha's guide, updated 7 December 2026](https://xpoff.com/threads/mochas-all-classes-level-19-forever-twink-master-guide.103698/). The addon checks class, level, faction, professions, unique items and mutually exclusive quest rewards. Your pinned items take priority. When a guide item cannot be used, the output names the slot using an eligible alternative. Profession requirements and reputation grinds still apply; selecting a preset does not grant them. The author's withdrawn Shaman weapon is left to the ordinary ranking. Conditional low-level scopes and armour kits use verified fallbacks; proc effects are not counted as permanent health.
@@ -100,7 +102,7 @@ Right-click the purple helm on the minimap, choose **Talents** in setup, or type
 
 The addon bundles the [WoW Forever Talent Compendium](https://wow-forever-talent-compendium.loosecocoa8.chatgpt.site), with **44 builds across nine classes**, from the 16 November 2026 snapshot. No web connection is needed in game. Each build retains its original guide URL, calculator code and final rank allocation. Hover its heading for the source. Preview a level from 1–60 with **Set**, and toggle **View** between allocations and the complete point order. These are prerequisite-valid routes to the source builds, not independently optimized leveling recommendations.
 
-Follow a **Level plan** at your current level to advance it automatically as you level. With **Talented 5/5**, the guide keeps the first six points from level 10 and recommends the seventh at level 11. Points stop at 51. Following a different preview level keeps that target fixed.
+Follow a **Level plan** at your current level to advance it automatically as you level. With **Talented 5/5**, the guide keeps the first six points from level 10 and recommends the seventh at level 11. Points stop at 51. A followed level-19 PvP guide continues into its corresponding role at 20, keeping the earlier point order. A future guide starts advancing once you reach its target. Following a lower-level preview keeps it fixed. You can still preview a different level or role without replacing the live guide.
 
 When following a build, the addon compares your actual purchased ranks against its final allocation. It chooses the next legal missing point in the guide order, allowing valid points taken in a different order and points saved up across levels. Opening the native talent window displays the advice below it and outlines the next talent in **blue**. Other build talents with missing points have **red** outlines, including talents for later levels. Talents already at their build target have no outline. Hover any build talent to see **Final build: rank/maximum**, including partially allocated targets such as 3/5. The guide's allocation and point-order rows also show this on hover. Advice updates while previewing changes; spending and applying talents remain manual.
 
@@ -143,7 +145,7 @@ Primary and secondary talent groups retain separate settings. A manually selecte
 
 ## Enchants and budgets
 
-The catalogue includes 167 permanent enchant options and 1,237 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
+The catalogue includes 168 permanent enchant options and 1,230 recipes. Item level, equipment type, weapon subclass and recorded self-enchant requirements determine eligibility. Higher-level helpers can apply ordinary enchants, scopes, armor kits and supported libram rewards through trade. Item-level 24 Venomstrike can take an Accurate Scope in a level-19 plan.
 
 Gear scores include the best eligible enchant. A manual enchant choice applies to that chosen piece. Items, suffixes, effects, set bonuses and enchants share stat units and level scaling. Movement speed and some procs use estimated weights. Crusader assumes continuous melee contact with approximately 23% uptime. Fiery Weapon and modeled direct weapon-damage procs assume one proc per minute. This rate is an explicit estimate, not a verified Forever proc rate. The tooltip labels such estimates.
 
@@ -197,11 +199,13 @@ The score estimates value for the selected activity. The tooltip breaks it into 
 
 ## Gear and sources
 
-The English launch catalogue bundles 8,489 items with Forever attributes, dungeon loot, quest rewards, crafts and named vendors, including Honor and battleground reputation rewards. Recorded tradable world drops without a named route can be planned through Auction House/player trade; availability and prices are unknown until quoted. A seller's farming level does not raise the buyer's equip-level requirement. Character level, class, faction, race, armor proficiency, dual wield and recorded profession requirements affect eligibility. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. Source labels identify the known route. An empty slot means the catalogue has no eligible entry.
+The catalogue contains 10,786 gear records. Automatic plans consider 10,177 before applying eligibility and scoring. This includes raid drops, Tier 1 exchanges, raid crafts, dungeon loot, world drops, quest rewards and vendor gear. **Browse all items** also includes 609 manual-only records with incomplete source or stat evidence. You can pin them to compare their recorded stats. An unverified source does not guarantee that a piece is currently obtainable.
+
+Search respects the selected slot, level, class, role, faction, race, proficiency, profession, source filter and other pinned gear. A completed quest reward stays eligible if the character still owns it. Reputation, honor, quest chains, training, currencies and crafting materials can require additional work. An empty slot means no eligible scored item was found. Some slots have no usable gear at low levels.
 
 At level 19, Alliance Hunters can plan one Malignant Root. Buy or loot one Rotheap Innards and exchange it with Rethiel the Greenwarden in the Wetlands. Gear runs can point you to him, and the saved shopping list includes the Innards until you acquire the ring.
 
-The item snapshot is from build **1.60.1.71037**, updated with verified item stats and passive bonuses through **1.60.1.71309**, with supplemental suffix and source records from **1.60.1.70245**. The catalogue targets the pre-raid launch period. Later raid loot and crafts requiring raid-only Malleable Essence of Nature need a catalogue update. Some community source records predate subsequent hotfixes. Sources and credits are in `DataNotices.txt`.
+The importer checks all 32,011 client item IDs in build **1.60.1.71346**. It joins the inventory table to Forever tooltips, source records and base raid stats. A missing ItemSparse row alone no longer excludes gear. Items with only Classic Era data, unsupported equipment, known test copies, unlisted ranked honor rewards and later-phase items are excluded. The addon uses an offline snapshot. New hotfixes, undiscovered sources and conditional effects can change the results. Sources and credits are in `DataNotices.txt`.
 
 ## Installation
 
@@ -209,7 +213,7 @@ Extract the `ForeverSetBuilder` folder into `World of Warcraft/_forever_/Interfa
 
 ## Development
 
-After regenerating the gear catalogue, run **python addons/tools/build_set_upgrades.py "<Forever Interface/AddOns directory>"** to regenerate enchant, recipe, reagent and cost facts. It uses the cached build-71037 spell and item CSV files in the workspace. Only the generated Lua tables load in game.
+After regenerating the gear catalogue, run **python addons/tools/build_set_upgrades.py "<Forever Interface/AddOns directory>"** to regenerate enchant, recipe, reagent and cost facts. It uses the current item tables and cached build-71037 spell CSVs. Run **python addons/tools/build_set_guide_data.py "<QuestieDB folder>"** to refresh quest starts. Only the generated Lua tables load in game.
 
 Run `python addons/tests/run_set_builder_tests.py` to exercise the shipped manifest with the project's Lua 5.1 runtime and WoW UI mock. Run `python addons/tools/package_set_builder.py` to build and verify the release ZIP.
 
@@ -217,6 +221,6 @@ Run `python addons/tools/build_set_stat_conversions.py` to regenerate the class/
 
 Run `python addons/tools/build_set_talents.py` to refresh the bundled talent catalogue from the workspace's talent compendium. Then run `python addons/tools/build_set_level_talents.py` to compile the exact-budget allocations. `addons/tools/set_talent_policy.py` contains the utility ratings, role preferences and ability gates. Compilation takes a few seconds; only the resulting Lua tables load in game.
 
-Tests validate all 21,600 allocations, activity differences, ability unlocks against client data, target-level respecs, all 44 reference routes, class equipment restrictions and the guided setup. A small exhaustive search independently checks the optimizer. A content signature catches stale generated allocations. The mock does not replace a live client check.
+Tests validate 3,600 full gear plans, all 21,600 talent allocations, live progression from each of the 144 bracket and Talented combinations, activity differences, ability unlocks, target-level respecs, all 44 reference routes, class equipment restrictions and the guided setup. A small exhaustive search independently checks the optimizer. A content signature catches stale generated allocations. These checks run in a Lua mock.
 
-To regenerate the catalogue, run `python addons/tools/build_set_catalog.py "<Forever Interface/AddOns directory>"` with QuestieDB 1.1.7 and ForeverDungeonJournal 2.1.8 installed. The offline build uses Python with `cbor2` and `lupa.lua51`, the workspace ItemSparse CSV and the snapshots in `work/set-builder-reference`. The reference folder contains the gear and source JSON, the English tooltip table, and the IDs appearing in the 27 Forever Spec pre-raid lists. Only the generated catalogue loads in game.
+To regenerate the catalogue, run `python addons/tools/build_set_catalog.py "<Forever Interface/AddOns directory>"` with QuestieDB 1.1.14 and ForeverDungeonJournal 3.0.8 installed. The offline build uses Python with `cbor2` and `lupa.lua51`. In `work/set-builder-reference`, keep `codex-gear-audit.json`, `everlook-items-audit.json`, `text.en.json`, `sources.json` and `quests.json`. In its `full-71346` subfolder, put the matching Wago Item, ItemSparse, ItemEffect and ItemXItemEffect CSV files named by table, Forever Spec's English item export as `spec.json` and the WoWSims Forever database as `sim.json`. The generator prints the number of IDs in each inclusion and exclusion category.

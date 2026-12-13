@@ -179,8 +179,8 @@ function B.scoreEffect(effect,w,mode)
     return score
 end
 
-function B.itemScore(item,slot,profile,w,level,mode,roll,class)
-    local weights=B.equipmentWeights(item,slot,profile,w,level,class)
+function B.itemScore(item,slot,profile,w,level,mode,roll,class,shared)
+    local weights=shared or B.equipmentWeights(item,slot,profile,w,level,class)
     local base=B.scoreStats(item.stats,weights)
     local suffix=B.scoreStats(roll and roll.stats,weights)
     local effects,uncertain=0,false

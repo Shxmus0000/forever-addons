@@ -21,8 +21,11 @@ local function saved()
         db=db.classPlans[viewedClass]
     end
     db.groups=db.groups or {}
-    db.groups[group]=db.groups[group] or {mode="PvE",sets={}}
-    return db.groups[group]
+    db.groups[group]=db.groups[group] or {}
+    local pref=db.groups[group]
+    pref.mode=pref.mode=="PvP" and "PvP" or "PvE"
+    pref.sets=pref.sets or {}
+    return pref
 end
 
 local function groupCount()
@@ -170,14 +173,17 @@ local function draw()
     panel.release:SetEnabled(pins[slot]~=nil)
     panel.reset:SetEnabled(next(pins)~=nil)
     local opts,pages
-    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page,set)
+    if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page,set,panel.itemSearch:GetText())
     else opts=B.planOptions(lists,slot,locked,set) end
     panel.browse:SetText(browsing and "Recommended picks" or "Browse all items")
     panel.previous:SetShown(browsing); panel.next:SetShown(browsing)
     panel.previous:SetEnabled(page>1)
     panel.next:SetEnabled(browsing and page<(pages or 1))
     local total,bonus=B.setScore(set,lists.context)
-    panel.explanation:SetText(browsing and ("All eligible items • Page %d/%d. Hover for score details and unmodeled effects."):format(page,pages) or
+    panel.itemSearch:SetShown(browsing)
+    panel.searchLabel:SetShown(browsing)
+    panel.explanation:SetWidth(browsing and 178 or 427)
+    panel.explanation:SetText(browsing and ("All eligible items • Page %d/%d"):format(page,pages) or
         ("Plan %.1f pts (%.1f from set bonuses). Alternatives compare complete plans. Hover for score details and assumptions."):format(total,bonus))
     if guide and not browsing then
         local missing=B.twinkMissing(ctx,set,pins)
@@ -189,7 +195,7 @@ local function draw()
         panel.empty:SetText(slot==B.ammoBagSlot and not set[18] and "Choose a ranged weapon to see compatible quivers or ammo pouches."
             or slot==17 and locked[16] and locked[16].item.slot==17
             and "Your pinned two-handed weapon uses both hands. Unpin it to browse off-hands."
-            or (browsing and "No sourced item qualifies for this slot at your level with the current plan."
+            or (browsing and "No matching item qualifies for this slot at your level with the current filters."
                 or "No scored recommendation for this slot. Browse all items to review eligible effects."))
     end
     for i,card in ipairs(cards) do
@@ -203,7 +209,7 @@ local function draw()
                 (set[slot] and set[slot].item.id==item.id and "In set" or "")
             card.score:SetText(row.planDelta and ("%+.1f set"):format(row.planDelta) or ("%.1f pts"):format(row.score))
             card.detail:SetText(("Level %d • %.1f item pts%s%s%s"):format(math.max(item.level,row.source.level),row.score,
-                row.breakdown and row.breakdown.uncertain and " • Effect estimate/review" or "",
+                item.review and " • Manual pick only" or row.breakdown and row.breakdown.uncertain and " • Effect estimate/review" or "",
                 status~="" and "   •   " or "",status))
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
             card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
@@ -237,9 +243,10 @@ local function draw()
     if panel.stats:IsShown() then panel.stats.render() end
 end
 
-local function planContext(pref,class)
+local function planContext(pref,class,spec)
     local character=B.character()
     if not character or character.level<1 or character.level>60 then return end
+    local followed=not class and B.FollowedTalentPlan(spec)
     local profession=B.professions[pref.professionIndex or 1] or B.professions[1]
     local snapshot=class and pref.character
     local owner=class and preview and preview.character
@@ -267,8 +274,16 @@ local function planContext(pref,class)
     local id=pref.override
     local guide=B.twinkChoice(ctx,mode,pref)
     if guide then ctx.guide19=guide.key; id=guide.profile end
+    if followed and followed.mode==mode and followed.level==ctx.level and not pref.target then
+        id=id or followed.profileID
+    end
     if not B.profiles[ctx.class][id] then id=B.recommendedProfile(ctx.class,ctx.level,mode,ctx.legacy) end
-    ctx.statTalents=B.statTalentRanks(B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy,ctx.guide19))
+    local rec=B.recommendation(ctx.class,ctx.level,mode,id,ctx.legacy,ctx.guide19)
+    if followed and followed.build.id==rec.plan.build.id then
+        ctx.statTalents=B.statTalentRanks({plan=followed,ranks=followed.target})
+    else
+        ctx.statTalents=B.statTalentRanks(rec)
+    end
     local profile=B.profiles[ctx.class][id]
     return {ctx=ctx,profile=profile,mode=mode,weights=B.scoreWeights(profile,mode,ctx.level,ctx)},id
 end
@@ -287,7 +302,7 @@ function B.currentLootPlan()
     if lootPlan and lootPlan.group==selected then return lootPlan end
     local pref=db and db.groups and db.groups[selected]
     if not pref then return end
-    local plan,id=planContext(pref)
+    local plan,id=planContext(pref,nil,selected)
     if not plan then return end
     local key=planKey(plan,id,pref)
     local ranked=B.rankItems(plan.ctx,plan.profile,plan.mode,plan.weights)
@@ -317,7 +332,7 @@ local function rebuild()
     closedPlan=nil
     group=math.min(group or B.activeGroup(),groupCount())
     local pref=saved()
-    local plan,id=planContext(pref,viewedClass)
+    local plan,id=planContext(pref,viewedClass,group)
     if not plan then
         lists=nil
         panel.planInfo=nil
@@ -422,7 +437,9 @@ local function createPanel()
         singleLine(b.item)
         b:SetScript("OnClick",function()
             if B.modifiedGearClick(b.row) then return end
-            slot=index; page=1; picker:Hide(); if lists then draw() end
+            slot=index; page=1; picker:Hide()
+            panel.itemSearch:SetText("")
+            if lists then draw() end
         end)
         b:SetScript("OnEnter",function(self) showTip(self,self.row) end)
         b:SetScript("OnLeave",B.SuiteUI.hideTooltip)
@@ -480,7 +497,23 @@ local function createPanel()
         cards[i]=card
         gearTipOwners[card]=true
     end
-    panel.browse=button(panel,"Browse all items",350,483,148,"browse",function() browsing=not browsing; page=1; draw() end)
+    panel.browse=button(panel,"Browse all items",350,483,148,"browse",function()
+        browsing=not browsing; page=1
+        panel.itemSearch:ClearFocus(); panel.itemSearch:SetText("")
+        draw()
+    end)
+    panel.searchLabel=label(panel,"GameFontHighlightSmall",532,522,75,muted)
+    panel.searchLabel:SetText("Name or ID")
+    panel.itemSearch=CreateFrame("EditBox",nil,panel,"InputBoxTemplate")
+    panel.itemSearch:SetPoint("TOPLEFT",608,-517)
+    panel.itemSearch:SetSize(175,23); panel.itemSearch:SetAutoFocus(false); panel.itemSearch:SetMaxLetters(80)
+    panel.itemSearch:SetScript("OnTextChanged",function(_,typed)
+        if typed and browsing and lists then page=1; draw() end
+    end)
+    panel.itemSearch:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
+    panel.itemSearch:SetScript("OnEscapePressed",function(self)
+        self:ClearFocus(); self:SetText(""); page=1; draw()
+    end)
     panel.previous=button(panel,"Previous",502,483,80,"previous",function() page=page-1; draw() end)
     panel.next=button(panel,"Next",586,483,67,"next",function() page=page+1; draw() end)
     panel.consumablesButton=button(panel,"Consumables",657,483,130,"consumables",function()

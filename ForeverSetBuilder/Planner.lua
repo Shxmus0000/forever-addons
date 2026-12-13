@@ -141,7 +141,10 @@ function B.linkRoll(item,link)
 end
 
 function B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
-    local score,breakdown=B.itemScore(item,slot,profile,weights,ctx.level,mode,roll,ctx.class)
+    -- Non-weapon pieces in the same slot use identical derived weights in this plan.
+    local shared=item.cls~=2 and enchants[slot]
+    local score,breakdown=B.itemScore(item,slot,profile,weights,ctx.level,mode,roll,ctx.class,shared)
+    if item.cls~=2 then enchants[slot]=breakdown.weights end
     local enchant,bonus=B.bestEnchant(item,slot,ctx,profile,mode,enchants,breakdown.weights)
     breakdown.enchant=bonus
     return score+bonus,breakdown,enchant
@@ -150,10 +153,11 @@ end
 function B.rankItems(ctx, profile, mode, weights)
     weights=weights or B.scoreWeights(profile,mode,ctx.level,ctx)
     local lists, completed, rolls, enchants = {},{},{},{}
-    for _,slot in ipairs(B.slots) do lists[slot]={} end
+    local browseOnly={}
+    for _,slot in ipairs(B.slots) do lists[slot]={}; browseOnly[slot]={} end
     for _,item in ipairs(B.items) do
-        if B.canWear(item,ctx) then
-            local sources
+        local sources=B.canWear(item,ctx) and sourceList(item,ctx,completed)
+        if sources and #sources>0 then
             local roll=B.bestRoll(item,weights,rolls)
             for _,slot in ipairs(B.inventorySlots[item.slot]) do
                 if B.usableInSlot(item,slot,ctx,profile) then
@@ -166,20 +170,17 @@ function B.rankItems(ctx, profile, mode, weights)
                         score=score-breakdown.enchant+bonus
                         breakdown.enchant=bonus
                     end
-                    if score>0 or item.effect or item.setID then
-                        sources=sources or sourceList(item,ctx,completed)
-                        if #sources>0 then
-                            local list=lists[slot]
-                            list[#list+1]={item=item,score=score,sources=sources,roll=selectedRoll,enchant=enchant,breakdown=breakdown}
-                        end
-                    end
+                    -- Keep uncertain acquisitions out of automatic picks and set-bonus searches.
+                    local manual=item.review or (score<=0 and not item.effect and not item.setID)
+                    local list=manual and browseOnly[slot] or lists[slot]
+                    list[#list+1]={item=item,score=score,sources=sources,roll=selectedRoll,enchant=enchant,breakdown=breakdown}
                 end
             end
         end
     end
     for _,list in pairs(lists) do table.sort(list,B.rankBefore) end
     -- Keep the public slot arrays iterable without exposing metadata as a slot.
-    setmetatable(lists,{__index={context={ctx=ctx,profile=profile,mode=mode,weights=weights}}})
+    setmetatable(lists,{__index={browseOnly=browseOnly,context={ctx=ctx,profile=profile,mode=mode,weights=weights}}})
     return lists
 end
 
@@ -209,9 +210,13 @@ end
 
 function B.buildSet(lists,pins,individualOnly)
     local set,locked = {},{}
+    local function pinned(slot)
+        return first(lists[slot],slot,set,pins[slot]) or
+            (lists.browseOnly and first(lists.browseOnly[slot],slot,set,pins[slot]))
+    end
     for _,slot in ipairs(B.slots) do
         if slot~=B.ammoBagSlot and pins[slot] then
-            set[slot]=first(lists[slot],slot,set,pins[slot])
+            set[slot]=pinned(slot)
             locked[slot]=set[slot]
         end
     end
@@ -222,7 +227,7 @@ function B.buildSet(lists,pins,individualOnly)
     end
     if not individualOnly and lists.context and B.optimizeSet then set=B.optimizeSet(lists,set,locked) end
     local bag=B.ammoBagSlot
-    if pins[bag] then locked[bag]=first(lists[bag],bag,set,pins[bag]) end
+    if pins[bag] then locked[bag]=pinned(bag) end
     set[bag]=locked[bag] or first(lists[bag],bag,set)
     return set,locked
 end

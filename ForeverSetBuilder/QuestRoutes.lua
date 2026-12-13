@@ -10,6 +10,8 @@ local entrances = {
     ["Blackfathom Deeps"] = {"Ashenvale",1440,14.5,14.2,"Dive beneath the ruins on the Zoram Strand and follow the tunnel to the portal."},
     ["Uldaman"] = {"Badlands",1418,44.6,12.1,"Take the main entrance through the northern excavation."},
     ["Gnomeregan"] = {"Dun Morogh",1426,24.3,39.8,"Take the elevator down to the main entrance."},
+    ["Sunken Temple"] = {"Swamp of Sorrows",1435,69.9,53.5,"Swim into the temple in the Pool of Tears and descend to the portal."},
+    ["Shaper's Terrace"] = {"Un'Goro Crater",1449,48.1,5.5,"Climb the path above Marshal's Refuge to the titan doorway."},
     ["Blackrock Depths"] = {"Searing Gorge",1427,34.8,85.3,"Inside Blackrock Mountain, descend the chain and follow the lower passage to the Depths."},
     ["Lower Blackrock Spire"] = {"Searing Gorge",1427,34.8,85.3,"Inside Blackrock Mountain, climb to the upper ledge and enter the Spire."},
     ["Stratholme service entrance"] = {"Eastern Plaguelands",1423,41.5,17.7},
@@ -38,12 +40,17 @@ dungeon(1200,"Blackfathom Deeps","A",thaelrid)
 dungeon(6561,"Blackfathom Deeps","H",thaelrid)
 dungeon(2240,"Uldaman","A","Speak to Baelog in the Lost Dwarves' camp on the first floor, near the Map Chamber.")
 dungeon(2904,"Gnomeregan",nil,"Go downstairs from the Clean Room into the Dormitory. Look for Kernobee in the first room on the right.")
+dungeon(2945,"Gnomeregan",nil,"Loot and use a Grime-Encrusted Ring. Take it to the Sparklematic 5200 in the Clean Room.")
+dungeon(2947,"Gnomeregan","A","After cleaning the ring, accept the follow-up at the Sparklematic 5200 in the Clean Room. Take it to Talvash del Kissel in Ironforge.")
+dungeon(2949,"Gnomeregan","H","After cleaning the ring, accept the follow-up at the Sparklematic 5200 in the Clean Room. Take it to Nogg in Orgrimmar.")
+dungeon(3373,"Sunken Temple",nil,"Defeat the Shade of Eranikus and use the Essence of Eranikus from your bags. Find the Essence Font in the lair.")
 dungeon(3525,"Razorfen Downs",nil,"Find the captive Belnistrasz in the northeastern cells. Speak to him after Scourge of the Downs.")
 dungeon(4201,"Blackrock Depths",nil,"Go upstairs to the Grim Guzzler and speak to Mistress Nagmara in the bar.")
 local windsor = "Find Marshal Windsor in his locked cell in the Detention Block near the entrance."
 dungeon(4242,"Blackrock Depths","A",windsor)
 dungeon(4322,"Blackrock Depths","A",windsor)
 dungeon(4743,"Lower Blackrock Spire",nil,"Climb the ramp to the ledge near the start of the lower wing. Approach the Scarshield Infiltrator there to reveal Vaelan.")
+dungeon(4867,"Lower Blackrock Spire",nil,"Look for Warosh near the first bridge in the lower wing, close to the Roughshod Pikes.")
 dungeon(4982,"Lower Blackrock Spire","H","Descend the ramp from Shadow Hunter Vosh'gajin's room. Look for Bijou among the troll alcoves.")
 dungeon(5125,"Stratholme service entrance",nil,"Give the Medallion of Faith to Aurius in the chapel. After defeating Baron Rivendare, speak to the fallen Aurius in the Baron's room.")
 dungeon(5724,"Ragefire Chasm","H","Take the side path into the trogg caves. Search Maur Grimtotem's body for the satchel.")
@@ -53,7 +60,12 @@ local books = {
     [7498]="Garona: A Study on Stealth and Treachery",
     [7499]="Codex of Defense",
     [7500]="The Arcanist's Cookbook",
+    [7501]="The Light and How to Swing It",
+    [7502]="Harnessing Shadows",
     [7503]="The Greatest Race of Hunters",
+    [7504]="Holy Bologna: What the Light Won't Tell You",
+    [7505]="Frost Shock and You",
+    [7506]="The Emerald Dream",
 }
 for quest, book in pairs(books) do
     dungeon(quest,"Dire Maul East",nil,"East is one farming entrance. Search Dusty Tomes and loot Dire Maul bosses. Use "..book.." from your bags.")
@@ -65,11 +77,18 @@ dungeon(92415,"Ruins of Lordaeron","A","In Rath'mael's graveyard, examine the Cr
 dungeon(95195,"Ruins of Lordaeron","A","Loot skeletons and other undead as you clear the ruins. Use the quest-starting Bloodied Insignia from your bags.")
 dungeon(95250,"Ruins of Lordaeron","A","Turn left just past the portal and speak to Captain Truman.")
 dungeon(95483,"Alcaz Prison","H","Find Commander Folkar behind Katerina the Cleaner. Return to him with Bad News for Folkar to pick up this follow-up.")
+dungeon(95790,"Shaper's Terrace","A","Look for the Partially Digested Journal by the entry pond. Take the research to Curator Thorius in Ironforge.")
 dungeon(95795,"Excavation Site: Wetlands","A","Look inside the tent at the Lost Dig Site. Interact with Daewyn Songblade's body after Songblade Search.")
 dungeon(96395,"Hall of Thanes",nil,"Clear the first room, then speak to the Ghostly Attendant just beyond it.")
 dungeon(96987,"City of Dalaran","H","Look for Rexxie Copperclutch just inside the sewer entrance.")
 dungeon(97288,"Ruins of Lordaeron","H","Defeat The Baron inside the ruins. Loot the Abominable Head and use it from your bags.")
 
+B.questStarts[84124] = {{"Altar of Reverence","Burning Steppes",1428,39.5,27.8,nil,kind="Turn-in",
+    directions="Warriors receive this quest after defeating the champion. Return to the altar for the reward."}}
+B.questStarts[87451] = {{"Dispatch Commander Ruag","Swamp of Sorrows",1435,47.8,54.9,"H",kind="Turn-in",
+    directions="Bring the Carved Stone Trinket to Dispatch Commander Ruag in Stonard."}}
+B.questStarts[93609] = {{"Mithera","Shen'dralas",2652,53,76,nil,kind="Turn-in",
+    directions="Use the Forlorn Necklace from Not on Squealing Terms. Return to Mithera at the temple."}}
 B.questStarts[7704] = {{"Slag Pit cave","Searing Gorge",1427,49.6,45.7,nil,kind="Cave entrance",
     directions="Classic pickup route: cross the bridge and keep right to the sleeping quarters. During Kill 'Em With Sleep Deprivation, defeat Chambermaid Pillaclencher and loot her ornate pillow."}}
 B.questStarts[8221] = {{"Fishbot 5000","Booty Bay, Stranglethorn Vale",1434,27.3,76.9,nil,kind="Turn-in",

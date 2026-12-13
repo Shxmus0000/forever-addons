@@ -12,9 +12,11 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from set_item_effects import gear_attributes, set_bonus
+from set_item_database import base_stats, equipment, raid_sources, read_items, read_table
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "work/set-builder-reference"
+CURRENT = CACHE / "full-71346"
 sys.path[:0] = [str(ROOT / "work/lua-test-runtime"), str(CACHE / "python")]
 import cbor2
 from lupa.lua51 import LuaRuntime
@@ -68,7 +70,7 @@ def name_of(row):
 
 
 def record(keys, row):
-    return lua({k: v for k, v in zip(keys.split(), row, strict=True) if v != 0 and v != ""})
+    return lua({k: v for k, v in zip(keys.split(), row, strict=True) if k=="quality" or (v != 0 and v != "")})
 
 
 def journal_sources(folder):
@@ -115,12 +117,15 @@ def journal_sources(folder):
                     seal = honor.seals[slot]
                     add(epic, f"PvP: {vendor} • Upgrade with rank {seal[2]} seal" if seal else
                         f"PvP: {vendor} • Armor upgrade", 60, side[0], classes=CLASS_BITS[cls])
+    raid_sources(folder,add,CLASS_BITS)
     return sources
 
 
 def suffix_options(tree, budget, data, text):
-    stat_codes = {3:"agi",4:"str",5:"int",6:"spi",7:"sta",38:"ap",39:"rangedAP",
-                  41:"heal",42:"spell",43:"mp5",45:"power"}
+    stat_codes = {3:"agi",4:"str",5:"int",6:"spi",7:"sta",12:"defense",38:"ap",39:"rangedAP",
+                  41:"heal",42:"spell",43:"mp5",45:"power",46:"hp5",51:"schoolResist",
+                  52:"schoolResist",54:"schoolResist",55:"schoolResist",56:"schoolResist",
+                  84:"holy",85:"fire",86:"nature",87:"frost",88:"shadow",89:"arcane"}
     options = []
     for enchant in data["trees"][tree]:
         key = str(enchant)
@@ -139,71 +144,68 @@ def build(addons):
     journal = journal_sources(addons / "ForeverDungeonJournal")
     source_index = json.loads((CACHE / "sources.json").read_text("utf-8"))
     quests = json.loads((CACHE / "quests.json").read_text("utf-8"))["q"]
-    preraid = set(json.loads((CACHE / "preraid.json").read_text("utf-8-sig")))
-    gear_data = json.loads((CACHE / "items.json").read_text("utf-8"))
+    gear_data = json.loads((CACHE / "codex-gear-audit.json").read_text("utf-8"))
     gear = {r[0]: r for r in gear_data["items"]}
+    everlook = {r["id"]:r for r in json.loads((CACHE / "everlook-items-audit.json").read_text("utf-8"))["data"]}
     text = json.loads((CACHE / "text.en.json").read_text("utf-8"))
-    current = json.loads((CACHE / "items-71037.json").read_text("utf-8"))
+    tooltips, sim = read_items(CURRENT)
+    audit = Counter()
+    current = equipment(CURRENT,tooltips,sim,audit)
     updates = json.loads(Path(__file__).with_name("set_item_updates_71309.json").read_text("utf-8"))
-    with (CACHE / "ItemEffect-71037.csv").open(encoding="utf-8-sig", newline="") as f:
-        item_effects = {int(r["ID"]): r for r in csv.DictReader(f)}
+    item_effects = read_table(CURRENT,"ItemEffect")
     use_meta = {}
-    with (CACHE / "ItemXItemEffect-71037.csv").open(encoding="utf-8-sig", newline="") as f:
+    with (CURRENT / "ItemXItemEffect.csv").open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             e = item_effects.get(int(r["ItemEffectID"]))
             if e and e["TriggerType"] == "0":
                 use_meta[int(r["ItemID"])] = (max(0, int(e["CoolDownMSec"]), int(e["CategoryCoolDownMSec"]))/1000, abs(int(e["Charges"])))
     membership = {item: int(k) for k, s in gear_data["sets"].items() for item in s["p"]}
-    with (ROOT / "work/profession-profit-reference/ItemSparse-1.60.1.71037.csv").open(encoding="utf-8-sig", newline="") as f:
-        sparse = {int(r["ID"]): r for r in csv.DictReader(f)}
+    sparse = read_table(CURRENT,"ItemSparse")
     registry, rows, roll_groups = {}, [], {}
-    for item, name, quality, ilvl, level, cls, slot, icon, _, lines in sorted(current, key=lambda row: row[5] == 11):
+    for item, name, quality, ilvl, level, cls, slot, icon, binding, lines, sub, fallback in sorted(current, key=lambda row: (row[5]==11,row[0])):
         ammo_bag = cls == 11 and slot == 18
-        if not ammo_bag and (cls not in (2, 4) or slot not in {1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21,22,23,25,26,28}):
+        facts = sim.get(item,{})
+        evidence = everlook.get(item,{})
+        if not 0 <= quality <= 5 or not 0 <= level <= 60 or evidence.get("internal") or (
+                re.search(r"\b(test|deprecated|dep|unused|monster|oldmonster|pvp test)\b",name,re.I)) or (
+                cls==2 and sub in (14,20)):
+            audit["internal or unsupported"]+=1
             continue
-        if not 1 <= quality <= 5 or not 0 <= level <= 60 or any("Classic Era (" in p[0] for p in lines):
+        if not journal[item] and (facts.get("phase",1)>1 or
+                (quality>=4 and ilvl>=20 and level<=1 and not (binding==1 and evidence.get("source")=="quest"))):
+            audit["later phase or test copy"]+=1
             continue
         raw = sparse.get(item, {})
         old = gear.get(item, [])
         old = (old + [0] * 19)[:19]
         flags = old[15]
         extra = old[18] or {}
-        if flags & 6 or re.search(r"\b(test|deprecated|unused|monster|pvp test)\b", name, re.I):
-            continue
-        if not journal[item] and item not in preraid:
-            # Legacy epics can exist in the launch client while their raid, quest chain
-            # or crafting reagents are unavailable. Require independent pre-raid evidence.
-            if item < 100000 and quality >= 4 and ilvl >= 55:
-                continue
-            # Beta test drops include high-power level-one copies of raid equipment.
-            if quality >= 4 and ilvl >= 20 and level <= 1:
-                continue
+        binding=int(raw.get("Bonding",binding or old[16]))
         db = entities.get(("Item", item), {})
         meta = db.get("S", {})
-        sub = meta.get(13, old[7] if old else 0)
-        if cls == 2 and sub in (14, 20):
-            continue
         update = updates.get(str(item), {})
-        lines = lines + [[line] for line in update.get("equip", [])]
-        stats, effects = gear_attributes(lines, old[12], old[9], use_meta.get(item))
+        lines = lines + [[line] for line in update.get("equip", []) if line not in {p[0] for p in lines}]
+        stats, effects = base_stats(facts) if fallback else gear_attributes(lines, old[12], old[9], use_meta.get(item))
         capacity = 0
         if ammo_bag:
             speed = next((m for line in lines if (m := re.fullmatch(r"Equip: Increases ranged attack speed by (\d+)%\.", line[0]))), None)
-            capacity = int(raw.get("ContainerSlots", 0)) or update.get("capacity", 0)
+            capacity = int(raw.get("ContainerSlots", 0)) or update.get("capacity", 0) or evidence.get("slots",0)
             if not speed or not capacity or sub not in (2, 3):
+                audit["unsupported bag"]+=1
                 continue
             stats, effects = {"rangedHaste": int(speed[1])}, []
         stats.update(update.get("stats", {}))
+        # A few live tooltips omit the physical damage line on mixed-damage items.
+        # Use the recorded base range only, leaving triggered damage to the effect model.
+        if cls==2 and "dps" not in stats and evidence.get("speed") and evidence.get("maxdmg"):
+            stats["dps"]=round(500*(evidence["mindmg"]+evidence["maxdmg"])/evidence["speed"],4)
         suffix = (extra["sx"], extra["b"]) if "sx" in extra and extra.get("b") else None
-        if not stats and not suffix and not effects:
-            continue
-        limit = int(raw.get("LimitCategory", extra.get("lc", 0)))
-        # The launch catalogue predates the raids supplying Malleable Essence of Nature.
-        if limit == 708:
-            continue
-        if int(raw.get("MaxCount", 0)) == 1 or flags & 96 or int(raw.get("Flags_0", 0)) & 524288:
+        limit = int(raw.get("LimitCategory", extra.get("lc", facts.get("limitCategory",0))))
+        if int(raw.get("MaxCount", 0)) == 1 or flags & 96 or int(raw.get("Flags_0", 0)) & 524288 or facts.get("unique"):
             limit = limit or -item
         classmask = int(raw.get("AllowableClass", extra.get("ac", 0)))
+        if classmask in (-1,0,32767) and facts.get("classAllowlist"):
+            classmask=sum(1<<(c-1) for c in facts["classAllowlist"])
         racelo = int(raw.get("AllowableRace_0", -1)) & 0xffffffff
         racehi = int(raw.get("AllowableRace_1", -1)) & 0xffffffff
         races = 0 if racelo == racehi == 0xffffffff else racelo + (racehi & 3) * 2**32
@@ -244,7 +246,13 @@ def build(addons):
                 prof = source_index["t"][src[1]][0]
                 if prof in ("Blacksmithing", "Leatherworking", "Tailoring", "Engineering", "Enchanting", "Alchemy", "Jewelcrafting"):
                     append(f"Craft: {prof} • {name}")
-            for qid in db.get("6", []):
+            def extra_ids(kind):
+                if not evidence.get("obtainable"):
+                    return []
+                return [int(x) for x in re.findall(r"\b"+kind+r":(\d+)",evidence.get("source_ids",""))]
+            if not sources and extra_ids("crafted") and evidence.get("profession"):
+                append(f"Craft: {evidence['profession']} • {name}")
+            for qid in db.get("6") or extra_ids("quest"):
                 q, fields = quest(qid)
                 catalog_q = quests.get(str(qid), {})
                 area = fields.get(17)
@@ -275,6 +283,8 @@ def build(addons):
                     choice = 0 if any(r[0]==item for r in catalog_q.get("ri", [])) else qid
                     append(label, minimum, faction if faction in ("A","H") else "", qid,
                            fields.get(7, 0) or catalog_q.get("cl", 0), fields.get(6, 0), choice)
+            if not sources and src and src[-1]=="w" and binding==2:
+                append("Buy: Auction House / player trade • World drop; supply varies")
             for field, prefix in (("14", "Vendor"), ("2", "Drop")):
                 counts = Counter()
                 if field == "2" and level<=1 and ilvl>10:
@@ -282,7 +292,7 @@ def build(addons):
                 def drop_order(npc):
                     data = entities.get(("Npc", npc), {}).get("S", {})
                     return abs(ilvl - (data.get(5) or data.get(4) or -100)), npc
-                for npc in sorted(db.get(field, []), key=drop_order if field=="2" else None):
+                for npc in sorted(db.get(field) or extra_ids(prefix.lower()), key=drop_order if field=="2" else None):
                     info = entities.get(("Npc", npc), {}).get("S", {})
                     area = info.get(9)
                     place = zones.get(area)
@@ -296,28 +306,39 @@ def build(addons):
                             minimum = max(1,(info.get(4) or info.get(5) or ilvl)-5)
                         append(f"{prefix}: {name_of(info)} • {place}", minimum, f)
                         counts[f] += 1
+        review = 0
         if not sources:
-            src = source_index["s"].get(str(item))
             # A tradeable world drop need not have a named low-level farming route.
             # Its drop-level range is not the buyer's equip-level requirement.
-            if src and src[-1] == "w" and int(raw.get("Bonding", old[16])) == 2:
+            if binding==2 and evidence.get("obtainable") and evidence.get("source") in ("drop","world drop","container","drop, container"):
                 append("Buy: Auction House / player trade • World drop; supply varies")
+            elif evidence.get("obtainable") or facts.get("phase")==1:
+                review=1
+                append("Unverified: Acquisition not confirmed")
             else:
+                audit["no availability evidence"]+=1
                 continue
         # The client still contains older honor rewards and raid prototypes. Keep
         # ranked honor pieces only when the Forever PvP tables list the reward.
         if int(raw.get("RequiredPVPRank", extra.get("pr", 0))) > 0 and not journal[item]:
+            audit["unlisted honor gear"]+=1
             continue
         level = max(1, level, meta.get(10, 0))
         if level <= 1 and ilvl > 10 and not all(s[3] or s[1] > 1 or s[7] for s in sources):
             # Unknown source floor on high-ilvl BoP gear is unsafe for leveling recommendations.
-            if int(raw.get("Bonding", old[16] if old else 0)) == 1 and item != 16768:
+            if binding == 1 and item != 16768:
                 level = min(60, max(1, ilvl - 5))
+        if not stats and not suffix and not effects and not facts.get("setId"):
+            review=1
+        if not journal[item] and not evidence.get("obtainable") and not facts and (flags & 2 or 200000<=item<250000):
+            review=1
+        audit["browse only" if review else "eligible"]+=1
         ids = [registry.setdefault(s, len(registry)+1) for s in sources]
         roll = roll_groups.setdefault(suffix,len(roll_groups)+1) if suffix else 0
+        set_id = membership.get(item,facts.get("setId",0))
         rows.append((item, name, level, ilvl, quality, slot, cls, sub, max(0,classmask), races, side,
                      limit, icon, stats, ids, ", ".join(gated), 1 if effects else 0, skill, rank, ability, roll,
-                     effects, capacity, membership.get(item, 0)))
+                     effects, capacity, review, set_id if str(set_id) in gear_data["sets"] else 0))
     OUT.mkdir(exist_ok=True)
     with (OUT / "Catalog.lua").open("w", encoding="utf-8", newline="\n") as f:
         f.write("-- Generated by addons/tools/build_set_catalog.py. See README.md and DataNotices.txt.\nlocal _, B = ...\n")
@@ -329,7 +350,7 @@ def build(addons):
             f.write(record("label level faction quest classes races choice turnIn", source) + ",\n")
         f.write("}\nB.items = {\n")
         for row in sorted(rows):
-            f.write(record("id name level ilvl quality slot cls sub classes races faction limit icon stats sources gate effect skill rank ability roll effects capacity setID", row) + ",\n")
+            f.write(record("id name level ilvl quality slot cls sub classes races faction limit icon stats sources gate effect skill rank ability roll effects capacity review setID", row) + ",\n")
         f.write("}\n")
         f.write("B.itemSets = {\n")
         present = {r[-1] for r in rows}
@@ -344,6 +365,7 @@ def build(addons):
             f.write(f"[{key}]=" + lua({"name": text["set"].get(key, "Set " + key), "bonuses": bonuses}) + ",\n")
         f.write("}\n")
     print(f"{len(rows)} items, {len(registry)} acquisition records")
+    print(f"All {sum(audit.values())} client IDs: {dict(audit)}")
 
 
 if __name__ == "__main__":

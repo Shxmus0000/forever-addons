@@ -139,7 +139,14 @@ Click(panel.wizard.steps[4])
 check(panel.explanation:GetText():match("set bonuses"),"complete-plan score displayed")
 Click(panel.browse)
 check(panel.explanation:GetText():match("All eligible items"),"browse mode explained")
+check(panel.itemSearch:IsShown(),"slot search visible in browse mode")
+panel.itemSearch:SetText("impossible[slot")
+panel.itemSearch:GetScript("OnTextChanged")(panel.itemSearch,true)
+check(panel.empty:GetText():find("No matching item",1,true),"search uses literal typed text")
+panel.itemSearch:GetScript("OnEscapePressed")(panel.itemSearch)
+check(panel.itemSearch:GetText()=="","escape clears search")
 Click(panel.browse)
+check(not panel.itemSearch:IsShown(),"search hidden for recommendations")
 local prefs=ForeverSetBuilderDB.groups[panel.planInfo.group]
 local key="HUNTER/"..panel.planInfo.recommendation.profileID.."/PvP/19"
 prefs.sets[key][16]=890

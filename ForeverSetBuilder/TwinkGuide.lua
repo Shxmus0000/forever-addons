@@ -36,7 +36,8 @@ function B.twinkRecommendation(class,key,legacy)
         sequence[#sequence+1]=t
         ranks[t[1]]=(ranks[t[1]] or 0)+1; totals[t[3]+1]=totals[t[3]+1]+1
     end
-    local plan={class=class,data=data,level=19,legacy=legacy,guide19=key,byCode=byCode,sequence=sequence,target=ranks,
+    local plan={class=class,data=data,level=19,legacy=legacy,guide19=key,profileID=preset.profile,mode="PvP",
+        byCode=byCode,sequence=sequence,target=ranks,
         build={id="twink19/"..key.."/"..legacy,name="Mocha 19 • "..preset.name,source=B.TwinkGuide.source}}
     return {profileID=preset.profile,plan=plan,points=10+legacy,ranks=ranks,totals=totals,legacy=legacy,
         objective="guide selection",note="Mocha's level-19 PvP guide • "..B.TwinkGuide.updated..

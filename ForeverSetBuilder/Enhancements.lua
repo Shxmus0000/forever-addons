@@ -28,8 +28,18 @@ function B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)
 end
 
 function B.bestEnchant(item,slot,ctx,profile,mode,cache,equipmentWeights)
-    local key=table.concat({item.cls,item.sub or 0,item.slot,item.ilvl,slot,B.itemSpeed[item.id] or 2.5},"/")
-    if cache[key]==nil then cache[key]=B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)[1] or false end
-    local pick=cache[key]
-    return pick and pick.enchant, pick and pick.score or 0
+    if item.cls==11 then return nil,0 end
+    -- A ranking pass shares level, skills, role and activity. Group by equipment
+    -- restrictions and hand speed, then check each piece's own item-level gate.
+    local key=table.concat({item.cls,item.sub or 0,item.slot,slot,B.itemSpeed[item.id] or 2.5},"/")
+    local options=cache[key]
+    if not options then
+        local template={cls=item.cls,sub=item.sub,slot=item.slot,id=item.id,ilvl=math.huge}
+        options=B.enchantOptions(template,slot,ctx,profile,mode,equipmentWeights)
+        cache[key]=options
+    end
+    for _,pick in ipairs(options) do
+        if (pick.enchant.ilvl or 0)<=item.ilvl then return pick.enchant,pick.score end
+    end
+    return nil,0
 end

@@ -66,7 +66,10 @@ function B.recommendation(class,level,mode,override,legacy,guide19)
     level=math.max(1,math.min(60,math.floor(tonumber(level) or 1)))
     legacy=math.max(0,math.min(5,math.floor(tonumber(legacy) or 0)))
     mode=mode=="PvP" and "PvP" or "PvE"
-    local profileID=override or B.recommendedProfile(class,level,mode,legacy)
+    local profileID=tonumber(override)
+    if not (buildNames[class] and buildNames[class][profileID]) then
+        profileID=B.recommendedProfile(class,level,mode,legacy)
+    end
     local names=buildNames[class] and buildNames[class][profileID]
     if not names then return end
     local name=names[mode=="PvP" and 2 or 1] or names[1]
@@ -81,7 +84,7 @@ function B.recommendation(class,level,mode,override,legacy,guide19)
             local key=table.concat({class,profileID,mode,level,legacy},"/")
             local plan=cache[key]
             if not plan then
-                plan={class=class,data=classData,level=level,legacy=legacy,build={source=build.source,
+                plan={class=class,data=classData,level=level,legacy=legacy,profileID=profileID,mode=mode,build={source=build.source,
                     id=("level/%d/%s/%d/%d"):format(profileID,mode,level,legacy),
                     name=("Level %d %s • %s"):format(level,mode,B.profiles[class][profileID][1])},sequence={},target={},byCode={}}
                 for _,t in ipairs(classData.talents) do plan.byCode[t[1]]=t end

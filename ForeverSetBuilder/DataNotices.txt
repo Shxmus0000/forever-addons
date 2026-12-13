@@ -1,4 +1,4 @@
-Forever Set Builder 1.26.0 | English launch catalogue with level-19 guide selections | 11 December 2026
+Forever Set Builder 1.27.0 | English equipment catalogue and talent guides | 13 December 2026
 
 TwinkGuideData.lua records factual item identifiers, named suffixes, enchant spell
 identifiers and talent ranks from Mocha's 7 December 2026 all-class level-19 guide.
@@ -120,13 +120,13 @@ https://db.icy-veins.com/wow-forever/spells/19168
 Combat priorities, Spirit utility and uptime remain authored estimates; class
 conversions are not a combat simulation or a universal best-in-slot guarantee.
 
-Equip/use text is retained from the build-71037 item tooltips. Passive stats and
+Equip/use text is retained from the build-71346 item tooltips. Passive stats and
 modeled effects are extracted by set_item_effects.py; unknown effects are exposed
 without points. Proc frequency estimates and PvP ready-use utility are authored
 scoring assumptions, not additional client facts. Weapon DPS is calculated from
 the recorded damage range and weapon speed where both are available.
 
-Item-set membership and effect text use the supplemental build-70245 item and
+Item-set membership and effect text use the supplemental build-71091 item and
 English effect tables. The Embrace of the Viper four-piece cooldown is corrected
 from an unresolved zero-minute template to five minutes using the current set
 entry; other unresolved effects remain unmodeled.
@@ -189,26 +189,68 @@ https://db.icy-veins.com/wow-forever/quests/4463
 
 World of Warcraft item names, attributes, quests and other game data are Blizzard Entertainment game data. Game icons are referenced from the client.
 
-Forever Spec supplied the English item facts from client build 1.60.1.71037. Its 27 pre-raid lists were used to check availability of legacy epics.
+Forever Spec supplied English item facts from client build 1.60.1.71346.
 https://foreverspec.com/items/
 https://foreverspec.com/data/items.en.json
-https://foreverspec.com/pre-raid-bis/
 
-Wago Tools supplied the Blizzard ItemSparse table used for class and race masks, unique limits and equip requirements.
-https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71037
+Wago Tools supplied Blizzard item identities, inventory categories, class and
+race masks, unique limits, equip requirements and item-effect relationships.
+https://wago.tools/db2/Item/csv?build=1.60.1.71346
+https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71346
+https://wago.tools/db2/ItemEffect/csv?build=1.60.1.71346
+https://wago.tools/db2/ItemXItemEffect/csv?build=1.60.1.71346
 
-Forever Codex supplied supplemental random-suffix facts, equip categories, crafting and quest records from build 1.60.1.70245.
+Forever Codex supplied supplemental build-71091 random-suffix facts and equip
+categories, plus English text, crafting and quest records from build 70245.
 https://forever-codex.com/data/gear/items.json
 https://forever-codex.com/data/gear/text.en.json
 https://forever-codex.com/data/items/src.json
 https://forever-codex.com/data/classicdb/quests.json
 
-Dungeon Journal for WoW Forever 2.1.8 supplied dungeon encounter names, item IDs, quest relationships, battleground vendors and honor reward relationships. Only acquisition facts were extracted from the installed data tables.
+Dungeon Journal for WoW Forever 3.0.8 supplied encounter names, raid and dungeon
+loot IDs, Tier 1 token relationships, quests, battleground vendors and honor
+rewards. Only acquisition facts were extracted from the installed data tables.
 
-QuestieDB 1.1.7 supplied NPC, item, quest, zone and faction records from commit 01902c6c35cc09efdc41f4e731f701e63f98f67d.
-https://github.com/Questie/QuestieDB/tree/01902c6c35cc09efdc41f4e731f701e63f98f67d
+QuestieDB 1.1.14 supplied the updated NPC, item, quest, zone and faction records.
+https://github.com/Questie/QuestieDB
 
-Catalog.lua combines and reformats these data, applies launch availability and equip filters and derives scoring attributes. The generator is addons/tools/build_set_catalog.py. The QuestieDB licensing notice and the Forever Codex notice for cMaNGOS-derived data follow. COPYING.txt contains the GPL version 3 terms for the covered data.
+Additional quest entrance and turn-in locations were checked against the
+following community sources. Classic dungeon directions can differ in Forever.
+https://wowfwiki.com/wiki/Forlorn_Necklace_%28quest%29
+https://wowfwiki.com/wiki/Shaper%27s_Terrace
+https://www.forever-xp.com/quests/84124/
+https://azeroth.wiki/forever/quests/memories-of-rockard
+https://www.wowhead.com/classic/guide/dungeon-quests-wow-classic
+https://www.x1x.tw/wow/dungeon/sunkentemple/
+
+WoWSims Forever supplied phase, class, set and unique-equipment metadata.
+For missing Forever tooltips the importer converts base scaling option 0 into
+Set Builder stats. Conditional effects receive no assumed damage or uptime.
+https://github.com/wowsims/forever/blob/aedc2989f8d03515f6d7200dd56c0d093452cf47/assets/database/db.json
+
+MIT License
+
+Copyright (c) 2022 wowsims team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Catalog.lua combines and reformats these data, applies phase and equip filters and derives scoring attributes. The generator is addons/tools/build_set_catalog.py. The QuestieDB licensing notice and the Forever Codex notice for cMaNGOS-derived data follow. COPYING.txt contains the GPL version 3 terms for the covered data.
 
 # Licensing
 

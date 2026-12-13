@@ -163,12 +163,19 @@ function B.planOptions(lists,slot,locked,set)
     return {options[1],options[2],options[3]}
 end
 
-function B.browseOptions(lists,slot,locked,page,set)
+function B.browseOptions(lists,slot,locked,page,set,query)
     local others,all=B.optionConstraints(lists,slot,locked,set),{}
-    for _,row in ipairs(lists[slot]) do
-        local route=B.routeFor(row,slot,others)
-        if route then all[#all+1]=B.selection(row,route) end
+    query=(query or ""):lower():match("^%s*(.-)%s*$")
+    for _,rows in ipairs({lists[slot],lists.browseOnly and lists.browseOnly[slot]}) do
+        for _,row in ipairs(rows) do
+            local name=(row.item.name or "").." "..(row.roll and row.roll.name or "")
+            if query=="" or tostring(row.item.id)==query or name:lower():find(query,1,true) then
+                local route=B.routeFor(row,slot,others)
+                if route then all[#all+1]=B.selection(row,route) end
+            end
+        end
     end
+    table.sort(all,B.rankBefore)
     local pages=math.max(1,math.ceil(#all/3))
     page=math.max(1,math.min(page,pages))
     return {all[(page-1)*3+1],all[(page-1)*3+2],all[(page-1)*3+3]},page,pages

@@ -94,7 +94,8 @@ function Q.FollowTalentBuild(class, id, spec, autoLegacy)
     if spec~=1 and spec~=2 then return false end
     local builds=talentBuilds()
     if not builds then return false end
-    builds[spec]={class=class,id=id,autoLegacy=autoLegacy,followLevel=not plan.guide19 and plan.level==Q.playerLevel()}
+    -- A future target becomes live once reached. An intentionally lower preview stays fixed.
+    builds[spec]={class=class,id=id,autoLegacy=autoLegacy,fixedPreview=plan.level and plan.level<Q.playerLevel()}
     return true
 end
 
@@ -114,6 +115,10 @@ local function continuePlan(plan,route)
     local hit=continued[plan.class]
     if hit and hit.base==plan and hit.route==route then return hit.plan,hit.route end
     local sequence,ranks,totals={}, {}, {0,0,0}
+    local function legal(t)
+        return t and (ranks[t[1]] or 0)<t[4] and totals[t[3]+1]>=t[5]
+            and (not t[6] or (ranks[t[6]] or 0)>=(t[7] or 0))
+    end
     local function add(t)
         local code,tree=t[1],t[3]+1
         sequence[#sequence+1]=t
@@ -122,21 +127,20 @@ local function continuePlan(plan,route)
     end
     for code in route:gmatch(".") do
         local t=plan.byCode[code]
-        if not t or #sequence>=#plan.sequence then break end
+        if not legal(t) or #sequence>=#plan.sequence then return plan end
         add(t)
     end
     while #sequence<#plan.sequence do
         local nextTalent
         for _,t in ipairs(plan.sequence) do
-            if (ranks[t[1]] or 0)<plan.target[t[1]] and totals[t[3]+1]>=t[5]
-                and (not t[6] or (ranks[t[6]] or 0)>=t[7]) then nextTalent=t; break end
+            if (ranks[t[1]] or 0)<plan.target[t[1]] and legal(t) then nextTalent=t; break end
         end
         if not nextTalent then return plan end
         add(nextTalent)
         route=route..nextTalent[1]
     end
     local result={class=plan.class,data=plan.data,build=plan.build,level=plan.level,legacy=plan.legacy,
-        byCode=plan.byCode,target=ranks,sequence=sequence}
+        profileID=plan.profileID,mode=plan.mode,byCode=plan.byCode,target=ranks,sequence=sequence}
     continued[plan.class]={base=plan,plan=result,route=route}
     return result,route
 end
@@ -155,20 +159,22 @@ function Q.FollowedTalentPlan(spec)
             saved.autoLegacy=plan.legacy==0 and not (pref and pref.legacy~=nil)
         end
         local rank=saved.autoLegacy and Q.characterTalentedRank()
-        if plan.guide19 then
-            if rank and rank~=plan.legacy then
-                local rec=Q.twinkRecommendation(saved.class,plan.guide19,rank)
-                if rec then saved.id=rec.plan.build.id; plan=rec.plan end
-            end
-            return plan -- A bracket guide remains a level-19 target after a level-up.
-        end
         local current=math.min(60,Q.playerLevel())
-        if saved.followLevel==nil and current>0 then saved.followLevel=plan.level<=current end
-        local level=saved.followLevel and current>0 and current or plan.level
+        -- Older saves set followLevel=false for every bracket guide, including live ones.
+        local level=saved.fixedPreview and plan.level or math.max(current,plan.level)
         if level~=plan.level or (rank and rank~=plan.legacy) then
-            local updated=Q.TalentPlan(saved.class,(saved.id:gsub("/%d+/%d+$","/"..level.."/"..(rank or plan.legacy))))
+            local rec=Q.recommendation(saved.class,level,plan.mode,plan.profileID,rank or plan.legacy,plan.guide19)
+            local updated=rec and rec.plan
             if updated then
                 if level>plan.level and #updated.sequence>=#plan.sequence then
+                    -- Release the matching wizard target only when it is outgrown.
+                    -- A different saved set or a newly selected preview stays put.
+                    local pref=Q.db.groups and Q.db.groups[spec]
+                    if pref and pref.target==plan.level and pref.mode==plan.mode
+                        and (not pref.override or pref.override==plan.profileID)
+                        and (not plan.guide19 or pref.guide19==plan.guide19) then
+                        pref.target=nil
+                    end
                     if not saved.route then
                         local codes={}
                         for _,t in ipairs(plan.sequence) do codes[#codes+1]=t[1] end

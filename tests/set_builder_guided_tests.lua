@@ -119,7 +119,7 @@ local originalItems=B.items
 local druid=B.targetContext({class="DRUID",bit=1024,race=8,faction="A",level=60},60)
 local stick
 for _,item in ipairs(B.items) do
-    if item.cls==2 and item.sub==10 and B.canWear(item,druid) and not item.roll then stick=item;break end
+    if item.cls==2 and item.sub==10 and B.canWear(item,druid) and not item.roll and not item.review then stick=item;break end
 end
 local baseline={}
 for key,value in pairs(stick) do baseline[key]=value end

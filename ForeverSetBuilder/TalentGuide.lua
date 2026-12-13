@@ -65,6 +65,14 @@ function Q.SelectTalentGuideSpec(f,spec)
     f.talentSpec,f.offset=spec,0
     local info=f.read()
     local plan=not (info and info.ctx.foreign) and Q.FollowedTalentPlan(spec)
+    if plan and plan.level and info then
+        local selected=info.recommendation.plan
+        if (info.pref.target and selected.level~=plan.level) or plan.mode~=selected.mode
+            or plan.profileID~=selected.profileID or plan.guide19~=selected.guide19
+            or (info.pref.legacy~=nil and plan.legacy~=selected.legacy) then
+            plan=nil
+        end
+    end
     f.talentClass=info and info.ctx.class or Q.TalentClass() or "MAGE"
     f.talentBuild=plan and (plan.level and "followed" or plan.build.id) or "recommendation"
 end
@@ -81,7 +89,7 @@ function Q.CreateTalentControls(f)
         local p=selection(f)
         if p and f.talentBuild~="followed" and Q.FollowTalentBuild(p.class,p.build.id,f.talentSpec,
             p.level and f.read().pref.legacy==nil) then
-            if p.level==Q.playerLevel() then f.talentBuild="followed" end
+            if p.level and p.level>=Q.playerLevel() then f.talentBuild="followed" end
             Q.RefreshGuide(); Q.RefreshTalentOverlay()
         end
     end)
@@ -184,15 +192,19 @@ function Q.TalentRows(f)
     f.reference:SetEnabled(p~=nil)
     f.source:Hide()
     local followed=Q.FollowedTalentPlan(f.talentSpec)
+    local following=p and followed and (p==followed or f.talentBuild=="followed" or
+        (p.guide19 and p.class==followed.class and p.build.id==followed.build.id))
     local advice=Q.TalentAdvice()
     if p and p.class==Q.TalentClass() and advice.plan~=p then pcall(Q.ReadTalentAllocation,p) end
     f.status:SetText("Active spec: "..(active or "loading").." | Editing spec "..f.talentSpec.." | "..(followed and followed.build.name or "No build followed"))
     if info.ctx.foreign then f.status:SetText("Planning "..Q.TalentData.classes[info.ctx.class].name.." • Spec "..f.talentSpec) end
-    f.next:SetText(info.ctx.foreign and "Previewing another character’s plan." or f.talentSpec==active and advice.message or "Editing the other spec's guide. Switch specs in game to use its live guidance.")
+    f.next:SetText(info.ctx.foreign and "Previewing another character’s plan." or
+        (p and followed and not following and "Preview only. Click Follow to replace this spec's live guide.") or
+        f.talentSpec==active and advice.message or "Editing the other spec's guide. Switch specs in game to use its live guidance.")
     -- The full advice is also available on hover (long mismatch lists can exceed the header).
     f.talentControls.follow:SetEnabled(not info.ctx.foreign and p~=nil and p.class==Q.TalentClass())
     f.talentControls.view:SetText(f.talentOrder and "View: point order" or "View: allocation")
-    f.talentControls.follow:SetText((p and p==followed and "Following " or "Follow spec ")..f.talentSpec)
+    f.talentControls.follow:SetText((following and "Following " or "Follow spec ")..f.talentSpec)
     f.talentControls.stop:SetText("Unfollow spec "..f.talentSpec); f.talentControls.stop:SetEnabled(not info.ctx.foreign and followed~=nil)
     f.talentControls.spec:SetText("Spec: "..f.talentSpec)
     f.talentControls.spec.menuIcon:SetTexture(f.talentSpec==1 and Q.menuIcons.primary or Q.menuIcons.secondary)
@@ -212,14 +224,14 @@ function Q.TalentRows(f)
                 tip="Source: "..build.source,action=function() f.talentBuild=id; f.offset=0 end}
         end
     else
-        local level=p.level or f.talentLevel or math.min(60,Q.playerLevel())
+        local level=p.level or f.talentLevel or info.ctx.level or math.min(60,Q.playerLevel())
         local ranks,totals=Q.TalentAllocation(p,level,legacy)
         local points=totals[1]+totals[2]+totals[3]
         if not f.talentControls.level:HasFocus() then f.talentControls.level:SetText(tostring(level)) end
         rows[#rows+1]={title=p.build.name,icon=Q.BuildIcon(p),status="Level "..level,
             detail=("%d %s • %s"):format(points,points==1 and "point" or "points",table.concat(totals," / ")),
             tip=p.build.source}
-        if not info.ctx.foreign and followed==p and f.talentSpec==active then
+        if not info.ctx.foreign and following and f.talentSpec==active then
             rows[#rows+1]={title=advice.state=="respec" and "|cffff8877Respec needed|r" or advice.state=="undo" and "|cffffd46dUndo pending changes|r" or "Live guidance",
                 icon=advice.next and Q.TalentIcon(p,advice.next) or Q.BuildIcon(p),status=advice.state,detail=advice.message,tip=advice.message}
         end

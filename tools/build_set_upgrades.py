@@ -2,8 +2,10 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
+import re
 from pathlib import Path
-from build_set_catalog import ROOT, CACHE, OUT, LuaRuntime, lua, read_questie, name_of
+from build_set_catalog import ROOT, CACHE, CURRENT, OUT, LuaRuntime, lua, read_questie, name_of
+from set_item_database import read_items
 
 PROF = {164:"Blacksmithing", 165:"Leatherworking", 171:"Alchemy", 197:"Tailoring",
         202:"Engineering", 333:"Enchanting", 755:"Jewelcrafting"}
@@ -18,7 +20,7 @@ LIBRAM = {4484:[11737,1,11754,1,11951,4,11567,4], 4481:[11733,1,11754,1,11952,4,
           4482:[11734,1,11754,1,11564,4,11753,1],4463:[11732,1,11754,1,11752,1,8424,1]}
 
 def read(table):
-    files = list(CACHE.glob(f"{table}-71037.csv")) or list(
+    files = list(CURRENT.glob(f"{table}.csv")) or list(CACHE.glob(f"{table}-71037.csv")) or list(
         (ROOT/"work/profession-profit-reference").glob(f"{table}-1.60.1.71037.csv"))
     with files[0].open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
@@ -194,6 +196,17 @@ def build(folder):
         f.write("B.enchants = {\n"+"".join(lua(row)+",\n" for row in upgrades)+"}\n")
         speed={i:int(sparse[i]["ItemDelay"])/1000 for i in items if i in sparse and int(sparse[i]["ItemDelay"])>0}
         binding={i:int(sparse[i]["Bonding"]) for i in set(items)|used|material_ids if i in sparse}
+        tooltips,sim=read_items(CURRENT)
+        for i in items.keys()-sparse.keys():
+            if i in tooltips:
+                row=tooltips[i]
+                binding[i]=row[8]
+                for part in row[9]:
+                    match=re.fullmatch(r"Speed (\d+(?:\.\d+)?)",part[2] or "") if len(part)>2 else None
+                    if match:
+                        speed[i]=float(match[1])
+            if i not in speed and sim.get(i,{}).get("weaponSpeed"):
+                speed[i]=sim[i]["weaponSpeed"]
         for key,rows in [("recipes",recipes),("materialNames",names),("materialRoutes",material_routes),
                          ("basePrices",prices),("honorCosts",pvp),("itemSpeed",speed),("binding",binding)]:
             f.write("B."+key+" = {\n")

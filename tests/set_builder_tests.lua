@@ -5,16 +5,32 @@ local function check(ok,reason)
 end
 local function context(class,level,side)
     return {class=class,bit=B.classBits[class],level=level,faction=side or "A",race=side=="H" and 2 or 1,
-        dual=level>=20 and (class=="ROGUE" or class=="WARRIOR" or class=="HUNTER")}
+        dual=(level>=10 and class=="ROGUE") or (level>=20 and (class=="WARRIOR" or class=="HUNTER"))}
 end
 
 for _,item in ipairs(B.items) do
     check(not ids[item.id] and item.level<=60 and item.level>=1 and item.name~="","invalid catalog item")
     ids[item.id]=item
+    if item.roll then check(#B.rolls[item.roll]>0,"empty suffix table for "..item.name) end
+    if item.cls==2 and not item.review then check(item.stats.dps and B.itemSpeed[item.id],"missing base damage on "..item.name) end
     for _,id in ipairs(item.sources) do check(B.sources[id] and #B.sources[id].label>5,"missing source") end
 end
 check(ids[270227] and ids[279899] and ids[274445],"missing Forever gear")
-check(not ids[288930] and not ids[22589] and not ids[21210] and not ids[273939],"out-of-phase equipment")
+check(not ids[288930] and not ids[22589] and not ids[21210],"out-of-phase equipment")
+check(ids[880] and ids[809] and ids[13968] and ids[11684],"missing sourced equipment")
+check(ids[273939].classes==64 and ids[273939].limit==708,"current Shaman raid craft")
+check(ids[280904].classes==1 and ids[280904].setID==2102 and ids[280904].stats.str==29,"Warrior tier token")
+check(B.sources[ids[278209].sources[1]].label:find("Hyjal Summit") and ids[278209].stats.power==94,"Hyjal raid drop")
+local review=B.rankItems(context("MAGE",19),B.profiles.MAGE[1],"PvP")
+local autoHead=B.buildSet(review,{})[1]
+check(ids[281685].review and (not autoHead or not autoHead.item.review),"unverified helm cannot win automatically")
+local pinned,locks=B.buildSet(review,{[1]=281685})
+check(locks[1] and pinned[1].item.id==281685,"manual selection of an unverified helm")
+for _,query in ipairs({"281685","  restored CLOTH helm "}) do
+    local choices=B.browseOptions(review,1,{},1,nil,query)
+    check(choices[1] and choices[1].item.id==281685,"find a manual item by name or ID")
+end
+check(not B.browseOptions(review,1,{},1,nil,"%[")[1],"literal search")
 local paladin=context("PALADIN",60)
 check(not B.canWear(ids[10503],paladin),"untrained profession")
 paladin.skills[ids[10503].skill]=300
@@ -48,19 +64,24 @@ lists[5][1].sources={quest,both}
 set=B.buildSet(lists,{})
 check(set[5].source==both,"alternate eligible acquisition route")
 
--- Every spec and both purposes at skill unlocks, mid-bracket levels and cap.
+-- Exercise every level, profile and activity against the shipped item tables.
 local plans=0
 for class,profiles in pairs(B.profiles) do
-    for _,profile in ipairs(profiles) do
-        for _,level in ipairs({1,10,19,20,30,39,40,51,59,60}) do
+    for profileID,profile in ipairs(profiles) do
+        for level=1,60 do
             for _,mode in ipairs({"PvE","PvP"}) do
                 local ctx=context(class,level,level%2==0 and "H" or "A")
+                ctx.legacy=level%6
+                local rec=B.recommendation(class,level,mode,profileID,ctx.legacy)
+                check(rec and rec.profileID==profileID and rec.plan.level==level,"incorrect automatic spec")
+                ctx.statTalents=B.statTalentRanks(rec)
                 local ranked=B.rankItems(ctx,profile,mode)
                 local outfit,locks=B.buildSet(ranked,{})
                 local limits = {}
                 check(outfit[16]~=nil,"no main-hand option for "..class.." at "..level)
                 for slot,pick in pairs(outfit) do
-                    check(B.canWear(pick.item,ctx) and pick.source.level<=level,"unusable recommended item")
+                    check(not pick.item.review and B.canWear(pick.item,ctx) and pick.source.level<=level,"unusable recommended item")
+                    check(not pick.enchant or B.enchantAllowed(pick.enchant,pick.item,ctx),"illegal cached enchant")
                     check(not pick.source.faction or pick.source.faction==ctx.faction,"unobtainable faction")
                     check(not pick.item.limit or not limits[pick.item.limit],"two unique items")
                     if pick.item.limit then limits[pick.item.limit]=true end
@@ -79,6 +100,8 @@ for class,profiles in pairs(B.profiles) do
         end
     end
 end
+
+check(plans==3600,"expected all 30 profiles through level 60 in both activities")
 
 -- Exercise native entry points, inactive talent reads and persisted user choices.
 local active,groups,level=1,2,39

@@ -35,6 +35,51 @@ class TwinkGuideTests(unittest.TestCase):
                     count+=1
         self.assertEqual(count,144)
 
+    def test_live_progression_every_profile_and_bracket(self):
+        lua,_=runtime()
+        lua.execute("""
+            local class,level,checks
+            UnitClass=function() return "Player",class end
+            UnitLevel=function() return level end
+            B.db={}
+            checks=0
+            local function progress(profile,mode,rank,key)
+                level=key and 19 or 1
+                local first=B.recommendation(class,level,mode,profile,rank,key).plan
+                assert(B.FollowTalentBuild(class,first.build.id,1,false))
+                if key then B.db.talentBuilds[1]={class=class,id=first.build.id,followLevel=false} end
+                local previous=first
+                for n=level,60 do
+                    level=n
+                    local p=B.FollowedTalentPlan(1)
+                    local label=class.." "..profile.." "..mode.." "..rank.." "..level
+                    assert(p and p.profileID==profile and p.mode==mode and p.level==level,label)
+                    assert(#p.sequence==B.talentPoints(level,rank),label)
+                    local ranks,totals={},{0,0,0}
+                    for i,t in ipairs(p.sequence) do
+                        assert(not previous.sequence[i] or previous.sequence[i]==t,label.." lost point "..i)
+                        local tree=t[3]+1
+                        assert(totals[tree]>=t[5] and (not t[6] or (ranks[t[6]] or 0)>=t[7]),label)
+                        ranks[t[1]]=(ranks[t[1]] or 0)+1
+                        assert(ranks[t[1]]<=t[4] and ranks[t[1]]<=p.target[t[1]],label)
+                        totals[tree]=totals[tree]+1
+                    end
+                    previous=p
+                    checks=checks+1
+                end
+            end
+            for cls,profiles in pairs(B.profiles) do
+                class=cls
+                for rank=0,5 do
+                    for id in ipairs(profiles) do
+                        for _,mode in ipairs({"PvE","PvP"}) do progress(id,mode,rank) end
+                    end
+                    for _,preset in ipairs(B.TwinkGuide.classes[cls]) do progress(preset.profile,"PvP",rank,preset.key) end
+                end
+            end
+            assert(checks==21600+144*42)
+        """)
+
     def test_all_presets_keep_equipment_and_quest_restrictions(self):
         for cls,builds in self.b.TwinkGuide.classes.items():
             for _,preset in builds.items():
@@ -122,7 +167,24 @@ class TwinkGuideTests(unittest.TestCase):
             B.db.talentedRank=5
             assert(B.FollowedTalentPlan(1).build.id=="twink19/armor/5")
             UnitLevel=function() return 20 end
-            assert(B.FollowedTalentPlan(1).level==19)
+            local grown=B.FollowedTalentPlan(1)
+            assert(grown.level==20 and #grown.sequence==16 and grown.profileID==4 and grown.mode=="PvP")
+            assert(not B.db.groups[1].target,"the outgrown level 19 target should be live")
+            f.wizard.setStep(2)
+            local button=f.wizard.level.buttons[35]
+            button:GetScript("OnClick")(button)
+            f.wizard.setStep(3)
+            local guide=f.wizard.talents
+            assert(guide.talentBuild=="recommendation" and guide.talentControls.level:GetText()=="35")
+            assert(f.planInfo.recommendation.points==31 and not f.planInfo.ctx.guide19)
+            assert(B.FollowedTalentPlan(1).level==20,"preview must not rewrite the live guide")
+            f.wizard.level.current:GetScript("OnClick")(f.wizard.level.current)
+            f.wizard.setStep(3)
+            assert(guide.talentBuild=="followed" and guide.talentControls.level:GetText()=="20")
+            for _,t in ipairs(grown.data.talents) do
+                assert(f.planInfo.ctx.statTalents[t[2]]==(grown.target[t[1]] or 0))
+            end
+            f.wizard.setStep(4)
             UnitLevel=function() return 19 end
             picker.buttons[2]:GetScript("OnClick")(picker.buttons[2])
             assert(not f.planInfo.ctx.guide19)
