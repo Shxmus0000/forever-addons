@@ -171,6 +171,7 @@ function Q.FollowedTalentPlan(spec)
                     -- A different saved set or a newly selected preview stays put.
                     local pref=Q.db.groups and Q.db.groups[spec]
                     if pref and pref.target==plan.level and pref.mode==plan.mode
+                        and pref.custom~=table.concat({saved.class,plan.profileID,plan.mode,plan.level},"/")
                         and (not pref.override or pref.override==plan.profileID)
                         and (not plan.guide19 or pref.guide19==plan.guide19) then
                         pref.target=nil

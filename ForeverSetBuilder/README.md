@@ -1,5 +1,13 @@
 # Forever Set Builder
 
+Open **/fsb custom** or choose **Build a custom set** in Setup. Pick your class, build, PvE or PvP, then a level from 1 to 60. If you want to plan around a profession, select it before clicking the level.
+
+Each slot starts empty. Pick a recommended item or search by name or item ID. The item score includes its suggested enchant. Choose an enchant or **No enchant** to add the item. If there are no eligible enchants, click **Keep item**. Your set score and stats reflect the pieces and enchants you actually chose.
+
+Use **Skip slot**, **Back** or the slot list to move around. **Edit enchant** changes the enchant on a selected piece. **Clear slot** removes a pick. **Review set** lets you check a partial or complete set before applying it. Choose **Use set** to activate it or **Use & save as…** to activate it and open Saved sets, where you can name it and click **Save current set**. Cancel discards the draft.
+
+On the gear page, **Edit set** resumes at the selected slot. **Auto set** switches back to automatic recommendations and your previous pins for that build. Save a named copy before switching if you want to load your custom set later.
+
 Choose a class, activity and level, then select a role or keep **Recommended build**. Automatic talent and gear plans cover levels 1–60 for all nine classes and 30 roles. Choose **Use character level** to keep the planner current. To look up a particular piece, select its slot, choose **Browse all items** and enter part of its name or its item ID. Clear the search with Escape.
 
 For Mocha's level-19 PvP builds, choose **level 19**, **PvP**, then open the specialization menu and select a **19 •** preset. There are 24 presets across all nine classes, including flag-carrying, healing and damage variants. Druid offers **Flag carrier: shifting** and **Flag carrier: armour**. The presets use the guide's gear, exact named random suffixes, permanent enchants and separate 10- or 15-point talent allocations; select your actual Talented rank. Intermediate ranks use a legal partial allocation of the 15-point target. Existing automatic plans and manual role selections remain available.

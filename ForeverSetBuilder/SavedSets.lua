@@ -34,11 +34,12 @@ local function plannerGroups(groups)
     local result={}
     for group,pref in pairs(groups or {}) do
         result[group]={mode=pref.mode,target=pref.target,override=pref.override,legacy=pref.legacy,guide19=pref.guide19,
-            professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
+            custom=pref.custom,professionIndex=pref.professionIndex,filters=copyTree(pref.filters),sets=copyTree(pref.sets or {})}
         for key,state in pairs(pref.plans or {}) do
-            if state.ammoID or (type(state.stock)=="table" and next(state.stock)) then
+            if state.custom or state.ammoID or (type(state.stock)=="table" and next(state.stock)) then
                 result[group].plans=result[group].plans or {}
-                result[group].plans[key]={ammoID=state.ammoID,stock=B.copyStock(state.stock)}
+                result[group].plans[key]={ammoID=state.ammoID,stock=B.copyStock(state.stock),custom=state.custom,
+                    enchants=state.custom and copyTree(state.enchants) or nil}
             end
         end
     end
@@ -156,6 +157,7 @@ function B.snapshotSet(info,name)
     local snap={name=name,owner=info.ctx.owner,class=info.ctx.class,character=snapshotCharacter(info.ctx),level=info.ctx.level,role=info.profile[1],mode=info.mode,pieces={},purchases={}}
     snap.profileID,snap.group,snap.professionIndex,snap.legacy=info.profileID,info.group,info.professionIndex,info.legacy
     snap.guide19=info.guide19
+    snap.custom=info.state.custom
     snap.filter,snap.buyFinished,snap.useOwned=info.ctx.filter,info.state.buyFinished,info.state.useOwned
     snap.ammoID=info.state.ammoID
     snap.stock,snap.stockForeign,snap.stockReserved=B.copyStock(info.state.stock),info.ctx.foreign,{}
@@ -182,7 +184,8 @@ function B.snapshotSet(info,name)
         local suffix=row.roll and row.roll.name and " "..row.roll.name or ""
         local id=row.item.id
         if info.state.done[entry.gearKey] then acquired[id]=(acquired[id] or 0)+1 end
-        if entry.enchant then snap.enchants[entry.gearKey]=entry.enchant.spell end
+        if entry.enchant then snap.enchants[entry.gearKey]=entry.enchant.spell
+        elseif snap.custom then snap.enchants[entry.gearKey]=0 end
         snap.pieces[#snap.pieces+1]={slot=entry.slot,id=id,title=entry.title,icon=row.item.icon,
             itemName=B.gearItemName(row),bonusID=row.roll and row.roll.bonusID,acquired=info.state.done[entry.gearKey],
             detail=(entry.enchant and entry.enchant.name.." • " or "")..row.source.label}
@@ -239,8 +242,9 @@ end
 
 -- Draft orders survive re-opening a class preview. A named set owns its order after saving.
 local function draftKey(info)
-    return table.concat({info.ctx.class,info.group,info.profile[1],info.mode,
+    local key=table.concat({info.ctx.class,info.group,info.profile[1],info.mode,
         info.ctx.planning and info.ctx.level or "current",info.ctx.owner or "",info.state.stockOrigin or ""},"/")
+    return info.state.custom and key.."/custom" or key
 end
 
 local function draftOrders()
@@ -509,7 +513,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         local record=entries[index]
         local own=record and record.localIndex~=nil
         f.title:SetText(s and (s.name..(record.owner and " • "..record.owner or "")) or "No saved sets for this class")
-        f.subtitle:SetText(s and ("Level %d • %s • %s"):format(s.level,s.role,s.mode) or "Save the currently planned gear and enchants above.")
+        f.subtitle:SetText(s and ("%sLevel %d • %s • %s"):format(s.custom and "Custom • " or "",s.level,s.role,s.mode) or "Save the currently planned gear and enchants above.")
         f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#entries)
         f.list:SetEnabled(own and (s.listed or next(s.purchases) or B.hasStockPurchases(s.stock)) and true or false)
         f.list:SetText(s and s.listed and "Remove from shopping list" or "Add to shopping list")

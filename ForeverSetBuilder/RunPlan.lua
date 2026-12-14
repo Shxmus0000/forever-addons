@@ -15,6 +15,7 @@ function B.gearKey(slot,row)
 end
 
 function B.plannedEnchant(row,selected,options)
+    if selected==0 then return end
     if selected then
         for _,option in ipairs(options) do
             if option.enchant.spell==selected then return option.enchant end
@@ -166,7 +167,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                     product(item.id,1,suffix~="" and suffix or nil,item.name,row.roll and row.roll.bonusID)
                 end
             end
-            local options=B.enchantOptions(item,slot,ctx,profile,mode)
+            local options=B.enchantOptions(item,slot,ctx,profile,mode,nil,state.custom)
             local enchant=B.plannedEnchant(row,state.enchants[gearKey],options)
             local entry={gearKey=gearKey,icon=item.icon,id=item.id,slot=slot,title=B.slotName[slot].." • "..item.name..suffix,options=options}
             if enchant then
@@ -187,7 +188,7 @@ function B.runPlan(set,ctx,profile,mode,state)
                             "Crafter's fee / tip per application. Enter 0 for a free service.","service")
                     end
                 end
-            else entry.detail="No scored permanent enchant in the catalogue qualifies for this item." end
+            else entry.detail=state.custom and "No enchant selected." or "No scored permanent enchant in the catalogue qualifies for this item." end
             plan.enchants[#plan.enchants+1]=entry
         end
     end

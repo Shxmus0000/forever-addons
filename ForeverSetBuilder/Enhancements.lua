@@ -9,14 +9,14 @@ function B.enchantAllowed(enchant,item,ctx)
         and (not enchant.skill or B.skillRank(ctx,enchant.skill)>=(enchant.rank or 1))
 end
 
-function B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights)
+function B.enchantOptions(item,slot,ctx,profile,mode,equipmentWeights,includeUnscored)
     if item.cls==11 then return {} end
     local w=equipmentWeights or B.equipmentWeights(item,slot,profile,B.scoreWeights(profile,mode,ctx.level,ctx),ctx.level,ctx.class)
     local options={}
     for _,e in ipairs(B.enchants) do
         if B.enchantAllowed(e,item,ctx) then
             local score=B.scoreStats(e.stats,w)
-            if score>0 then options[#options+1]={enchant=e,score=score} end
+            if score>0 or includeUnscored then options[#options+1]={enchant=e,score=score} end
         end
     end
     table.sort(options,function(a,b)

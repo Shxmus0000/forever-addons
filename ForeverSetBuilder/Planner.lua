@@ -150,7 +150,7 @@ function B.planItemScore(item,slot,ctx,profile,weights,mode,roll,enchants)
     return score+bonus,breakdown,enchant
 end
 
-function B.rankItems(ctx, profile, mode, weights)
+function B.rankItems(ctx, profile, mode, weights, custom)
     weights=weights or B.scoreWeights(profile,mode,ctx.level,ctx)
     local lists, completed, rolls, enchants = {},{},{},{}
     local browseOnly={}
@@ -160,7 +160,10 @@ function B.rankItems(ctx, profile, mode, weights)
         if sources and #sources>0 then
             local roll=B.bestRoll(item,weights,rolls)
             for _,slot in ipairs(B.inventorySlots[item.slot]) do
-                if B.usableInSlot(item,slot,ctx,profile) then
+                local preferred=B.usableInSlot(item,slot,ctx,profile)
+                -- A role's preferred weapon style is not an equipment restriction.
+                -- Keep other legal choices in custom search, respecting dual wield.
+                if preferred or (custom and (slot~=17 or item.cls~=2 or ctx.dual)) then
                     local selectedRoll=roll
                     if ctx.guide19 then selectedRoll=B.twinkRoll(ctx,slot,item,roll) end
                     local score,breakdown,enchant=B.planItemScore(item,slot,ctx,profile,weights,mode,selectedRoll,enchants)
@@ -171,7 +174,7 @@ function B.rankItems(ctx, profile, mode, weights)
                         breakdown.enchant=bonus
                     end
                     -- Keep uncertain acquisitions out of automatic picks and set-bonus searches.
-                    local manual=item.review or (score<=0 and not item.effect and not item.setID)
+                    local manual=not preferred or item.review or (score<=0 and not item.effect and not item.setID)
                     local list=manual and browseOnly[slot] or lists[slot]
                     list[#list+1]={item=item,score=score,sources=sources,roll=selectedRoll,enchant=enchant,breakdown=breakdown}
                 end
@@ -208,15 +211,16 @@ local function weapons(lists,set)
     set[16],set[17]=main,off or fixedOff
 end
 
+local function pinnedRow(lists,slot,set,id)
+    return first(lists[slot],slot,set,id) or
+        (lists.browseOnly and first(lists.browseOnly[slot],slot,set,id))
+end
+
 function B.buildSet(lists,pins,individualOnly)
     local set,locked = {},{}
-    local function pinned(slot)
-        return first(lists[slot],slot,set,pins[slot]) or
-            (lists.browseOnly and first(lists.browseOnly[slot],slot,set,pins[slot]))
-    end
     for _,slot in ipairs(B.slots) do
         if slot~=B.ammoBagSlot and pins[slot] then
-            set[slot]=pinned(slot)
+            set[slot]=pinnedRow(lists,slot,set,pins[slot])
             locked[slot]=set[slot]
         end
     end
@@ -227,9 +231,37 @@ function B.buildSet(lists,pins,individualOnly)
     end
     if not individualOnly and lists.context and B.optimizeSet then set=B.optimizeSet(lists,set,locked) end
     local bag=B.ammoBagSlot
-    if pins[bag] then locked[bag]=pinned(bag) end
+    if pins[bag] then locked[bag]=pinnedRow(lists,bag,set,pins[bag]) end
     set[bag]=locked[bag] or first(lists[bag],bag,set)
     return set,locked
+end
+
+-- Custom outfits contain only explicit choices. Keep the original ranking rows
+-- intact so a second copy of an item can carry a different enchant.
+function B.selectedOutfit(lists,pins,state)
+    if not state.custom then return B.buildSet(lists,pins) end
+    local set,context={},lists.context
+    for _,slot in ipairs(B.slots) do
+        local row=pins[slot] and pinnedRow(lists,slot,set,pins[slot])
+        if row then
+            local spell=state.enchants and state.enchants[B.gearKey(slot,row)]
+            local bonus=0
+            row.enchant=nil
+            if spell and spell~=0 then
+                local options=B.enchantOptions(row.item,slot,context.ctx,context.profile,context.mode,row.breakdown.weights,true)
+                for _,option in ipairs(options) do
+                    if option.enchant.spell==spell then row.enchant,bonus=option.enchant,option.score; break end
+                end
+            end
+            local detail={}
+            for k,v in pairs(row.breakdown) do detail[k]=v end
+            row.score=row.score-(detail.enchant or 0)+bonus
+            detail.enchant=bonus
+            row.breakdown=detail
+            set[slot]=row
+        end
+    end
+    return set,set
 end
 
 B.routeFor=routeFor

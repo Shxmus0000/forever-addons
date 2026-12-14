@@ -247,7 +247,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 if option.enchant.spell==entry.enchant.spell then index=n%#entry.options+1 end
             end
             f.info.state.enchants[entry.gearKey]=entry.options[index].enchant.spell
-            render()
+            if f.info.state.custom then B.refreshAcquiredGear() else render() end
         end)
         r.price=CreateFrame("EditBox",nil,r,"InputBoxTemplate")
         r.price:SetPoint("TOPLEFT",r,"TOPLEFT",577,-36)
