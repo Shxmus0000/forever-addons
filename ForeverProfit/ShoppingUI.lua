@@ -8,6 +8,7 @@ end
 
 local function keyFor(kind, data)
     if kind == "sets" then return "set:" .. data.key end
+    if data.browserKey then return "browser:" .. data.browserKey end
     if kind == "recipes" then return "recipe:" .. data.owner .. ":" .. data.recipe.id end
     return (kind == "intermediate" and "intermediate:" or "material:") .. data.itemID
 end
@@ -40,6 +41,15 @@ local function selectedItems(entry)
     return ids
 end
 
+function FP.ShoppingRecipeMaterials(plan)
+    local lines = {}
+    for _, reagent in ipairs(plan.recipe.reagents or {}) do
+        local quantity = reagent.quantity * plan.crafts
+        lines[#lines + 1] = FP.ItemLabel(reagent.itemID, quantity .. "x " .. FP.ItemName(reagent.itemID))
+    end
+    return table.concat(lines, "\n")
+end
+
 function FP.RenderShoppingSelection(f)
     local entry = f.byKey[f.selected]
     f.selection = entry
@@ -59,12 +69,13 @@ function FP.RenderShoppingSelection(f)
     elseif entry.kind == "recipes" then
         local plan, recipe = entry.data, entry.data.recipe
         f.detailIcon:SetTexture(FP.RecipeIcon(recipe)); f.detailTitle:SetText(recipe.name)
-        lines = {"Crafter: " .. FP.CrafterName(plan.owner),
-            "Crafts: " .. FP.ColorText(plan.crafts, "price"),
-            "Output: " .. FP.ColorText(plan.crafts * (recipe.outputCount or 1), "price"), "", FP.ColorText("Materials for these crafts", "heading")}
-        for _, reagent in ipairs(recipe.reagents or {}) do
-            lines[#lines + 1] = FP.ItemLabel(reagent.itemID, reagent.quantity * plan.crafts .. "x " .. FP.ItemName(reagent.itemID))
+        lines = {plan.browserKey and "Recipe Browser · Materials only" or "Crafter: " .. FP.CrafterName(plan.owner),
+            "Crafts: " .. FP.ColorText(plan.crafts, "price")}
+        if not plan.browserKey then
+            lines[#lines + 1] = "Output: " .. FP.ColorText(plan.crafts * (recipe.outputCount or 1), "price")
         end
+        lines[#lines + 1] = "\n" .. FP.ColorText("Materials for these crafts", "heading")
+        lines[#lines + 1] = FP.ShoppingRecipeMaterials(plan)
     else
         local row = entry.data
         f.detailIcon:SetTexture(FP.ItemIcon(row.itemID)); f.detailTitle:SetText(FP.ItemName(row.itemID))
@@ -87,9 +98,11 @@ function FP.RenderShoppingSelection(f)
         if row.stored > 0 or (row.incoming or 0) > 0 then lines[#lines + 1] = "\n" .. FP.StockDescription(row.itemID) end
     end
     local browserQuantity = entry and not entry.header and entry.data.browserQuantity
-    f.clearBrowser:SetShown(browserQuantity ~= nil)
-    f.detailScroll:SetHeight(browserQuantity and 208 or 240)
+    local loose = browserQuantity and FP.db.browserMaterials[entry.data.itemID]
+    f.clearBrowser:SetShown(loose ~= nil)
+    f.detailScroll:SetHeight(loose and 208 or 240)
     if browserQuantity then lines[#lines + 1] = "Recipe Browser requests: " .. browserQuantity end
+    if loose then lines[#lines + 1] = "Ungrouped materials: " .. loose end
     local setRow=entry and entry.kind=="sets"
     if not setRow then lines[#lines + 1] = "\n" .. FP.ColorText(f.craftState.message, "muted") end
     f.detailText:SetText(table.concat(lines, "\n"))
@@ -103,11 +116,16 @@ function FP.RenderShoppingSelection(f)
         return
     end
     f.prices:SetText("Edit prices")
+    f.prices:SetEnabled(#selectedItems(entry) > 0)
+    if recipe and entry.data.browserKey then
+        f.find:SetText("Remove recipe")
+        f.find:SetEnabled(true)
+        return
+    end
     f.find:SetText(recipe and "Open recipe" or "Find on AH")
     f.find:SetEnabled(entry ~= nil and (recipe and entry.data.owner == FP.CharacterKey() and
         FP.IsRecipeAvailable(entry.data.recipe) and not FP.Call(InCombatLockdown) or
         not recipe and FP.ahOpen and not busy() and entry.data.missing > 0))
-    f.prices:SetEnabled(#selectedItems(entry) > 0)
 end
 
 local function rowFrame(f)
@@ -121,13 +139,13 @@ local function rowFrame(f)
     row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     row.check:SetPoint("TOPLEFT", 294, -1); row.check:SetSize(18, 18); row.check:EnableMouse(false)
     row.minus = FP.Button(row, "-", 294, -5, 20, function()
-        local plan = row.entry.data; FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, -1)
+        FP.ChangeShoppingRecipe(row.entry.data, -1)
     end)
     row.plus = FP.Button(row, "+", 358, -5, 20, function()
-        local plan = row.entry.data; FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, 1)
+        FP.ChangeShoppingRecipe(row.entry.data, 1)
     end)
     row.remove = FP.Button(row, "x", 388, -5, 20, function()
-        local plan = row.entry.data; FP.PlanTable(plan.owner)[plan.recipe.id] = nil; FP.Refresh()
+        FP.ChangeShoppingRecipe(row.entry.data)
     end)
     for _, button in ipairs({row.minus, row.plus, row.remove}) do button:SetHeight(20) end
     row:SetScript("OnClick", function()
@@ -162,11 +180,14 @@ function FP.RenderShoppingRows(f, offset)
             row.entry, row.data = entry, entry.data
             row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -entry.top); row:SetSize(LIST_WIDTH, entry.height); row:Show()
             local recipe = entry.kind == "recipes" and not entry.header
-            row.icon:SetShown(not entry.header); row.state:SetShown(not entry.header and not recipe)
+            local browser = recipe and entry.data.browserKey ~= nil
+            row.icon:SetShown(not entry.header)
+            row.state:SetShown(not entry.header and (not recipe or browser))
             row.quantities:SetShown(not entry.header)
             row.check:SetShown(entry.kind == "covered" and not entry.header); row.check:SetChecked(entry.kind == "covered")
             for _, button in ipairs({row.minus, row.plus, row.remove}) do button:SetShown(recipe) end
-            row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", entry.header and 7 or 36, entry.header and -4 or recipe and -8 or -1)
+            local nameY = entry.header and -4 or recipe and not browser and -8 or -1
+            row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT", entry.header and 7 or 36, nameY)
             row.name:SetWidth(entry.header and 400 or 254)
             row.quantities:ClearAllPoints(); row.quantities:SetPoint("TOPLEFT", 316, -8)
             row.quantities:SetWidth(recipe and 34 or 94); row.quantities:SetJustifyH(recipe and "CENTER" or "RIGHT")
@@ -180,6 +201,8 @@ function FP.RenderShoppingRows(f, offset)
                 if recipe then
                     row.recipeID, row.owner = data.recipe.id, data.owner
                     row.name:SetText(data.recipe.name); row.icon:SetTexture(FP.RecipeIcon(data.recipe))
+                    if browser then row.state:SetText("Recipe Browser · Materials only") end
+                    row.plus:SetEnabled(data.crafts < 1000)
                     row.quantities:SetText(FP.ColorText(data.crafts, "heading")); f.planRows[#f.planRows + 1] = row
                 elseif entry.kind=="sets" then
                     row.name:SetText(data.title); row.icon:SetTexture(data.icon or FP.ItemIcon(data.id))
@@ -215,7 +238,7 @@ function FP.LayoutShoppingList(f)
     end
     if not f.byKey[f.selected] then
         local data = f.groups[3].rows[1] or f.groups[4].rows[1]
-        f.selected = data and keyFor("needed", data) or (f.groups[5].rows[1] and keyFor("sets",f.groups[5].rows[1])) or (f.list.recipes[1] and keyFor("recipes", f.list.recipes[1]))
+        f.selected = data and keyFor("needed", data) or (f.groups[5].rows[1] and keyFor("sets",f.groups[5].rows[1])) or (f.groups[1].rows[1] and keyFor("recipes", f.groups[1].rows[1]))
     end
     f.content:SetHeight(math.max(LIST_HEIGHT, y))
     f.scroll:SetVerticalScroll(math.min(f.scroll:GetVerticalScroll(), math.max(0, y - LIST_HEIGHT)))
@@ -245,7 +268,7 @@ function FP.CreateShoppingPanel(parent, embedded)
     f.detailScroll:SetPoint("TOPLEFT", 466, -143); f.detailScroll:SetSize(280, 240)
     f.detailContent = CreateFrame("Frame", nil, f.detailScroll); f.detailContent:SetSize(280, 240); f.detailScroll:SetScrollChild(f.detailContent)
     f.detailText = FP.Label(f.detailContent, "", 0, 0, 277); f.detailText:SetSpacing(3)
-    f.clearBrowser = FP.Button(f, "Clear browser request", 466, -362, 200, function()
+    f.clearBrowser = FP.Button(f, "Clear ungrouped request", 466, -362, 200, function()
         local row = f.selection and f.selection.data
         if row and row.browserQuantity then
             FP.db.browserMaterials[row.itemID] = nil
@@ -256,6 +279,7 @@ function FP.CreateShoppingPanel(parent, embedded)
         local entry = f.selection
         if not entry then return end
         if entry.kind=="sets" then FP.FindSetPurchase(entry.data.key); return end
+        if entry.data.browserKey then FP.ChangeShoppingRecipe(entry.data); return end
         if entry.kind == "recipes" then FP.SelectQueuedRecipe(entry.data.recipe) else FP.FindShoppingItem(entry.data.itemID) end
     end)
     f.prices = FP.Button(f, "Edit prices", 623, -396, 145, function()

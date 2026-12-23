@@ -420,7 +420,17 @@ ForeverProfitPlansAPI.AddShoppingMaterials = function(needs) submitted = needs; 
 C_TradeSkillUI.GetRecipeSchematic = function() return live end
 Click(page.rows[1]); page.crafts:SetText("3")
 Click(page.materialRows[2]); Click(page.add)
-assert(submitted[12811] == 9 and not submitted[14344] and not submitted[99] and page.status:GetText():find("3"))
+assert(submitted[12811] == 9 and not submitted[14344] and not submitted[99] and page.status:GetText():find("Update"))
+submitted = nil
+ForeverProfitPlansAPI.AddShoppingRecipe = function(recipe, count, totals)
+    assert(recipe.id == crusader.id and recipe.name == crusader.name and recipe.icon == 220034)
+    assert(not recipe.outputID and count == 3 and totals[12811] == 9 and not totals[14344] and not totals[99])
+    assert(not submitted, "sent loose materials as well as a recipe")
+    submitted = recipe
+    return true
+end
+Click(page.add)
+assert(submitted.id == crusader.id and page.status:GetText():find("3"))
 submitted=nil; page.crafts:SetText("0"); Click(page.add); assert(not submitted)
 page.crafts:SetText("1")
 C_TradeSkillUI.GetRecipeSchematic = function() return nil end

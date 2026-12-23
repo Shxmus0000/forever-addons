@@ -75,6 +75,22 @@ function B.ShoppingMaterials(slots, choices, crafts)
     return needs
 end
 
+function B.AddToShopping(recipe, slots, choices, crafts)
+    local api = ForeverProfitPlansAPI
+    local totals, reason = B.ShoppingMaterials(slots, choices, crafts)
+    if not totals then return false, reason end
+    if api and api.AddShoppingRecipe then
+        return api.AddShoppingRecipe({
+            id = recipe.id, name = recipe.name, icon = C_Spell.GetSpellTexture(recipe.id),
+            outputID = recipe.output > 0 and recipe.output or nil,
+        }, crafts, totals)
+    end
+    if api and api.AddShoppingMaterials and api.AddShoppingMaterials(totals) then
+        return true, "Added loose materials. Update Forever Profit to group by recipe."
+    end
+    return false
+end
+
 -- Read the game's schematic when available, including reagent choices. The
 -- bundled spell data is also available with no active trade-skill source.
 local function recipeSchematic(recipe)

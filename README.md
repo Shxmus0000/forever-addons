@@ -1,8 +1,8 @@
-# Forever Profit 0.59.2
+# Forever Profit 0.60.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
-With **Forever Profession Browser**, select a recipe, set **Crafts** and click **Add to shopping** to request its required ingredients. The Shopping tab combines these quantities with existing plans and shows how many you still need to buy. Select an ingredient and click **Clear browser request** to remove its browser quantity.
+With **Forever Profession Browser 1.7.0** or later, choose **Add to shopping** to put the recipe under **Shopping → Recipes**. Select its row to see the ingredients. Use **+** or **−** to change the craft count, or **×** to remove the whole request. Shopping recalculates shared ingredients and deducts owned stock and incoming purchases. Browser requests cover materials only, even for recipes you have yet to learn. For older requests saved without a recipe, select the material and click **Clear ungrouped request**.
 
 With **Forever Profession Plans** enabled, open **Skill plans** in the main window or choose **Professions → Skill plan**. Set a target and select **Generate plan** to see the craft order and material costs from your current skill. Use `/fprofit plans` or `/fprofit planning` to open the companion directly. Use `/profplans Leatherworking 225` to open a specific target.
 

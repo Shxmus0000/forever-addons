@@ -31,6 +31,23 @@ test('profession shopping Find uses current shared quantity at click time',funct
     near(id,720);near(quantity,4);FP.FindOnAH=old
 end)
 
+test('profession shopping edits the chosen browser request independently of the learned plan',function()
+    assert(ForeverProfitPlansAPI.AddShoppingRecipe({id=71,name=recipe.name,outputID=710},1,{[720]=5,[730]=2}))
+    local controls={}
+    for _, button in ipairs(panel.buttonPool) do
+        if button:IsShown() then controls[button:GetText()]=button end
+    end
+    local detail=''
+    for _, label in ipairs(panel.textPool) do
+        if label:IsShown() then detail=detail..label:GetText() end
+    end
+    assert(detail:find('Recipe Browser',1,true) and detail:find('5x Leather',1,true))
+    Click(controls['+']);near(FP.BuildShoppingList().byID[720].needed,20)
+    Click(controls['-']);near(FP.BuildShoppingList().byID[720].needed,15)
+    Click(controls.Remove);near(FP.BuildShoppingList().byID[720].needed,10)
+    near(FP.db.plan[71],2);assert(not next(FP.db.browserRecipes))
+end)
+
 test('profession profit checks filter this profession and add planned crafts in place',function()
     Click(panel.tabs[4]);assert(panel.mode=='checks')
     local text='';for _,label in ipairs(panel.textPool) do if label:IsShown() then text=TextOnly(text..label:GetText()) end end

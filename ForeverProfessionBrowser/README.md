@@ -22,7 +22,9 @@ When Profit lacks a recipe, the browser can supply its ingredient quantities and
 
 **Shift-click** a recipe, its output or an ingredient to fill the auction house search box. Recipes that apply an enchant directly use the recipe name. When the auction house is closed, the most recent Shift-click fills the box the next time you open it during this session. Press **Search** when ready.
 
-With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** to request the required ingredients, even for an unlearned profession. When ingredients are interchangeable, click the one you want. The check mark shows the choice used for pricing and shopping. The initial choice is the first option in the schematic. Optional reagents are excluded. **Shopping list** opens Profit, where owned stock and incoming purchases count toward the request. Use **Find on AH** for the missing quantity or **Clear browser request** on a material to remove its requested quantity.
+With **Forever Profit** enabled, set **Crafts** and choose **Add to shopping** to request the required ingredients, even for an unlearned profession. Click an interchangeable ingredient to choose it for pricing and shopping. The check mark starts on the first option. Optional reagents are excluded.
+
+Open **Shopping list → Recipes** in Forever Profit 0.60.0 or later. Select the recipe to see its materials, use **+** or **−** to adjust crafts, or click **×** to remove the recipe and its share of the materials. Repeated additions with the same ingredients combine. Different ingredient choices get separate rows. Profit counts owned stock and incoming purchases toward the total and offers **Find on AH** for the missing quantity. Older requests saved without a recipe can be cleared on the material with **Clear ungrouped request**.
 
 Choose **Open in crafting page** to switch to Blizzard’s native recipe selection when the client can open that trade skill. Click the overview tab to see your profession ranks, or a learned profession’s tab to return to crafting.
 

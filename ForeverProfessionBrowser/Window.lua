@@ -135,18 +135,16 @@ local function nativeRecipe()
 end
 
 local function addMaterials()
-    local api = ForeverProfitPlansAPI
-    if not selected or not api or not api.AddShoppingMaterials then return end
+    if not selected then return end
     local count = tonumber(panel.crafts:GetText())
-    local needs, reason = B.ShoppingMaterials(panel.slots, panel.choices, count)
-    if not needs then panel.status:SetText(reason); return end
-    if api.AddShoppingMaterials(needs) then
-        panel.status:SetText(("Added materials for %d × %s to shopping."):format(count, selected.name))
-    end
+    local added, message = B.AddToShopping(selected, panel.slots, panel.choices, count)
+    panel.status:SetText(message or (added and ("Added %d × %s to shopping."):format(count, selected.name)
+        or "Forever Profit could not add this recipe."))
 end
 
 local function refreshDetails()
-    local available = ForeverProfitPlansAPI and ForeverProfitPlansAPI.AddShoppingMaterials ~= nil
+    local api = ForeverProfitPlansAPI
+    local available = api and (api.AddShoppingRecipe ~= nil or api.AddShoppingMaterials ~= nil)
     local orders=ForeverCraftOrdersAPI
     local requestable=selected and selected.output>0 and orders and orders.CanRequest(selected.output)
     panel.request:SetShown(not not requestable)

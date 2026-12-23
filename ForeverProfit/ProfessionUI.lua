@@ -438,12 +438,13 @@ local function professionList(panel, data)
         y = y + 38
         text(craft.message)
         if #list.recipes == 0 and not list.hasBrowserMaterials then text("Select a recipe, choose crafts and click Add to shopping.") end
-        for _, plan in ipairs(list.recipes) do
-            local id, owner = plan.recipe.id, plan.owner
-            text(FP.RecipeLabel(plan.recipe) .. " / " .. plan.crafts .. " crafts / " .. FP.CrafterName(owner))
-            button("-", 0, 40, function() FP.ChangeAssignedPlan(owner, id, -1) end)
-            button("+", 48, 40, function() FP.ChangeAssignedPlan(owner, id, 1) end)
-            button("Remove", 100, 112, function() FP.PlanTable(owner)[id] = nil; FP.Refresh() end)
+        for _, plan in ipairs(list.shoppingRecipes) do
+            local source = plan.browserKey and "Recipe Browser · Materials only" or FP.CrafterName(plan.owner)
+            text(FP.RecipeLabel(plan.recipe) .. " / " .. plan.crafts .. " crafts / " .. source)
+            if plan.browserKey then text(FP.ShoppingRecipeMaterials(plan)) end
+            button("-", 0, 40, function() FP.ChangeShoppingRecipe(plan, -1) end)
+            button("+", 48, 40, function() FP.ChangeShoppingRecipe(plan, 1) end, plan.crafts < 1000)
+            button("Remove", 100, 112, function() FP.ChangeShoppingRecipe(plan) end)
             y = y + 34
         end
         text("Missing materials: " .. (list.complete and FP.CostText(list.total) or "Incomplete prices") .. (list.fresh and "" or " / old prices"))

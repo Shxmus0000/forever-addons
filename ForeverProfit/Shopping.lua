@@ -28,8 +28,45 @@ function FP.FindShoppingItem(itemID)
     return false
 end
 
+-- A missing delta removes the whole row. Browser requests can share a recipe
+-- ID with a learned craft, but only the latter belongs to a crafter's plan.
+function FP.ChangeShoppingRecipe(plan, delta)
+    if not plan.browserKey then
+        FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, delta or -plan.crafts)
+        return
+    end
+    local plans = FP.db.browserRecipes
+    if plans[plan.browserKey] ~= plan then return end
+    local crafts = delta and plan.crafts + delta or 0
+    if crafts <= 0 then
+        plans[plan.browserKey] = nil
+    else
+        plan.crafts = math.min(1000, crafts)
+    end
+    FP.Refresh()
+end
+
 function FP.BuildShoppingList()
-    return FP.PlanSources(FP.RequestedCrafts(), true, FP.db.browserMaterials)
+    -- Recompute demand from the remaining rows so shared stock and price tiers
+    -- are allocated once. Browser purchases never create craft or sale steps.
+    local needs = FP.Copy(FP.db.browserMaterials)
+    local browser = {}
+    for _, plan in pairs(FP.db.browserRecipes) do
+        browser[#browser + 1] = plan
+        for _, reagent in ipairs(plan.recipe.reagents) do
+            local id = reagent.itemID
+            needs[id] = (needs[id] or 0) + reagent.quantity * plan.crafts
+        end
+    end
+    table.sort(browser, function(a, b)
+        if a.recipe.name ~= b.recipe.name then return a.recipe.name < b.recipe.name end
+        return a.browserKey < b.browserKey
+    end)
+    local list = FP.PlanSources(FP.RequestedCrafts(), true, needs)
+    list.shoppingRecipes = {}
+    for _, plan in ipairs(list.recipes) do table.insert(list.shoppingRecipes, plan) end
+    for _, plan in ipairs(browser) do table.insert(list.shoppingRecipes, plan) end
+    return list
 end
 
 function FP.ShoppingVendorPurchase(row)
@@ -69,7 +106,7 @@ ForeverProfitSetShopping={
 
 function FP.ShoppingGroups(list)
     local groups = {
-        {key = "recipes", title = "Recipes", rows = list.recipes},
+        {key = "recipes", title = "Recipes", rows = list.shoppingRecipes},
         {key = "intermediate", title = "Intermediate products", rows = {}},
         {key = "needed", title = "Needed", rows = {}},
         {key = "covered", title = "Ready / collect", rows = {}},

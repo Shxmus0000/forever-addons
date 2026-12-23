@@ -7,15 +7,52 @@ local API = {WindowBackground = FP.WindowBackground, DialogHeading = FP.DialogHe
 ForeverProfitPlansAPI = API
 API.AppendPrimaryItemPrices = FP.AppendPrimaryItemPrices
 
--- Browser requests are purchases for this character, including recipes they cannot craft.
-function API.AddShoppingMaterials(needs)
+local function positiveInteger(value)
+    return FP.Positive(value) and value == math.floor(value)
+end
+
+local function validMaterials(needs)
     if not FP.db or type(needs) ~= "table" or not next(needs) then return false end
     for id, quantity in pairs(needs) do
-        if not FP.Positive(id) or id ~= math.floor(id)
-            or not FP.Positive(quantity) or quantity ~= math.floor(quantity) then return false end
+        if not positiveInteger(id) or not positiveInteger(quantity) then return false end
     end
+    return true
+end
+
+-- Older browsers supplied only combined totals, with no recipe identity.
+function API.AddShoppingMaterials(needs)
+    if not validMaterials(needs) then return false end
     local requests = FP.db.browserMaterials
     for id, quantity in pairs(needs) do requests[id] = (requests[id] or 0) + quantity end
+    FP.Refresh()
+    return true
+end
+
+function API.AddShoppingRecipe(recipe, crafts, totals)
+    if type(recipe) ~= "table" or not positiveInteger(recipe.id) or type(recipe.name) ~= "string"
+        or recipe.name == "" or (recipe.outputID ~= nil and not positiveInteger(recipe.outputID))
+        or not positiveInteger(crafts) or crafts > 1000 or not validMaterials(totals) then return false end
+
+    -- Snapshot the chosen ingredients. A new schematic or a different selection
+    -- must never change the cost or quantities of an earlier request.
+    local reagents = {}
+    for id, total in pairs(totals) do
+        if total % crafts ~= 0 then return false end
+        reagents[#reagents + 1] = {itemID = id, quantity = total / crafts}
+    end
+    table.sort(reagents, function(a, b) return a.itemID < b.itemID end)
+    local parts = {recipe.id, recipe.outputID or 0}
+    for _, reagent in ipairs(reagents) do
+        parts[#parts + 1] = reagent.itemID .. "=" .. reagent.quantity
+    end
+    local key = table.concat(parts, ":")
+    local plans = FP.db.browserRecipes
+    local count = (plans[key] and plans[key].crafts or 0) + crafts
+    if count > 1000 then return false, "This recipe would exceed 1,000 crafts." end
+    plans[key] = {browserKey = key, crafts = count, recipe = {
+        id = recipe.id, name = recipe.name, outputID = recipe.outputID, reagents = reagents,
+        icon = positiveInteger(recipe.icon) and recipe.icon or nil,
+    }}
     FP.Refresh()
     return true
 end

@@ -61,12 +61,15 @@ for name in names:
             FP.market.overrides[14344] = {unit=2250, at=time()}
             FP.market.overrides[12811] = {unit=5000, at=time()}
             assert(browser.MaterialQuote(browser.Materials(recipe)) == 19000)
-            local needs=browser.ShoppingMaterials(browser.Materials(recipe), {14344,12811}, 2)
-            assert(ForeverProfitPlansAPI.AddShoppingMaterials(needs))
+            C_Spell.GetSpellTexture = function(id) return id + 200000 end
+            assert(browser.AddToShopping(recipe, browser.Materials(recipe), {14344,12811}, 2))
             local shopping=FP.BuildShoppingList()
             assert(shopping.byID[14344].needed==8 and shopping.byID[12811].needed==4)
             assert(#shopping.steps==0 and #shopping.recipes==0)
-            FP.db.browserMaterials={}
+            local plan = FP.ShoppingGroups(shopping)[1].rows[1]
+            assert(plan.recipe.name == recipe.name and plan.crafts == 2 and FP.RecipeIcon(plan.recipe) == 220034)
+            FP.ChangeShoppingRecipe(plan)
+            assert(#FP.BuildShoppingList().rows == 0)
             FP.market.overrides[12811].at = time() - FP.db.settings.maxAge - 1
             assert(not browser.MaterialQuote(browser.Materials(recipe)))
             FP.market.overrides[14344], FP.market.overrides[12811] = oldShard, oldOrb

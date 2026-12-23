@@ -26,6 +26,60 @@ test('browser ingredients share stock with planned crafts and clear independentl
     assert(not f.clearBrowser:IsShown())
 end)
 
+test('browser rows combine matching crafts and remove only their share of materials',function()
+    local f, learned = ShoppingLayoutFixture()
+    local add = ForeverProfitPlansAPI.AddShoppingRecipe
+    local recipe = {id=learned.id, name=learned.name, outputID=learned.outputID}
+    local totals = {[30]=4,[40]=2}
+    TEST_INV[0]={{itemID=30,stackCount=6}}
+    assert(add(recipe,2,totals))
+    totals[30]=90
+    assert(add(recipe,1,{[40]=1,[30]=2}))
+    assert(add({id=9000,name='Wrist enchant',icon=777},1,{[30]=3}))
+    assert(not add(recipe,2,{[30]=4,[40]=3}))
+    assert(not add(recipe,1000,{[30]=2000,[40]=1000}))
+    near(#f.planRows,3);near(#f.list.steps,1)
+    near(f.list.byID[30].needed,13);near(f.list.byID[30].missing,7)
+    local row=f.planRows[2]
+    Click(row)
+    assert(row.state:IsShown() and row.name:GetText()==learned.name)
+    assert(f.detailText:GetText():find('6x Auction leather',1,true))
+    near(row.data.crafts,3)
+    Click(row.plus);near(f.list.byID[30].needed,15);near(f.list.byID[40].needed,6)
+    Click(row.minus);near(f.list.byID[30].needed,13)
+    Click(row.remove)
+    near(FP.db.plan[learned.id],2);near(f.list.byID[30].needed,7);near(f.list.byID[30].missing,1)
+    near(f.list.byID[40].needed,2)
+    Click(f.planRows[2])
+    assert(f.detailTitle:GetText()=='Wrist enchant' and f.detailIcon.texture==777)
+    assert(f.find:GetText()=='Remove recipe')
+    Click(f.find)
+    near(#f.planRows,1);near(f.list.byID[30].needed,4);near(f.list.byID[30].missing,0)
+    assert(not next(FP.db.browserRecipes))
+end)
+
+test('alternative reagents and older loose requests remain independently editable after reload',function()
+    local f=ShoppingLayoutFixture()
+    FP.db.plan={}
+    local recipe={id=5000,name='Choice of thread',outputID=66}
+    assert(ForeverProfitPlansAPI.AddShoppingMaterials({[30]=8}))
+    assert(ForeverProfitPlansAPI.AddShoppingRecipe(recipe,1,{[30]=2,[20]=1}))
+    assert(ForeverProfitPlansAPI.AddShoppingRecipe(recipe,1,{[30]=2,[40]=1}))
+    FP.db.browserRecipes=FP.Copy(FP.db.browserRecipes)
+    FP.Init()
+    FP.RenderShoppingPanel(f)
+    near(#f.planRows,2);near(#f.list.steps,0);assert(not f.craft.enabled)
+    near(f.list.byID[30].needed,12)
+    for _, row in ipairs(f.rows) do if row.data.itemID==30 then Click(row) end end
+    assert(f.clearBrowser:IsShown());Click(f.clearBrowser)
+    near(f.list.byID[30].needed,4);assert(not f.clearBrowser:IsShown())
+    Click(f.planRows[1].minus)
+    near(#f.planRows,1);near(f.list.byID[30].needed,2)
+    assert(not f.list.byID[20] and f.list.byID[40].needed==1)
+    Click(f.planRows[1].remove)
+    assert(f.empty:IsShown() and not next(f.list.byID))
+end)
+
 test('grouped shopping keeps AH materials before vendor supplies and shows both unit prices',function()
     local f=ShoppingLayoutFixture()
     local needed=f.groups[3].rows
