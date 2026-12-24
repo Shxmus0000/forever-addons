@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: Forever Lifeline
+## Notes: Party and raid click-casting, group buffs, dispels and healing prompts. Use /flife.
+## Author: Shamus
+## Version: 1.0.0
+## X-Curse-Project-ID: 1900425
+## SavedVariables: ForeverLifelineLayouts
+## SavedVariablesPerCharacter: ForeverLifelineDB
+## IconTexture: Interface\AddOns\ForeverLifeline\Media\Logo
+
+SuiteUI.lua
+Spells.lua
+Advice.lua
+Frames.lua
+EditMode.lua
+Settings.lua
+Core.lua

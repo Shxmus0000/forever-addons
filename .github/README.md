@@ -7,6 +7,7 @@
 | Forever Battleground Stats | [Forever Battleground Stats](https://www.curseforge.com/wow/addons/forever-battleground-stats) | [Scoreboards and rolling match statistics](../ForeverBattlegroundStats/README.md) |
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Flightbook | [Forever Flightbook](https://www.curseforge.com/wow/addons/forever-flightbook) | [Flight times and destination tooltips](../ForeverFlightbook/README.md) |
+| Forever Lifeline | [Forever Lifeline](https://www.curseforge.com/wow/addons/forever-lifeline) | [Party and raid click-casting, buffs and healing prompts](../ForeverLifeline/README.md) |
 | Forever Meter | [ForeverMeter_1](https://www.curseforge.com/wow/addons/forever-meter2) | [Combat meter](../ForeverMeter/README.md) |
 | Forever Minimap Menu | [Forever Minimap Menu](https://www.curseforge.com/wow/addons/forever-minimap-menu) | [Suite minimap dropdown](../ForeverMinimapMenu/README.md) |
 | Forever Party Quest | [ForeverPartyQuest](https://www.curseforge.com/wow/addons/foreverpartyquest) | [Group questing](../ForeverPartyQuest/README.md) |
@@ -32,6 +33,7 @@ Each standalone minimap button opens or closes its main view on left click. Drag
 | Forever Set Builder | Gear, enchants and talent plans | Live talent guide |
 | Forever Party Quest | Shared quest routes and instance quests | Dungeon quests |
 | Forever Meter | Primary combat meter | Character statistics |
+| Forever Lifeline | Spell bindings and prompts | Toggle solo frames |
 
 The standalone addons embed the same UI module. After editing `ForeverProfit/SuiteUI.lua`, run `python tools/sync_suite_ui.py`. Use `--check` to verify the copies.
 

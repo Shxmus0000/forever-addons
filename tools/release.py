@@ -17,6 +17,7 @@ BUILDERS = {
     "ForeverBattlegroundStats": "package_battleground_stats.py",
     "ForeverCraftOrders": "package_craft_orders.py",
     "ForeverFlightbook": "package_flightbook.py",
+    "ForeverLifeline": "package_lifeline.py",
     "ForeverMeter": "package_meter.py",
     "ForeverMinimapMenu": "package_minimap_menu.py",
     "ForeverPartyQuest": "package_party_quest.py",

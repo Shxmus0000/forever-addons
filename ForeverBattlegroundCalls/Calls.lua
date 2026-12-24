@@ -188,7 +188,7 @@ end
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         if type(ForeverBattlegroundCallsDB) ~= "table" then ForeverBattlegroundCallsDB = {} end
-        launcher = launcher or UI.launcher({title="Forever Battleground Calls", icon=UI.logo, x=0, y=1,
+        launcher = launcher or UI.launcher({title="Forever Battleground Calls", icon=UI.logo, x=.1045, y=.9945,
             settings=function() return ForeverBattlegroundCallsDB end,
             target="Battleground calls", rightTarget="Battleground calls", click=toggle, rightClick=toggle})
         SLASH_FOREVERBATTLEGROUNDCALLS1 = "/fbcalls"

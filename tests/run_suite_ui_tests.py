@@ -190,6 +190,14 @@ lua.execute("""
         assert(bySource[button].children[1]:GetTexture() == button.icon:GetTexture(), name)
     end
     assert(hub:IsVisible() and not bySource[hub])
+    Click(assert(bySource[ForeverLifelineMinimapButton]))
+    assert(not menu:IsShown() and ForeverLifelineSettings:IsShown())
+    ForeverLifelineSettings:Hide()
+    Click(hub)
+    local lifeline=bySource[ForeverLifelineMinimapButton]
+    lifeline:GetScript("OnClick")(lifeline, "RightButton")
+    assert(not menu:IsShown() and ForeverLifelineDB.solo)
+    Click(hub)
     Click(assert(bySource[ForeverBattlegroundStatsMinimapButton]))
     assert(not menu:IsShown() and ForeverBattlegroundStatsFrame:IsShown())
     ForeverBattlegroundStatsFrame:Hide()

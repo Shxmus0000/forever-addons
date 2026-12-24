@@ -9,6 +9,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | Forever Battleground Stats | Completed scoreboards, map objectives, per-character history and rolling performance graphs. Integrates with Meter recaps and Minimap Menu. | `python tests/run_battleground_stats_tests.py` |
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |
 | Forever Flightbook | Flight-master destination tooltips, completed ride times and airborne countdowns | `python tests/run_flightbook_tests.py` |
+| Forever Lifeline | Party and raid click-casting, missing buffs, healing and dispel prompts, native HUD Edit Mode layouts and Minimap Menu integration | `python tests/run_lifeline_tests.py` |
 | Forever Meter | Combat meters, reports and character statistics | `python tests/run_meter_tests.py` |
 | Forever Minimap Menu | Optional dropdown for the suite’s minimap buttons | `python tests/run_minimap_menu_tests.py` |
 | Forever Party Quest | Group quest routes, quest sharing and instance quests | `python tests/run_party_quest_tests.py` |
