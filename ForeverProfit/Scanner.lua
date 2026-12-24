@@ -286,6 +286,7 @@ function FP.CancelScan(reason, pauseAutomatic)
         if full.attempt then full.attempt.status, full.attempt.reason = "stopped", S.fullFailure end
     end
     local job = S.job
+    if job and job.scope == "shopping" and not reason then FP.ClearShoppingScan() end
     if job and job.purpose == "listed" then
         for _, target in ipairs(job.targets) do
             if FP.listed.checks[FP.KeyString(target.key)] then
@@ -341,7 +342,11 @@ local function resumeAfterSearch(job, now, api)
         local popup = ah.BuyDialog and ah.BuyDialog:IsShown() or FP.Call(StaticPopup_FindVisible, "BUYOUT_AUCTION") or
             FP.Call(StaticPopup_FindVisible, "BID_AUCTION")
         local mode = ah.GetDisplayMode and ah:GetDisplayMode()
-        local nativeResults = external and modes and mode and (mode == modes.Buy or mode == modes.ItemBuy or
+        local shopping = job.automatic and job.scope == "shopping"
+        local browsing = external
+        if shopping then browsing = S.nativeBrowseUsed or (external and external.kind == "item") end
+        local nativeResults = (external or shopping) and modes and mode and
+            (mode == modes.Buy and browsing or mode == modes.ItemBuy or
             mode == modes.CommoditiesBuy or mode == modes.ItemSell or mode == modes.CommoditiesSell or
             mode == modes.WoWTokenBuy or mode == modes.WoWTokenSell)
         if (search and search.HasFocus and search:HasFocus()) or popup or nativeResults or FP.CancelBatchBusy() then
@@ -438,19 +443,37 @@ function FP.StartFullScan(options)
 end
 
 function FP.ScanTargets(scope, recipeID)
-    local targets, seen = {}, {}
-    local function add(id, link)
+    local targets, seen, variantTargets = {}, {}, {}
+    local function add(id, link, allVariants)
         if not FP.Positive(id) then return end
-        local key = FP.ItemKey(id, link)
+        local facts = scope == "shopping" and FP.ItemFacts(id) or nil
+        if facts and (facts.bindType == 1 or facts.bindType == 4) then return end
+        local key = allVariants and {itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0} or FP.ItemKey(id, link, facts)
         local identity = FP.KeyString(key) or (tostring(id) .. ":" .. (link or ""))
+        if allVariants then identity = identity .. ":variants" end
         if not seen[identity] then
             seen[identity] = true
-            targets[#targets + 1] = { itemID = id, link = link, key = key, identity = identity }
+            local target = {itemID = id, link = link, key = key, identity = identity}
+            if allVariants then
+                target.variants = {}
+                variantTargets[id] = target.variants
+            end
+            targets[#targets + 1] = target
         end
     end
     if scope == "shopping" then
-        for _, row in ipairs(FP.BuildShoppingList().rows) do if row.missing > 0 then add(row.itemID) end end
-        if FP.db.settings.buyOrCraft ~= false then for id in pairs(FP.SourceScanIDs()) do add(id) end end
+        FP.ShoppingScanItems(add)
+        -- A complete sell search also retires old buyouts for rolls that
+        -- disappeared. Index the shared quotes once for all requested rolls.
+        if next(variantTargets) then
+            for identity, quote in pairs(FP.AccountPlanning().quotes) do
+                local key = quote.itemKey
+                local variants = key and variantTargets[key.itemID]
+                if variants and FP.Positive(key.itemLevel) and (key.battlePetSpeciesID or 0) == 0 then
+                    variants[identity] = key
+                end
+            end
+        end
     else
         local entries = {}
         for id, recipe in pairs(FP.db.recipes) do
@@ -705,7 +728,7 @@ end
 -- A sell search uses a base ID as its query key. Each result supplies its
 -- own exact key. Keep those variants separate and leave the purchase quote
 -- to the buyer's normal exact-item search.
-local function readRecoveredGear(key, job)
+local function readGearVariants(key, job)
     local api = C_AuctionHouse
     local count = FP.Call(api.GetNumItemSearchResults, key)
     if FP.Call(api.HasFullItemSearchResults, key) ~= true then return false, "partial", count end
@@ -744,12 +767,19 @@ local function readRecoveredGear(key, job)
             end
         end
     end
+    for identity, previous in pairs(job.current.variants or {}) do
+        if not observations[identity] then
+            local empty = FP.NewObservation(FP.Copy(previous), scan.at, "AH search")
+            empty.nativeKey, empty.commodity = true, false
+            observations[identity] = empty
+        end
+    end
     for identity, observation in pairs(observations) do
         FP.SaveObservation(FP.FinishObservation(observation))
         FP.CommitDisenchantDeals(scan, identity)
         if scan.groups[identity] then job.recoveredVariants = (job.recoveredVariants or 0) + 1 end
     end
-    FP.RecordDisenchantGearRecovery(key.itemID, job.current.recovery, scan.at, lowestUnit)
+    if job.current.recovery then FP.RecordDisenchantGearRecovery(key.itemID, job.current.recovery, scan.at, lowestUnit) end
     return true
 end
 
@@ -771,10 +801,10 @@ function FP.SearchEvent(itemKey, commodity)
     end
     if matches and commodity then job.commodityResponse = key.itemID end
     local observation, state, count, unverified
-    if matches and job.current.recovery then
+    if matches and (job.current.recovery or job.current.variants) then
         if commodity then targetFailed(job, "Missing gear lookup did not return equipment."); return end
         local recovered
-        recovered, state, count = readRecoveredGear(key, job)
+        recovered, state, count = readGearVariants(key, job)
         if recovered then advance(true); return end
     else observation, state, count, unverified = FP.ReadSearchResults(key, commodity) end
     if observation then
@@ -1358,9 +1388,17 @@ local function targetTick(job, now, api)
     end
     if job.sent and not job.more and not job.refreshPending then return end
     if not job.current then
+        -- Yield only between background recipe requests. The next coverage
+        -- pass resumes with whatever still needs a quote after shopping.
+        if job.automatic and job.scope == "recipes" and job.index < #job.targets and FP.ShoppingScanPending() then
+            S.job = nil
+            FP.QueueRecipeScan()
+            return
+        end
         job.index = job.index + 1
         if job.index > #job.targets then
             job.completed = true
+            if job.scope == "shopping" and not job.shoppingChanged then FP.ClearShoppingScan() end
             if S.purchaseJob == job then S.purchaseJob = nil else S.job = job.resumeDisenchantBrowse end
             if job.resumeDisenchantBrowse then
                 notify("Ranking equipment with refreshed enchanting material prices.")
@@ -1421,17 +1459,19 @@ local function targetTick(job, now, api)
         local cached = FP.Call(api.HasSearchResults, job.current.key)
         local info = FP.Call(api.GetItemKeyInfo, job.current.key)
         job.coldCommodity = cached == false and info and info.isCommodity == true or nil
-        local kind = job.current.recovery and "item" or info and (info.isCommodity == true and "commodity" or info.isCommodity == false and "item")
+        local variants = job.current.recovery or job.current.variants
+        local kind = variants and "item" or info and (info.isCommodity == true and "commodity" or info.isCommodity == false and "item")
         local refresh = kind and (kind == "commodity" and api.RefreshCommoditySearchResults or api.RefreshItemSearchResults)
         job.refreshPending = cached == true and ((kind and type(refresh) == "function" and kind) or
-            ((dealRecheck(job) or job.purpose == "dealBuy") and (kind or "unknown"))) or nil
+            ((dealRecheck(job) or job.purpose == "dealBuy" or job.scope == "shopping") and (kind or "unknown"))) or nil
         -- Read every page and sort price bands locally; no client-specific sort mode needed.
         -- Like the native Auctions tab, undercut checks need each owned auction
         -- separated from combined price bands so its ID/unit price are reliable.
         if job.current.recovery then job.current.recovery.lastAttempt = time() end
         local query = api.SendSearchQuery
-        if job.current.recovery then query = api.SendSellSearchQuery end
-        local ok = invoke(query, job.current.key, {}, job.purpose == "listed" or dealRecheck(job) or job.purpose == "dealBuy")
+        if variants then query = api.SendSellSearchQuery end
+        local separate = job.purpose == "listed" or dealRecheck(job) or job.purpose == "dealBuy" or variants ~= nil
+        local ok = invoke(query, job.current.key, {}, separate)
         if not ok and FP.IsScanActive(job) and job.current then targetFailed(job, "The client could not send the item request.") end
     end
 end

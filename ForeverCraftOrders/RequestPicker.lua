@@ -296,6 +296,11 @@ function O.CreateRequestPicker(parent, back, posted)
         return cost+amount
     end
     tip:SetScript("OnTextChanged",pricePreview)
+    if ForeverProfitPlansAPI and ForeverProfitPlansAPI.RegisterPriceListener then
+        ForeverProfitPlansAPI.RegisterPriceListener(function()
+            if quote:IsVisible() then pricePreview() end
+        end)
+    end
     O.OrderButton(quote,"Use total",12,-111,141,function()
         local before=sum:GetText()
         local total=pricePreview()

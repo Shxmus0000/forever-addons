@@ -609,7 +609,14 @@ function FP.Render()
             f.full:SetEnabled(FP.ahOpen and not running and FP.FullScanWait() == 0)
             f.scan:SetEnabled(FP.ahOpen and not running); f.cancel:SetEnabled(running or FP.FullScanPending())
             f.full:SetText(FP.FullScanWait() > 0 and ("AH " .. math.ceil(FP.FullScanWait() / 60) .. "m") or "Scan AH")
-            f.status:SetText(f.kind == "shopping" and not running and FP.shoppingMessage or FP.scanner.message)
+            local status = FP.scanner.message
+            if f.kind == "shopping" and not running then
+                status = FP.shoppingMessage or status
+                if not FP.shoppingMessage and not FP.ahOpen and FP.db.settings.autoRecipeScan and FP.ShoppingScanPending() then
+                    status = "Shopping prices will refresh on your next auction house visit."
+                end
+            end
+            f.status:SetText(status)
             if f.kind == "recipes" then FP.RenderRecipePanel(f) else FP.RenderShoppingPanel(f) end
         end
     end

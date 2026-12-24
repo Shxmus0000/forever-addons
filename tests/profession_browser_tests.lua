@@ -65,7 +65,11 @@ assert(#mats == 2 and mats[1].choices[1] == 14344 and mats[1].count == 4)
 assert(mats[2].choices[1] == 12811 and mats[2].count == 2)
 assert(not B.MaterialQuote(mats))
 local prices = {[14344]=2250, [12811]=5000}
-ForeverProfitPlansAPI = {MaterialCost=function(id, n) return prices[id] and prices[id]*n end}
+local pricesChanged
+ForeverProfitPlansAPI = {
+    MaterialCost=function(id, n) return prices[id] and prices[id]*n end,
+    RegisterPriceListener=function(callback) pricesChanged=callback end,
+}
 assert(B.MaterialQuote(mats) == 19000)
 local live = {reagentSlotSchematics={
     {required=true, quantityRequired=3, reagents={{itemID=14344},{itemID=12811}}},
@@ -353,6 +357,12 @@ assert(page.materialRows[1].text:GetText():find("3 in bags") and page.materialRo
 local _, _, reagentY = page.materialRows[2]:GetPoint(1)
 assert(reagentY == -page.materialRows[1]:GetHeight() and page.materials:GetWidth() == page.scroll:GetWidth())
 assert(page.status:GetText():find("19000"))
+page.crafts:SetText("7")
+prices[14344]=2500;pricesChanged()
+assert(page.status:GetText():find("20000") and page.crafts:GetText()=="7")
+prices[14344]=nil;pricesChanged()
+assert(page.status:GetText():find("unavailable"))
+prices[14344]=2250;pricesChanged();page.crafts:SetText("1")
 assert(page.rows[1].icon.texture == 220034 and page.output.icon.texture == 220034)
 assert(page.materialRows[1].icon.texture == 114344)
 -- Actual browser controls with native tooltips and no pricing or gear addon.

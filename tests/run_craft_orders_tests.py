@@ -215,6 +215,8 @@ clients.clear()
 wire.clear()
 buyer, tailor, other = (client(who) for who in ("Robin Reed", "Alex Oak", "Alex Pine"))
 buyer.execute("""
+    local listeners={}
+    ForeverProfitPlansAPI={RegisterPriceListener=function(callback) listeners[#listeners+1]=callback end}
     O.Open(2); click('New request'); click('Tailoring')
     click('Shop by need'); activeMenu['Recipe category']['Bags'].click()
     click('Shop by need (filtered)'); activeMenu['Bag capacity']['At least 14 slots'].click()
@@ -226,15 +228,18 @@ buyer.execute("""
     click('Shop by need (filtered)'); activeMenu['Usable at level']['40'].click()
     assert(displayed('Steel Plate Helm') and not displayed('Heavy Mithril Helm'))
     assert(not next(O.db.recipes) and ForeverCraftOrdersAPI.CanRequest(4238))
-    ForeverProfitPlansAPI={MaterialCost=function(id,n)
+    ForeverProfitPlansAPI.MaterialCost=function(id,n)
         if n~=12 or not pricesReady then return end
         return ({[2996]=84000,[2320]=1000})[id]
-    end}
+    end
     assert(ForeverCraftOrdersAPI.Request(4238,3755))
     typeIn(ForeverCraftOrdersQuantity1,'4'); click('Materials + tip')
     typeIn(ForeverCraftOrdersTip,'3.5'); assert(displayed('quote for this quantity is unavailable'))
+    local before=ForeverCraftOrdersGold1:GetText()
     pricesReady=true
-    typeIn(ForeverCraftOrdersTip,'3.5'); assert(displayed('8g 50s estimated materials + 3g 50s tip = 12g total COD'))
+    for _,callback in ipairs(listeners) do callback() end
+    assert(displayed('8g 50s estimated materials + 3g 50s tip = 12g total COD'))
+    assert(ForeverCraftOrdersTip:GetText()=='3.5' and ForeverCraftOrdersGold1:GetText()==before)
     click('Use total'); assert(ForeverCraftOrdersGold1:GetText()=='12')
     typeIn(ForeverCraftOrdersGold1,'13'); assert(ForeverCraftOrdersGold1:GetText()=='13')
     typeIn(ForeverCraftOrdersGold1,'12')

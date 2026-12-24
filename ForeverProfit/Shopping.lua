@@ -3,17 +3,12 @@ local _, FP = ...
 function FP.AddToPlan(recipeID, crafts)
     local recipe = FP.db.recipes[recipeID]
     if not FP.CanPlan(recipe) or not FP.Positive(crafts) then return false end
-    FP.WorkflowPlanAdded()
-    FP.db.plan[recipeID] = math.min(1000, (FP.db.plan[recipeID] or 0) + math.floor(crafts))
-    FP.Refresh()
+    FP.ChangeAssignedPlan(nil, recipeID, math.floor(crafts))
     return true
 end
 
 function FP.ChangePlan(recipeID, delta)
-    if delta > 0 then FP.WorkflowPlanAdded() end
-    local value = math.max(0, math.min(1000, (FP.db.plan[recipeID] or 0) + delta))
-    FP.db.plan[recipeID] = value > 0 and value or nil
-    FP.Refresh()
+    FP.ChangeAssignedPlan(nil, recipeID, delta)
 end
 
 function FP.FindShoppingItem(itemID)
@@ -37,11 +32,12 @@ function FP.ChangeShoppingRecipe(plan, delta)
     end
     local plans = FP.db.browserRecipes
     if plans[plan.browserKey] ~= plan then return end
-    local crafts = delta and plan.crafts + delta or 0
+    local crafts = delta and math.min(1000, plan.crafts + delta) or 0
     if crafts <= 0 then
         plans[plan.browserKey] = nil
     else
-        plan.crafts = math.min(1000, crafts)
+        if crafts > plan.crafts then FP.QueueShoppingScan() end
+        plan.crafts = crafts
     end
     FP.Refresh()
 end
@@ -79,6 +75,32 @@ local function setPurchases()
     return ForeverSetBuilderShopping and ForeverSetBuilderShopping.Rows() or {}
 end
 
+function FP.ShoppingScanItems(add)
+    local list = FP.BuildShoppingList()
+    local direct = {}
+    for _, plan in ipairs(list.shoppingRecipes) do
+        local recipe = plan.recipe
+        if not recipe.cannotAuction then add(recipe.outputID, recipe.outputLink) end
+        for _, reagent in ipairs(recipe.reagents) do
+            direct[reagent.itemID] = true
+            add(reagent.itemID, reagent.link)
+        end
+    end
+    -- Include owned stock and intermediate products. Keep a linked reagent's
+    -- exact auction key instead of also looking up its unsuffixed base item.
+    for _, row in ipairs(list.rows) do
+        if not direct[row.itemID] or row.browserQuantity then add(row.itemID) end
+    end
+    if FP.db.settings.buyOrCraft ~= false then
+        for id in pairs(FP.SourceScanIDs()) do if not direct[id] then add(id) end end
+    end
+    for _, row in ipairs(setPurchases()) do
+        -- Set Builder knows the display suffix, not the server's auction key.
+        -- One sell search returns the distinct keys for all rolls of that ID.
+        add(row.id, nil, row.variant ~= nil)
+    end
+end
+
 function FP.FindSetPurchase(key)
     for _,row in ipairs(setPurchases()) do
         if row.key==key and row.remaining>0 then
@@ -101,7 +123,12 @@ end
 
 ForeverProfitSetShopping={
     Open=function() return FP.Navigate("shopping",nil,not FP.ahOpen) end,
-    Refresh=function() if FP.db then FP.Refresh() end end,
+    Refresh=function(added)
+        if not FP.db then return end
+        -- Older Set Builder versions sent no change type.
+        if added ~= false then FP.QueueShoppingScan() end
+        FP.Refresh()
+    end,
 }
 
 function FP.ShoppingGroups(list)

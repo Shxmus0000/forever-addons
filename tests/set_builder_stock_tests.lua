@@ -1,9 +1,12 @@
 -- Exercise saved supply targets through their real editor, snapshot and shopping controls.
 local oldDB,oldAccount=ForeverSetBuilderDB,ForeverSetBuilderAccountDB
 local oldCount,oldProfit=C_Item.GetItemCount,ForeverProfitSetShopping
-local bags,refreshes={[3385]=3},0
+local bags,refreshes,additions={[3385]=3},0,0
 C_Item.GetItemCount=function(id,bank) return bags[id] or 0 end
-ForeverProfitSetShopping={Refresh=function() refreshes=refreshes+1 end}
+ForeverProfitSetShopping={Refresh=function(added)
+    refreshes=refreshes+1
+    if added then additions=additions+1 end
+end}
 ForeverSetBuilderDB,ForeverSetBuilderAccountDB={},{}
 SlashCmdList.FOREVERSETBUILDER("19")
 local panel=ForeverSetBuilderFrame
@@ -34,10 +37,13 @@ openRuns()
 assert(run.rows[1].entry.stockTarget==10 and run.rows[1].entry.stockNeed==7 and run.rows[1].entry.stockOwned==3)
 Click(run.queueStock); Click(run.queueStock)
 assert(listed(3385).remaining==7 and refreshes>=2,"retry queues only the shortfall")
+assert(additions==1,"repeat queue does not request another scan")
 ForeverSetBuilderShopping.Mark("item:3385",true)
 Click(run.queueStock)
 assert(listed(3385).remaining==0,"repeat queue preserves the bought mark")
+assert(additions==1,"bought marks do not request scans")
 ForeverSetBuilderShopping.Mark("item:3385",false)
+assert(additions==2,"undoing a purchase refreshes the list")
 Click(run.savedSets)
 book.name:SetText("Arena"); Click(book.save)
 local arena=ForeverSetBuilderDB.savedSets[1]

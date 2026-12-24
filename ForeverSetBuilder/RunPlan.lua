@@ -46,13 +46,19 @@ function B.unitPrice(row)
     if market and row.kind~="vendor" then
         local override=market.overrides and market.overrides[row.id]
         if override and type(override.unit)=="number" and override.unit>=0 then return override.unit,"Forever Profit estimate" end
-        local itemKey=market.itemKeys and market.itemKeys[row.id]
-        local lookup=itemKey and ("%d:%d:%d:%d"):format(row.id,itemKey.itemLevel or 0,itemKey.itemSuffix or 0,itemKey.battlePetSpeciesID or 0)
-        local quote=lookup and market.quotes and market.quotes[lookup]
-        local age=quote and time and time()-(quote.at or 0)
-        if quote and quote.complete and quote.unit and quote.unit>0 and age and age>=0
-            and age<=math.min(21600,fp.settings and fp.settings.maxAge or 21600) then
-            return quote.unit,"Recent AH estimate"
+        if ForeverProfitPlansAPI and ForeverProfitPlansAPI.AuctionUnit then
+            local unit,age=ForeverProfitPlansAPI.AuctionUnit(row.id)
+            if unit and age<=21600 then return unit,"Recent AH estimate" end
+        else
+            -- Older Profit versions expose only the character's saved market.
+            local itemKey=market.itemKeys and market.itemKeys[row.id]
+            local lookup=itemKey and ("%d:%d:0:0"):format(row.id,itemKey.itemLevel or 0)
+            local quote=lookup and market.quotes and market.quotes[lookup]
+            local age=quote and time and time()-(quote.at or 0)
+            if quote and quote.complete and not quote.invalidatedAt and quote.unit and quote.unit>0 and age and age>=0
+                and age<=math.min(21600,fp.settings and fp.settings.maxAge or 21600) then
+                return quote.unit,"Recent AH estimate"
+            end
         end
     end
     if row.vendorUnit then return row.vendorUnit,"Base vendor estimate" end

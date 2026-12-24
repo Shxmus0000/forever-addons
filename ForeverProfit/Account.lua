@@ -185,9 +185,13 @@ function FP.RequestedCrafts()
 end
 
 function FP.ChangeAssignedPlan(owner, recipeID, delta)
-    if delta > 0 then FP.WorkflowPlanAdded() end
     local plan = FP.PlanTable(owner)
-    local quantity = math.max(0, math.min(1000, (plan[recipeID] or 0) + delta))
+    local previous = plan[recipeID] or 0
+    local quantity = math.max(0, math.min(1000, previous + delta))
+    if quantity > previous then
+        FP.WorkflowPlanAdded()
+        FP.QueueShoppingScan(true)
+    end
     plan[recipeID] = quantity > 0 and quantity or nil
     FP.Refresh()
 end

@@ -217,6 +217,11 @@ local function build()
     detailOwner:SetScript("OnHide",UI.hideTooltip)
     panel.detailOwner = detailOwner
     panel.details = label(detailOwner,0,0,650)
+    if ForeverProfitPlansAPI and ForeverProfitPlansAPI.RegisterPriceListener then
+        ForeverProfitPlansAPI.RegisterPriceListener(function()
+            if selected and board:IsVisible() then panel.details:SetText(details(selected)) end
+        end)
+    end
     panel.action = button(board,"",14,-361,246,action,art.claim)
     panel.pin = button(board,"Pin job",273,-361,156,function() if selected then showResult(O.TogglePin(selected)) end end,art.requests)
     panel.notice = label(board,16,-391,651,"GameFontNormalSmall")

@@ -11,6 +11,29 @@ local function positiveInteger(value)
     return FP.Positive(value) and value == math.floor(value)
 end
 
+-- Notify open companion views once per redraw, never once per auction row.
+-- A listener reads the committed market through the normal pricing functions.
+local listeners, lastMarket, lastRevision = {}, nil, nil
+
+function API.RegisterPriceListener(callback)
+    if type(callback) == "function" then listeners[callback] = true end
+end
+
+function FP.RefreshPriceListeners()
+    if not next(listeners) or not FP.market then return end
+    local market = FP.AccountPlanning()
+    if market == lastMarket and market.priceRevision == lastRevision then return end
+    lastMarket, lastRevision = market, market.priceRevision
+    for callback in pairs(listeners) do FP.Call(callback) end
+end
+
+-- Set Builder budgets use the current lowest buyout, without vendor substitution.
+function API.AuctionUnit(itemID)
+    if not FP.market or not positiveInteger(itemID) then return end
+    local price = FP.GetAuctionPrice(itemID)
+    if price and not price.stale and not price.incomplete then return price.unit, price.age end
+end
+
 local function validMaterials(needs)
     if not FP.db or type(needs) ~= "table" or not next(needs) then return false end
     for id, quantity in pairs(needs) do
@@ -24,6 +47,7 @@ function API.AddShoppingMaterials(needs)
     if not validMaterials(needs) then return false end
     local requests = FP.db.browserMaterials
     for id, quantity in pairs(needs) do requests[id] = (requests[id] or 0) + quantity end
+    FP.QueueShoppingScan()
     FP.Refresh()
     return true
 end
@@ -53,6 +77,7 @@ function API.AddShoppingRecipe(recipe, crafts, totals)
         id = recipe.id, name = recipe.name, outputID = recipe.outputID, reagents = reagents,
         icon = positiveInteger(recipe.icon) and recipe.icon or nil,
     }}
+    FP.QueueShoppingScan()
     FP.Refresh()
     return true
 end

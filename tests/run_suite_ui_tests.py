@@ -53,6 +53,8 @@ for name in names:
             FP.market.overrides[2320].at=time()-FP.db.settings.maxAge-1
             assert(not orders.Estimate(mats), 'refuse stale material quotes')
         """)
+    if name == "ForeverProfessionPlans":
+        lua.globals().plans = ns
     if name == "ForeverProfessionBrowser":
         lua.globals().browser = ns
         lua.execute("""
@@ -216,3 +218,41 @@ lua.execute("""
     assert(not menu:IsShown() and ForeverCraftOrdersFrame:IsShown() ~= before)
 """)
 print(f"Verified {len(launchers)} standalone minimap buttons, per-character drag positions, resize handling, both clicks and the talent shortcut.")
+lua.execute("""
+    local panel = ForeverSetBuilderFrame
+    panel:Show()
+    local run = panel.runWindow
+    run.info.set,run.info.state = {},{stock={[3385]=2}}
+    run:Show(); Click(run.stock); Click(run.queueStock); Click(run.shopping)
+    local priceBox = run.rows[1].price
+    priceBox:SetText("3.1415")
+    assert(FP.ShoppingScanPending() and run.plan.unknown==1)
+    local recipe = browser.Search(browser.FindBook("Enchanting"), "20034")[1]
+    assert(browser.AddToShopping(recipe, browser.Materials(recipe), {14344,12811}, 1))
+    FP.ahOpen=true
+    C_AuctionHouse={
+        IsThrottledMessageSystemReady=function() return true end,
+        GetItemKeyInfo=function() return {isCommodity=true} end,
+        SendSearchQuery=function() end,
+        HasFullCommoditySearchResults=function() return true end,
+        GetNumCommoditySearchResults=function() return 1 end,
+        GetCommoditySearchResultInfo=function() return {quantity=10,unitPrice=125} end,
+    }
+    FP.BeginScanVisit()
+    CLOCK=CLOCK+1; FP.AutoScanTick()
+    local job=assert(FP.scanner.job)
+    assert(job.scope=="shopping" and #job.targets==3)
+    for _,target in ipairs(job.targets) do
+        assert(job.sent and job.current==target)
+        FP.SearchEvent(target.itemID,true)
+        CLOCK=CLOCK+1; FP.ScanTick()
+    end
+    assert(job.completed and job.done==3 and not FP.ShoppingScanPending())
+    assert(run.plan.subtotal==250 and run.plan.unknown==0 and priceBox:GetText()=="3.1415")
+    assert(browser.MaterialQuote(browser.Materials(recipe))==750)
+    assert(orders.Estimate({[14344]=4,[12811]=2})==750)
+    assert(plans.Price(plans.Market(),14344,4)==500)
+    save(3385,nil);FP.Refresh()
+    assert(run.plan.unknown==1 and priceBox:GetText()=="3.1415")
+""")
+print("Verified a joint shopping scan, live Set Builder budget and quotes across all four pricing integrations.")

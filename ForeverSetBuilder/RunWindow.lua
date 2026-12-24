@@ -296,7 +296,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
     label(f,"GameFontHighlightSmall",12,449,760,B.SuiteUI.colors.muted):SetText(
         "Hover for full details. Target plans assume profession training and Fishing. Mark each piece and enchant as obtained.")
     f.rows=rows
-    render=function()
+    render=function(pricesOnly)
         if not f.info then return end
         local info=f.info
         local plan=B.runPlan(info.set,info.ctx,info.profile,info.mode,info.state)
@@ -342,6 +342,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         f.next:SetEnabled(f.page<pages)
         for i,r in ipairs(rows) do
             local entry=entries[(f.page-1)*4+i]
+            local keepInput=pricesOnly==true and entry and r.entry and r.entry.key==entry.key
             r.entry,r.pickup=entry,nil
             if entry then
                 r:Show()
@@ -404,7 +405,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r.price:SetShown(editable)
                 r.priceLabel:SetShown(editable)
                 r.save:SetShown(editable)
-                if editable then
+                if editable and not keepInput then
                     local manual=ForeverSetBuilderDB.prices and ForeverSetBuilderDB.prices[entry.key]
                     r.price:SetText(manual and ("%0.4f"):format(manual/10000) or "")
                 end
@@ -414,6 +415,11 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
         f.summary:SetText(activeRoute and activeRoute.text or summary)
     end
     f.render=render
+    if ForeverProfitPlansAPI and ForeverProfitPlansAPI.RegisterPriceListener then
+        ForeverProfitPlansAPI.RegisterPriceListener(function()
+            if f:IsVisible() and f.tab~="stock" then render(true) end
+        end)
+    end
     f:SetScript("OnShow",render)
     f:SetScript("OnHide",function() f.route=nil end)
     return f

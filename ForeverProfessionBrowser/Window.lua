@@ -142,6 +142,14 @@ local function addMaterials()
         or "Forever Profit could not add this recipe."))
 end
 
+local function refreshMaterialQuote()
+    if selected and ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost and #panel.slots > 0 then
+        local total = B.MaterialQuote(panel.slots, panel.choices)
+        panel.status:SetText(total and ("Materials per craft: " .. GetMoneyString(total))
+            or "Forever Profit: price unavailable")
+    end
+end
+
 local function refreshDetails()
     local api = ForeverProfitPlansAPI
     local available = api and (api.AddShoppingRecipe ~= nil or api.AddShoppingMaterials ~= nil)
@@ -243,11 +251,7 @@ local function refreshDetails()
     if used == 0 then material("No item reagents listed.") end
     for i = used + 1, #panel.materialRows do panel.materialRows[i]:Hide() end
     panel.materials:SetSize(width, math.max(1, height))
-    if ForeverProfitPlansAPI and ForeverProfitPlansAPI.MaterialCost and #slots > 0 then
-        local total = B.MaterialQuote(slots, panel.choices)
-        panel.status:SetText(total and ("Materials per craft: " .. GetMoneyString(total))
-            or "Forever Profit: price unavailable")
-    end
+    refreshMaterialQuote()
     panel.add:SetEnabled(B.ShoppingMaterials(slots, panel.choices, 1) ~= nil)
 end
 
@@ -557,6 +561,11 @@ local function createPage(frame)
         end
     end)
     panel.request:SetPoint("BOTTOMLEFT",9,39)
+    if ForeverProfitPlansAPI and ForeverProfitPlansAPI.RegisterPriceListener then
+        ForeverProfitPlansAPI.RegisterPriceListener(function()
+            if panel:IsVisible() then refreshMaterialQuote() end
+        end)
+    end
     panel:SetScript("OnHide", function(self)
         self.search:ClearFocus()
         self.crafts:ClearFocus()

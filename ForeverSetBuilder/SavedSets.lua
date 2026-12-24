@@ -325,9 +325,18 @@ local function combined(selected,otherOwner)
     return rows
 end
 
-local function changed()
+local function changed(added)
     if B.savedWindow and B.savedWindow:IsVisible() then B.savedWindow.render() end
-    if ForeverProfitSetShopping then ForeverProfitSetShopping.Refresh() end
+    if ForeverProfitSetShopping then ForeverProfitSetShopping.Refresh(added==true) end
+end
+
+local function stockAdded(order,targets)
+    local listed=order.listed or order.stockListed
+    for id,count in pairs(targets) do
+        local previous=listed and order.stock and order.stock[id] or 0
+        if not B.stockItems[id].quest and (count>previous or
+            (count~=previous and order.stockBought and order.stockBought[id])) then return true end
+    end
 end
 
 function B.saveStock(info,queue)
@@ -339,13 +348,14 @@ function B.saveStock(info,queue)
         draftOrders()[key]=order
     end
     local targets=B.copyStock(info.state.stock)
+    local added=(queue or order.listed or order.stockListed) and stockAdded(order,targets)
     order.stockBought=order.stockBought or {}
     for id in pairs(order.stockBought) do
         if targets[id]~=(order.stock or {})[id] then order.stockBought[id]=nil end
     end
     order.stock,order.stockForeign=targets,info.ctx.foreign
     if queue and not order.listed then order.stockListed=true end
-    changed()
+    changed(added)
 end
 
 function B.removeStockOrder(info)
@@ -364,7 +374,7 @@ function B.toggleAmmoPurchase(purchase)
         orders[key]={id=purchase.id,title=purchase.title,icon=purchase.icon,detail=purchase.detail,
             quantity=purchase.buyQuantity or purchase.need,vendor=purchase.kind=="vendor"}
     end
-    changed()
+    changed(orders[key]~=nil and not orders[key].bought)
 end
 
 local function mark(key,bought,selected)
@@ -389,7 +399,7 @@ local function mark(key,bought,selected)
     end
     local direct=not selected and ForeverSetBuilderDB.ammoShopping and ForeverSetBuilderDB.ammoShopping[key]
     if direct then direct.bought=bought end
-    changed()
+    changed(not bought and (not selected or selected.listed or selected.stockListed))
 end
 
 ForeverSetBuilderShopping={Rows=function() return combined() end,Mark=mark}
@@ -421,10 +431,12 @@ function B.createSavedSets(parent,label,button,surface,restore)
             if set.name==name then f.message:SetText("That name is already saved. Enter a new set name."); return end
         end
         local snapshot=B.snapshotSet(info,name)
+        local added
         if not B.stockSet(info) then
             local drafts,key=draftOrders(),draftKey(info)
             local draft=drafts[key]
             if draft then
+                added=draft.stockListed and stockAdded(draft,snapshot.stock)
                 snapshot.stockListed,snapshot.stockBought=draft.stockListed,{}
                 for id,bought in pairs(draft.stockBought or {}) do
                     if draft.stock[id]==snapshot.stock[id] then snapshot.stockBought[id]=bought end
@@ -437,7 +449,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
         entries=visibleSets(info.ctx.class)
         for i,record in ipairs(entries) do if record.set==sets[#sets] then index=i; break end end
         page,shopping,confirmDelete=1,false,false
-        f.name:ClearFocus(); f.name:SetText(""); changed()
+        f.name:ClearFocus(); f.name:SetText(""); changed(added)
         f.message:SetText("Saved "..name..(snapshot.stockListed and " with its queued supplies." or ". Choose Add to shopping list to queue its purchases."))
     end
     f.save=button(f,"Save current set",338,8,148,"saved",save)
@@ -460,7 +472,7 @@ function B.createSavedSets(parent,label,button,surface,restore)
             s.listed=not s.listed
             s.stockListed=nil
             shopping,page=true,1
-            changed()
+            changed(s.listed)
         end
     end)
     f.gear=button(f,"Saved gear",12,85,125,"gear",function() shopping,page=false,1; f.render() end)

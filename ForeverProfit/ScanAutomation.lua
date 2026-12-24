@@ -53,9 +53,31 @@ function FP.QueueRecipeScan()
     A.dirty = true
 end
 
+-- Craft plans can be shopped by another character on the same market. Browser
+-- requests and saved sets belong to this character. Keep the request through
+-- reloads and AH closures until a complete pass has visited the current list.
+function FP.QueueShoppingScan(shared)
+    local owner = shared and FP.db.settings.useAltCrafting and FP.AccountPlanning() or FP.db
+    owner.shoppingScanPending = true
+    A.shoppingDue = GetTime() + 0.5
+    local job = FP.scanner.job
+    if job and job.scope == "shopping" then job.shoppingChanged = true end
+end
+
+function FP.ShoppingScanPending()
+    return FP.db.shoppingScanPending or FP.db.settings.useAltCrafting and FP.AccountPlanning().shoppingScanPending
+end
+
+function FP.ClearShoppingScan()
+    FP.db.shoppingScanPending = nil
+    if FP.db.settings.useAltCrafting then FP.AccountPlanning().shoppingScanPending = nil end
+    A.shoppingDue = nil
+end
+
 function FP.BeginScanVisit()
     A.attempts, A.paused = {}, false
     FP.QueueRecipeScan()
+    if FP.ShoppingScanPending() then A.shoppingDue = A.nextCheck end
 end
 
 function FP.PauseRecipeScan()
@@ -158,6 +180,17 @@ function FP.AutoScanTick()
     if FP.FullScanActive() or FP.DealBuyBusy() then return end
     FP.DepositCalibrationTick()
     warmTick()
+    -- Additions request a fresh quote even for a covered item or a recent
+    -- empty search. A browser or saved set needs no learned recipe or open tab.
+    if FP.ahOpen and FP.db.settings.autoRecipeScan and not A.paused and FP.ShoppingScanPending() then
+        if GetTime() < (A.shoppingDue or 0) or FP.scanner.job or FP.scanner.purchaseJob or
+            FP.FullScanPending() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
+        if next(FP.db.plan) and (not FP.professionsReady or FP.discoveryJob or FP.discoveryDue or FP.visibleRecipeScan) then return end
+        local targets = FP.ScanTargets("shopping")
+        if #targets == 0 then FP.ClearShoppingScan()
+        else FP.StartTargetScan("shopping", nil, {targets = targets, automatic = true}) end
+        return
+    end
     if GetTime() < A.nextCheck then return end
     A.nextCheck = GetTime() + 2
     if not FP.db.settings.autoRecipeScan or A.paused or not FP.AutoPanelVisible() or FP.scanner.job or

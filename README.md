@@ -1,6 +1,8 @@
-# Forever Profit 0.60.0
+# Forever Profit 0.61.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
+
+With **Auto scan** on, adding an item or increasing a craft count queues a fresh auction check for the entire shopping list, including materials already in your bags. Away from the auction house, the check waits for your next visit. Several quick additions share one pass. **Cancel** stops the scan, and **Scan shopping** lets you run it manually. Profession Browser, Craft Orders, Profession Plans and Set Builder update their estimates as new prices arrive.
 
 With **Forever Profession Browser 1.7.0** or later, choose **Add to shopping** to put the recipe under **Shopping → Recipes**. Select its row to see the ingredients. Use **+** or **−** to change the craft count, or **×** to remove the whole request. Shopping recalculates shared ingredients and deducts owned stock and incoming purchases. Browser requests cover materials only, even for recipes you have yet to learn. For older requests saved without a recipe, select the material and click **Clear ungrouped request**.
 

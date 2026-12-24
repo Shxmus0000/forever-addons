@@ -153,6 +153,143 @@ test('measured gear deposit can be reused for a different batch after the item l
     assert(FP.GetSaleInfo(FP.db.recipes[1],settings).deposit.stale)
     C_Container=nil;ItemLocation=nil
 end)
+local api=ForeverProfitPlansAPI
+local function shopping()
+    prep()
+    panel=false
+    FP.db.plan,FP.db.browserRecipes,FP.db.browserMaterials={},{},{}
+    FP.db.settings.useAltCrafting=true
+    S.lastSent=nil
+end
+test('shopping additions coalesce across learned and browser recipes, including covered and fresh items',function()
+    shopping()
+    save(20,100);save(21,nil);BAGS[20]=25
+    FP.db.settings.buyOrCraft=false
+    assert(FP.AddToPlan(1,1) and FP.AccountPlanning().shoppingScanPending)
+    assert(api.AddShoppingRecipe({id=3,name='Shirt',outputID=12},2,{[21]=4,[20]=2}))
+    assert(api.AddShoppingMaterials({[22]=1}))
+    tick(.2);assert(not S.job)
+    tick(.4);assert(S.job.automatic and S.job.scope=='shopping')
+    near(#S.job.targets,5)
+    for i,id in ipairs({10,12,20,21,22}) do near(S.job.targets[i].itemID,id) end
+    finish(35);near(api.MaterialCost(20,2),70);near(api.AuctionUnit(21),35)
+    tick(10);assert(not S.job and not FP.ShoppingScanPending())
+    FP.db.settings.buyOrCraft=true
+end)
+test('shopping passes survive reloads, wait for AH and busy controls and honor the saved toggle',function()
+    shopping();FP.ahOpen=false
+    assert(api.AddShoppingMaterials({[20]=2}))
+    FP.Init();tick();assert(not S.job and FP.ShoppingScanPending())
+    FP.ahOpen=true;FP.BeginScanVisit();FP.db.settings.autoRecipeScan=false
+    tick();assert(not S.job);FP.ToggleRecipeScan()
+    FP.dealBuy={phase='pending'};tick();assert(not S.job);FP.dealBuy=nil
+    FP.cancelBatch={};tick();assert(not S.job);FP.cancelBatch=nil
+    S.lateFull={sentAt=CLOCK,expires=CLOCK+300};FP.AutoScanTick();assert(not S.job);S.lateFull=nil
+    tick();assert(S.job.scope=='shopping')
+    FP.ahOpen=false;FP.ScanTick();assert(FP.ShoppingScanPending())
+    FP.ahOpen=true;FP.BeginScanVisit();tick();assert(S.job.scope=='shopping')
+    FP.CancelScan();tick(2);assert(not S.job and not FP.ShoppingScanPending())
+end)
+test('a manual job keeps its responses and an addition mid-shopping requests just one fresh pass',function()
+    shopping()
+    assert(FP.StartTargetScan('recipes',2))
+    local first=S.job
+    assert(api.AddShoppingMaterials({[20]=1}));tick();assert(S.job==first)
+    finish(50);tick();local second=S.job
+    assert(second.scope=='shopping')
+    assert(api.AddShoppingMaterials({[21]=2}));assert(api.AddShoppingMaterials({[22]=2}))
+    assert(S.job==second);finish(60);tick()
+    assert(S.job~=second and S.job.scope=='shopping');near(#S.job.targets,3)
+    finish(70);tick(10);assert(not S.job);near(api.MaterialCost(20,1),70)
+end)
+test('shopping gets priority between background recipe searches, never during a query',function()
+    shopping();panel=true;tick();local background=S.job
+    assert(background.scope=='recipes' and background.sent)
+    FP.ChangePlan(1,1);tick();assert(S.job==background)
+    complete(background.current.itemID,100);tick();tick()
+    assert(S.job.scope=='shopping');finish(30)
+    tick(3);assert(S.job.scope=='recipes')
+    for _,target in ipairs(S.job.targets) do assert(target.itemID~=10 and target.itemID~=20) end
+    finish(40)
+end)
+test('manual shopping fulfills queued work, failed adds, capped increases and removals do not queue again',function()
+    shopping()
+    assert(not api.AddShoppingMaterials({[20]=0}) and not FP.AddToPlan(400,1))
+    assert(not FP.ShoppingScanPending())
+    assert(api.AddShoppingRecipe({id=3,name='Shirt'},1,{[20]=2}))
+    local _,plan=next(FP.db.browserRecipes)
+    FP.ChangePlan(1,1000)
+    assert(FP.StartTargetScan('shopping'));finish(25)
+    FP.ChangePlan(1,1);FP.ChangePlan(1,-1)
+    assert(not FP.ShoppingScanPending())
+    FP.ChangeShoppingRecipe(plan,1);tick();assert(S.job.scope=='shopping')
+    finish(30);FP.ChangeShoppingRecipe(plan,-1);FP.ChangeShoppingRecipe(plan)
+    tick(3);assert(not S.job and not FP.ShoppingScanPending())
+end)
+test('cached shopping searches require a live refresh and preserve the old price on incomplete results',function()
+    shopping();save(20,100)
+    C_AuctionHouse.HasSearchResults=function() return true end
+    C_AuctionHouse.SendSearchQuery=function() complete(20,3) end
+    local refreshed=0
+    C_AuctionHouse.RefreshCommoditySearchResults=function(id) near(id,20);refreshed=refreshed+1 end
+    assert(api.AddShoppingMaterials({[20]=1}));tick()
+    near(api.MaterialCost(20,1),100);near(refreshed,0)
+    tick();near(refreshed,1)
+    C_AuctionHouse.HasFullCommoditySearchResults=function() return false end
+    FP.SearchEvent(20,true);near(api.MaterialCost(20,1),100)
+    complete(20,45);tick();near(api.MaterialCost(20,1),45)
+    assert(not S.job)
+end)
+test('saved purchases keep variant searches separate from normal auction keys',function()
+    shopping()
+    ForeverSetBuilderShopping={Rows=function() return {
+        {id=29,variant='of the Bear'},{id=29,variant='of the Eagle'},{id=30},{id=31,vendor=true},
+    } end}
+    local sent=0
+    C_AuctionHouse.SendSellSearchQuery=function(k,_,separate) near(k.itemID,29);assert(separate);sent=sent+1 end
+    C_AuctionHouse.HasFullItemSearchResults=function() return true end
+    C_AuctionHouse.GetNumItemSearchResults=function() return 2 end
+    C_AuctionHouse.GetItemSearchResultInfo=function(_,i)
+        return {itemKey=key(29,19,i),quantity=1,buyoutAmount=i*100,auctionID=i,containsAccountItem=false,containsOwnerItem=false}
+    end
+    FACTS[29]={class=4,level=19,stackSize=1}
+    FACTS[31]={bind=1}
+    local old=FP.NewObservation(key(29,19,3));FP.AddListing(old,10,1)
+    FP.SaveObservation(FP.FinishObservation(old))
+    ForeverProfitSetShopping.Refresh(false);assert(not FP.ShoppingScanPending())
+    ForeverProfitSetShopping.Refresh(true);tick()
+    near(#S.job.targets,2);near(sent,1);FP.SearchEvent(key(29),false)
+    near(FP.SharedObservation('29:19:1:0').unit,100);near(FP.SharedObservation('29:19:2:0').unit,200)
+    assert(not FP.SharedObservation('29:19:3:0').unit)
+    assert(not api.AuctionUnit(29))
+    tick();finish(10);near(api.AuctionUnit(30),10)
+    ForeverSetBuilderShopping=nil
+end)
+test('shopping waits on native item pages and resumes without replacing a purchase search',function()
+    shopping()
+    local oldFrame,oldModes=AuctionHouseFrame,AuctionHouseFrameDisplayMode
+    local mode={}
+    AuctionHouseFrameDisplayMode={ItemBuy=mode}
+    AuctionHouseFrame={IsVisible=function() return true end,GetDisplayMode=function() return mode end}
+    api.AddShoppingMaterials({[20]=1});tick()
+    assert(S.job.external and not S.lastSent)
+    mode={};tick();near(S.lastSent.itemID,20);finish(50)
+    AuctionHouseFrame,AuctionHouseFrameDisplayMode=oldFrame,oldModes
+end)
+test('alt crafts retain the exact output and include unchosen intermediate ingredients',function()
+    shopping()
+    local alt={id=99,name='Alt vest',learned=true,professionID=165,outputID=15,outputCount=1,
+        outputLink='item:15::::::77',reagents={{itemID=10,quantity=1}}}
+    FACTS[15]={class=4,level=19}
+    FP.AccountPlanning().characters.Alt={professions={[165]={active=true}},recipes={[99]=alt}}
+    assert(FP.AddAssignedPlan(alt,'Alt',1))
+    save(10,1);save(20,100)
+    tick()
+    near(#S.job.targets,3)
+    near(S.job.targets[1].itemID,10);near(S.job.targets[2].key.itemSuffix,77);near(S.job.targets[3].itemID,20)
+    FP.CancelScan()
+end)
+FP.db.plan,FP.db.browserRecipes,FP.db.browserMaterials={},{},{}
 FP.AutoPanelVisible=originalVisible
 resetMarket();FP.db.settings.autoRecipeScan=true;FP.professionFilter=nil;FP.onlyProfitable=false;FP.search=nil
 FP.discoveryJob=nil;FP.discoveryDue=nil

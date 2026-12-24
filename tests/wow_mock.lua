@@ -444,6 +444,7 @@ function resetMarket()
     FP.market.disenchantDeals=nil;FP.market.disenchantDealSequence=nil;FP.disenchantDealFocus=nil
     FP.autoScan.attempts={};FP.autoScan.requested={};FP.autoScan.nextCheck=0;FP.autoScan.nextWarm=0
     FP.autoScan.warm=nil;FP.autoScan.paused=false;FP.autoScan.dirty=false
+    FP.autoScan.shoppingDue=nil; FP.db.shoppingScanPending=nil
     FACTS={}; BAGS={}
     C_AuctionHouse={ IsThrottledMessageSystemReady=function() return true end,
         GetItemKeyInfo=function(k) return {isCommodity=k.itemLevel==0} end,
