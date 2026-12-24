@@ -1,18 +1,20 @@
 local _, FP = ...
 local SPELL, TIMEOUT = 13262, 20
 
-local function combat() return FP.Call(InCombatLockdown) == true end
+local function combat() return FP.Call(InCombatLockdown) end
 local function visible() return FP.disenchantQueueFrame and FP.disenchantQueueFrame:IsVisible() end
 
-local hookedUseAction
-function FP.HookDisenchantActionBar()
-    if type(UseAction) ~= "function" or UseAction == hookedUseAction then return end
-    hooksecurefunc(_G, "UseAction", function(slot)
-        if combat() or visible() then return end
-        local kind, spell = FP.Call(GetActionInfo, slot)
-        if kind == "spell" and spell == SPELL then FP.ShowDisenchantQueue() end
-    end)
-    hookedUseAction = UseAction
+-- Observe the same targeting change as Blizzard's bags. Never hook UseAction
+-- or build the secure queue window inside a native action button's click.
+local checkCursor, seenDisenchant
+local function itemTarget()
+    if not (FP.Call(SpellCanTargetItem) or FP.Call(SpellCanTargetItemID)) then return false, false end
+    if C_Spell and C_Spell.GetTargetSpellID then
+        local id = FP.Call(C_Spell.GetTargetSpellID)
+        if issecretvalue and issecretvalue(id) then return true, false end
+        return true, id == SPELL
+    end
+    return true, FP.Call(C_Spell and C_Spell.IsCurrentSpell or IsCurrentSpell, SPELL) == true
 end
 
 function FP.CanDisenchantNow()
@@ -170,8 +172,7 @@ function FP.DisenchantQueueReadiness()
     if job.lootOpen or LootFrame and LootFrame:IsShown() or FP.Call(UnitCastingInfo, "player") or FP.Call(UnitChannelInfo, "player") then
         return false, "Finish the current action"
     end
-    local itemCursor = FP.Call(SpellCanTargetItem) or FP.Call(SpellCanTargetItemID)
-    local disenchantCursor = itemCursor and FP.Call(C_Spell and C_Spell.IsCurrentSpell or IsCurrentSpell, SPELL) == true
+    local itemCursor, disenchantCursor = itemTarget()
     if (itemCursor or FP.Call(SpellIsTargeting)) and not disenchantCursor then return false, "Finish the current action" end
     local cooldown = FP.Call(C_Spell and C_Spell.GetSpellCooldown, SPELL)
     if cooldown and FP.Positive(cooldown.duration) and
@@ -215,6 +216,12 @@ function FP.CloseDisenchantQueue()
 end
 
 function FP.DisenchantQueueEvent(event, unit, cast, spell)
+    if event == "CURRENT_SPELL_CAST_CHANGED" then
+        checkCursor = not combat()
+        return
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        checkCursor, seenDisenchant = nil, nil
+    end
     local job = FP.disenchantQueue
     if not job then return end
     if event == "PLAYER_REGEN_ENABLED" then
@@ -252,6 +259,14 @@ function FP.DisenchantQueueEvent(event, unit, cast, spell)
 end
 
 function FP.DisenchantQueueTick()
+    if checkCursor then
+        checkCursor = nil
+        if combat() then return end
+        local _, disenchant = itemTarget()
+        local opening = disenchant and not seenDisenchant and not visible()
+        seenDisenchant = disenchant
+        if opening and FP.CanDisenchantNow() then FP.ShowDisenchantQueue(); return end
+    end
     local job = FP.disenchantQueue
     if not job or not visible() or combat() then return end
     if job.pending and GetTime() - job.pending.at > TIMEOUT then

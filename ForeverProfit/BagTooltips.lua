@@ -266,15 +266,23 @@ end
 
 local function comparisonParent(tooltip)
     local parent = FP.Call(tooltip.GetOwner, tooltip)
+    if parent and FP.Call(parent.IsForbidden, parent) then return end
     local comparisons = parent and parent.shoppingTooltips
     if comparisons and (tooltip == comparisons[1] or tooltip == comparisons[2]) then return parent end
 end
 
 local extraTooltips = setmetatable({}, {__mode = "k"})
+local itemSetters = {"SetBagItem", "SetHyperlink", "SetItemByID", "SetItemKey", "SetInventoryItem",
+    "SetItemByGUID", "SetInventoryItemByID", "SetMerchantItem", "SetBuybackItem", "SetLootItem",
+    "SetLootRollItem", "SetInboxItem", "SetSendMailItem", "SetTradePlayerItem", "SetTradeTargetItem",
+    "SetQuestItem", "SetQuestLogItem", "SetGuildBankItem", "SetRecipeReagentItem", "SetRecipeResultItem"}
+local setterForGetter = {}
+for _, name in ipairs(itemSetters) do setterForGetter[name:gsub("^Set", "Get")] = name end
+
 local function canAdd(tooltip)
     return FP.db and FP.db.settings.bagTooltips ~= false and tooltip and
-        tooltip.fpBagHooks and not tooltip.fpBuilding and
-        not tooltip.fpBagAdded and not FP.Call(tooltip.IsForbidden, tooltip)
+        not FP.Call(tooltip.IsForbidden, tooltip) and tooltip.fpBagHooks and
+        not tooltip.fpBuilding and not tooltip.fpBagAdded
 end
 
 local function appendItem(tooltip, itemID, link, count, location, key, context)
@@ -284,6 +292,7 @@ local function appendItem(tooltip, itemID, link, count, location, key, context)
     FP.refreshFacts = oldFacts or {}
     local ok, lines = pcall(function()
         local owner = FP.Call(tooltip.GetOwner, tooltip)
+        if owner and FP.Call(owner.IsForbidden, owner) then owner = nil end
         return FP.BagTooltipLines(FP.BagItemDetails(itemID, link, count, location, key, owner, context),
             FP.Call(IsShiftKeyDown) == true)
     end)
@@ -385,7 +394,7 @@ function FP.AddItemTooltip(tooltip, data, info)
     if not FP.Positive(id) then return end
     -- GetItemKey is authoritative even when GetItem only returns a generic link.
     appendItem(tooltip, id, link, 1, location, key, {itemID = id, equipped = equipped, bound = tooltipSaysBound(data),
-        setter = getter and getter:gsub("^Get", "Set"), args = args})
+        setter = setterForGetter[getter], args = args})
 end
 
 local function tooltipFrames()
@@ -429,15 +438,15 @@ end
 
 function FP.BagTooltipHooks()
     if not hooksecurefunc then return end
-    for _, tooltip in ipairs(tooltipFrames()) do
+    -- Only the two standard tooltips need legacy setter hooks. Embedded
+    -- and third-party tooltips already reached us through the item post-call.
+    local function hookStandardTooltip(tooltip)
+        if not tooltip or FP.Call(tooltip.IsForbidden, tooltip) then return end
         hookClearing(tooltip)
         -- Setter hooks cover bag addons/clients that don't run a post-call. The
         -- added flag also prevents duplication when the modern callback runs.
         tooltip.fpItemSetters = tooltip.fpItemSetters or {}
-        for _, setter in ipairs({"SetBagItem", "SetHyperlink", "SetItemByID", "SetItemKey", "SetInventoryItem",
-            "SetItemByGUID", "SetInventoryItemByID", "SetMerchantItem", "SetBuybackItem", "SetLootItem",
-            "SetLootRollItem", "SetInboxItem", "SetSendMailItem", "SetTradePlayerItem", "SetTradeTargetItem",
-            "SetQuestItem", "SetQuestLogItem", "SetGuildBankItem", "SetRecipeReagentItem", "SetRecipeResultItem"}) do
+        for _, setter in ipairs(itemSetters) do
             if type(tooltip[setter]) == "function" and not tooltip.fpItemSetters[setter] then
                 local name = setter
                 hooksecurefunc(tooltip, name, function(self, ...)
@@ -463,6 +472,8 @@ function FP.BagTooltipHooks()
             end
         end
     end
+    hookStandardTooltip(GameTooltip)
+    if ItemRefTooltip ~= GameTooltip then hookStandardTooltip(ItemRefTooltip) end
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item ~= nil then
         if FP.bagTooltipProcessor then return end
         FP.bagTooltipProcessor = true
@@ -470,35 +481,66 @@ function FP.BagTooltipHooks()
     end
 end
 
+-- Native action tooltips can also report Item data. They may display our
+-- prices, but only WoW should rebuild them or run their owner callbacks.
+local function refreshTarget(tooltip)
+    if FP.Call(tooltip.IsForbidden, tooltip) or not tooltip:IsVisible() then return end
+    local owner = FP.Call(tooltip.GetOwner, tooltip)
+    -- GameTooltip_OnUpdate already calls UpdateTooltip on native bag buttons.
+    -- Let it refresh prices on its own timer, including while Shift is down.
+    if owner and (FP.Call(owner.IsForbidden, owner) or FP.Call(owner.IsProtected, owner) or owner.UpdateTooltip) then return end
+    if tooltip.UpdateTooltip or comparisonParent(tooltip) then return end
+    local context = tooltip.fpItemInfo
+    if not context and FP.db.settings.bagTooltips == false then return end
+    local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
+    if primary then
+        if not hasItemData(primary) or not accessible(primary.getterName, primary.getterFunction,
+            primary.rebuildPreCall, primary.rebuildPostCall) then return end
+        if not setterForGetter[primary.getterName] or primary.getterFunction or primary.rebuildPreCall or primary.rebuildPostCall then return end
+        return primary
+    elseif context and context.setter then
+        return context
+    end
+end
+
+local pending = {}
 function FP.RefreshBagTooltip()
-    if FP.tooltipRefreshDue then return end
+    if FP.tooltipRefreshDue or FP.Call(InCombatLockdown) then return end
+    pending = {}
     for _, tooltip in ipairs(tooltipFrames()) do
-        if tooltip:IsVisible() and not FP.Call(tooltip.IsForbidden, tooltip) then
-            local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
-            if tooltip.fpItemInfo or hasItemData(primary) then
-                FP.tooltipRefreshDue = GetTime() + 0.2; return
-            end
+        local target = refreshTarget(tooltip)
+        if target then
+            pending[tooltip] = target
+            FP.tooltipRefreshDue = GetTime() + 0.2
         end
     end
 end
 
 function FP.BagTooltipTick()
     if not FP.tooltipRefreshDue or GetTime() < FP.tooltipRefreshDue then return end
-    FP.tooltipRefreshDue = nil
+    local targets = pending
+    FP.tooltipRefreshDue, pending = nil, {}
+    if FP.Call(InCombatLockdown) then return end
     local comparison = TooltipComparisonManager
-    local refreshComparisons
-    for _, tooltip in ipairs(tooltipFrames()) do
-        if tooltip:IsVisible() and not FP.Call(tooltip.IsForbidden, tooltip) then
-            local primary = FP.Call(tooltip.GetPrimaryTooltipInfo, tooltip)
-            local context = tooltip.fpItemInfo
-            if comparison and comparison.tooltip and comparisonParent(tooltip) == comparison.tooltip then
-                refreshComparisons = true
-            elseif hasItemData(primary) and tooltip.RebuildFromTooltipInfo then
+    local comparisonsFor
+    for tooltip, target in pairs(targets) do
+        if refreshTarget(tooltip) == target then
+            if comparison and comparison.tooltip == tooltip and tooltip.shoppingTooltips then
+                for _, pane in ipairs(tooltip.shoppingTooltips) do
+                    if not FP.Call(pane.IsForbidden, pane) and pane.fpItemInfo and pane:IsVisible() then
+                        comparisonsFor = tooltip
+                        break
+                    end
+                end
+            end
+            if target == tooltip.fpItemInfo then
+                FP.Call(tooltip[target.setter], tooltip, unpack(target.args))
+            else
                 FP.Call(tooltip.RebuildFromTooltipInfo, tooltip)
-            elseif not primary and context and context.setter and type(tooltip[context.setter]) == "function" then
-                FP.Call(tooltip[context.setter], tooltip, unpack(context.args))
             end
         end
     end
-    if refreshComparisons then FP.Call(comparison.RefreshItems, comparison) end
+    if comparisonsFor and comparison.tooltip == comparisonsFor and refreshTarget(comparisonsFor) then
+        FP.Call(comparison.RefreshItems, comparison)
+    end
 end

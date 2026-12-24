@@ -86,9 +86,11 @@ function FP.BagValueLabels()
     return "Vendor total  " .. FP.MoneyText(vendor, "vendor"), "AH total  " .. FP.MoneyText(auction, "price")
 end
 
+local summaries = setmetatable({}, {__mode = "k"})
+
 local function renderBagSummary(bag)
-    local label = bag and bag.fpBagSummary
-    if not label or not bag:IsVisible() then return end
+    local label = summaries[bag]
+    if not label or FP.Call(bag.IsForbidden, bag) or not bag:IsVisible() then return end
     local vendor, auction = FP.BagValueLabels()
     label:SetText(vendor .. "\n" .. auction)
     label:SetWidth(math.max(1, bag:GetWidth() - 24))
@@ -101,43 +103,47 @@ local function renderBagSummary(bag)
     end
     local height = label.nativeHeight + extra
     if math.abs(bag:GetHeight() - height) > 0.5 then
-        if InCombatLockdown() and bag:IsProtected() then label:Hide(); return end
+        -- Item buttons can be protected even when their bag isn't. Leave the
+        -- whole layout alone until PLAYER_REGEN_ENABLED in either case.
+        if InCombatLockdown() then label:Hide(); return end
+        -- Leave other addons' intervening size changes intact until Blizzard
+        -- provides a fresh base height.
+        if label.lastHeight and math.abs(bag:GetHeight() - label.lastHeight) > 0.5 then
+            label:Hide(); return
+        end
         bag:SetHeight(height)
-        label:Show()
-        return true
+        label.lastHeight = bag:GetHeight()
     end
     label:Show()
 end
 
-local restackPending
 function FP.RefreshBagValues()
-    local backpackResized = renderBagSummary(ContainerFrame1)
-    local combinedResized = renderBagSummary(ContainerFrameCombinedBags)
-    if backpackResized or combinedResized then restackPending = true end
-    if restackPending and not InCombatLockdown() and UpdateContainerFrameAnchors then
-        restackPending = nil
-        UpdateContainerFrameAnchors()
-    end
+    -- Blizzard stacks bags after UpdateFrameSize. Calling its global anchor
+    -- pass here can populate the native visible-bag cache from addon code.
+    renderBagSummary(ContainerFrame1)
+    renderBagSummary(ContainerFrameCombinedBags)
 end
 
 local function attachBagSummary(bag)
-    if not bag or bag.fpBagSummary or not bag.UpdateFrameSize or not bag.MoneyFrame then return end
+    if not bag or summaries[bag] or FP.Call(bag.IsForbidden, bag) or not bag.UpdateFrameSize or not bag.MoneyFrame then return end
     local label = bag:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("TOPLEFT", bag, "TOPLEFT", 12, -64) -- Below native Search and Sort.
     label:SetJustifyH("LEFT"); label:SetWordWrap(true); label:Hide()
     label.nativeHeight = bag:GetHeight()
-    bag.fpBagSummary = label
+    summaries[bag] = label
     -- Blizzard recalculates the unmodified height on every native resize,
     -- including currency tracking and bag-mode changes. Never add padding twice.
     hooksecurefunc(bag, "UpdateFrameSize", function(self)
-        label.nativeHeight = self:GetHeight()
+        if FP.Call(self.IsForbidden, self) then return end
+        label.nativeHeight, label.lastHeight = self:GetHeight(), nil
         renderBagSummary(self)
     end)
-    bag:HookScript("OnShow", FP.RefreshBagValues)
-    if bag:IsVisible() then FP.RefreshBagValues() end
+    bag:HookScript("OnShow", renderBagSummary)
+    renderBagSummary(bag)
 end
 
 function FP.AttachBagValues()
+    if InCombatLockdown() then return end
     attachBagSummary(ContainerFrame1)
     attachBagSummary(ContainerFrameCombinedBags)
 end

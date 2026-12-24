@@ -247,20 +247,76 @@ test('select all queues eligible reviewed items across pages without casting',fu
     s.click();assert(not f.selectAll.enabled and not f.selectPage.enabled)
 end)
 
-test('the Disenchant hotbar opens the queue and its secure next click can use that spell cursor',function()
+test('Hearthstone and unrelated actions stay native and never open the Disenchant queue',function()
     local s,_,f=DisenchantQueueFixture()
     FP.CloseDisenchantQueue()
-    UseAction=function(slot) if slot==3 then s.cursor,s.disenchantCursor=true,true end end
-    GetActionInfo=function(slot) return "spell",slot==3 and 13262 or 125 end
-    FP.HookDisenchantActionBar();FP.HookDisenchantActionBar()
-    UseAction(4);assert(not f:IsShown())
-    s.combat=true;UseAction(3);assert(not f:IsShown())
-    s.combat=false;UseAction(3);assert(f:IsShown())
+    local used = 0
+    local function hearthstone()
+        used=used+1
+        events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED')
+    end
+    UseAction, C_Container.UseContainerItem = hearthstone, hearthstone
+    GetActionInfo=function() error('should not inspect action buttons') end
+    events.dispatch(nil,'PLAYER_LOGIN')
+    assert(UseAction==hearthstone and C_Container.UseContainerItem==hearthstone)
+    local reads=s.reads
+    UseAction(4);s.tick()
+    C_Container.UseContainerItem(0,3);s.tick()
+    assert(not f:IsShown());near(used,2);near(s.reads,reads)
+    s.cursor=true
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.tick()
+    assert(not f:IsShown())
+    s.combat,s.disenchantCursor=true,true
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.combat=false;s.tick()
+    assert(not f:IsShown())
+end)
+
+test('only a live Disenchant cursor opens the queue once and its secure click uses that cursor',function()
+    local s,_,f=DisenchantQueueFixture()
+    FP.CloseDisenchantQueue()
+    local oldTarget, target=C_Spell.GetTargetSpellID,8690
+    C_Spell.GetTargetSpellID=function() return target end
+    s.cursor,s.disenchantCursor=true,true
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.tick();assert(not f:IsShown())
+    target=13262
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED')
+    s.cursor=false;s.tick();assert(not f:IsShown())
+    s.cursor=true
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');assert(not f:IsShown())
+    s.tick();assert(f:IsShown())
+    FP.CloseDisenchantQueue()
+    events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.tick();assert(not f:IsShown())
+    s.cursor=false;events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.tick()
+    C_Spell.GetTargetSpellID=oldTarget
+    s.cursor=true;events.dispatch(nil,'CURRENT_SPELL_CAST_CHANGED');s.tick();assert(f:IsShown())
     near(s.casts,0);near(s.targets,0)
     s.select('tunic');assert(f.cast.enabled)
     s.disenchantCursor=false;s.tick();assert(not f.cast.enabled)
     s.disenchantCursor=true;s.tick();assert(f.cast.enabled)
     s.click();near(s.casts,0);near(s.targets,1);assert(s.used=='tunic')
+end)
+
+test('status remembers only the latest readable protected action reported against Forever Profit',function()
+    local s=DisenchantQueueFixture()
+    FP.CloseDisenchantQueue()
+    local old, say, access=FP.db.lastBlockedAction,FP.Say,canaccessallvalues
+    events.dispatch(nil,'ADDON_ACTION_BLOCKED','ForeverProfit','C_Container.UseContainerItem()')
+    local diagnostic=FP.db.lastBlockedAction
+    assert(diagnostic:find('C_Container.UseContainerItem()',1,true) and diagnostic:find(FP.version,1,true))
+    events.dispatch(nil,'ADDON_ACTION_FORBIDDEN','OtherAddon','OtherAction()')
+    canaccessallvalues=function() return false end
+    events.dispatch(nil,'ADDON_ACTION_BLOCKED','ForeverProfit','unreadable')
+    canaccessallvalues=access
+    assert(FP.db.lastBlockedAction==diagnostic)
+    local lines={}
+    FP.Say=function(line) lines[#lines+1]=line end
+    SlashCmdList.FOREVERPROFIT('status')
+    FP.Say=say
+    assert(table.concat(lines,' '):find(diagnostic,1,true))
+    s.combat=true
+    events.dispatch(nil,'ADDON_ACTION_FORBIDDEN','ForeverProfit','UseAction()')
+    assert(FP.db.lastBlockedAction:find('ADDON_ACTION_FORBIDDEN / UseAction() / in combat',1,true))
+    FP.db.lastBlockedAction=old;s.combat=false
 end)
 
 FP.CloseDisenchantQueue()

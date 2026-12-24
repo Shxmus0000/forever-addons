@@ -108,6 +108,43 @@ test('tooltip updates current AH quotes and Shift details while the mouse remain
     assert(not contains(tip.lines,'Materials / craft (1 output)'))
 end)
 
+test('a delayed bag price refresh cannot follow the mouse onto a Hearthstone action or another item',function()
+    local _,tip=BagTooltipFixture()
+    local rebuilds=0
+    tip.RebuildFromTooltipInfo=function() rebuilds=rebuilds+1 end
+    tip:SetBagItem(0,1);FP.RefreshBagTooltip();assert(FP.tooltipRefreshDue)
+    tip:SetHyperlink('item:200');CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    local info={getterName='GetAction',getterArgs={4},tooltipData={type=0,id=6948,hyperlink='item:6948',lines={{leftText='Hearthstone'}}}}
+    tip:ProcessInfo(info)
+    assert(tip.fpItemInfo and not tip.fpItemInfo.setter)
+    FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    tip.GetPrimaryTooltipInfo=function() end
+    tip.SetAction=function() rebuilds=rebuilds+1 end
+    FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+end)
+
+test('tooltip refresh leaves forbidden, protected, custom and combat interactions alone',function()
+    local _,tip=BagTooltipFixture()
+    local combat,rebuilds=InCombatLockdown,0
+    tip:SetBagItem(0,1)
+    tip.RebuildFromTooltipInfo=function() rebuilds=rebuilds+1 end
+    FP.RefreshBagTooltip();InCombatLockdown=function() return true end
+    CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    InCombatLockdown=combat
+    FP.RefreshBagTooltip();tip.owner={IsProtected=function() return true end}
+    CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    tip.owner={UpdateTooltip=function() tip:SetBagItem(0,1) end}
+    SHIFT=true;FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    tip.owner:UpdateTooltip();assert(contains(tip.lines,'Materials / craft'))
+    tip.owner=nil
+    tip:GetPrimaryTooltipInfo().rebuildPreCall=function() end
+    FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    tip.forbidden=true
+    tip.IsVisible=function() error('must not read a forbidden frame') end
+    FP.RefreshBagTooltip();CLOCK=CLOCK+.3;FP.BagTooltipTick();near(rebuilds,0)
+    tip.IsVisible,tip.forbidden,SHIFT=nil,nil,false
+end)
+
 test('item links and bank bag slots receive pricing while appended info does not duplicate it',function()
     local _,tip=BagTooltipFixture();tip:SetHyperlink('item:200');near(headers(tip),1)
     for _,bag in ipairs({-1,6}) do

@@ -75,6 +75,7 @@ local function command(message)
         if scanDiagnostic then FP.Say(scanDiagnostic) end
         FP.Say(FP.scanMessage)
         if FP.lastError then FP.Say("Last API error: " .. FP.lastError) end
+        if type(FP.db.lastBlockedAction) == "string" then FP.Say("Last blocked action — " .. FP.db.lastBlockedAction) end
     elseif cmd == "price" then
         local id, amount = rest:match("^(%d+)%s+(%S+)$")
         if id and amount == "clear" then FP.SetOverride(tonumber(id), nil); FP.Say("Price override cleared.")
@@ -105,6 +106,16 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         return
     end
     if not FP.db then return end
+    if event == "CURRENT_SPELL_CAST_CHANGED" then FP.DisenchantQueueEvent(event); return end
+    if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        if (canaccessallvalues and not canaccessallvalues(name, arg2)) or name ~= addonName then return end
+        -- Keep only this character's latest block, even across the UI reload
+        -- WoW offers. Never dismiss the warning or retry the protected action.
+        local action = type(arg2) == "string" and arg2 or "unknown function"
+        local stamp = date and date("%Y-%m-%d %H:%M") or tostring(time())
+        FP.db.lastBlockedAction = table.concat({stamp, "v" .. FP.version, event, action,
+            InCombatLockdown() and "in combat" or "out of combat"}, " / ")
+    end
     FP.AuctionSearchFilterEvent(event, name)
     if FP.ScanTrafficEvent(event) then return end
     -- A replication event belongs to the scanner. Unrelated inventory/crafting
@@ -136,7 +147,6 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         FP.LedgerReconcile()
         FP.UpdateDisenchanter()
         FP.ScannerHooks(); FP.CreateLauncher(); FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.BagTooltipHooks()
-        FP.HookDisenchantActionBar()
         FP.RefreshProfessions(); FP.ScheduleDiscovery()
         FP.Say("Ready. Use the minimap coin or the Recipes and Shopping List tabs at the auction house.")
     elseif event == "TRADE_SKILL_SHOW" then
@@ -196,13 +206,14 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         if FP.scanner.job or FP.scanner.purchaseJob or FP.scanner.lateFull then FP.CancelScan("Auction house closed. Scan stopped.", false) end
         queuePrices()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.QueueProfessionRefresh(); FP.RequestLayout(); FP.RefreshBagValues()
+        FP.AttachAuctionUI(); FP.AttachProfessionUI(); FP.QueueProfessionRefresh(); FP.RequestLayout()
+        FP.AttachBagValues(); FP.RefreshBagValues(); FP.RefreshBagTooltip()
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then FP.RequestLayout()
     elseif event == "MODIFIER_STATE_CHANGED" and (name == "LSHIFT" or name == "RSHIFT") then
         FP.RefreshBagTooltip()
-        if GameTooltip and GameTooltip:IsShown() and not FP.Call(GameTooltip.IsForbidden, GameTooltip) then
+        if GameTooltip and not FP.Call(GameTooltip.IsForbidden, GameTooltip) and GameTooltip:IsShown() then
             local owner = FP.Call(GameTooltip.GetOwner, GameTooltip)
-            if owner and owner.fpShiftDetails then owner:GetScript("OnEnter")(owner) end
+            if owner and not FP.Call(owner.IsForbidden, owner) and owner.fpShiftDetails then owner:GetScript("OnEnter")(owner) end
         end
     elseif event == "OWNED_AUCTIONS_UPDATED" then
         FP.listed.awaitOwned = nil; FP.listed.ownedReady = true; FP.listed.nextCheck = 0
@@ -292,7 +303,7 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "TRADE_SKILL_SHOW", "TR
     "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "MAIL_SUCCESS", "MAIL_SEND_SUCCESS", "MERCHANT_CLOSED",
     "TRADE_SKILL_CRAFT_BEGIN", "TRADE_SKILL_ITEM_CRAFTED_RESULT", "AUCTION_HOUSE_AUCTIONS_EXPIRED",
     "AUCTION_MULTISELL_FAILURE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "PLAYER_REGEN_DISABLED",
-    "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+    "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "CURRENT_SPELL_CAST_CHANGED" }) do
     -- Guard registration so a client event difference cannot prevent loading the addon.
     FP.Call(events.RegisterEvent, events, event)
 end

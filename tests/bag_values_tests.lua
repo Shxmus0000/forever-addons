@@ -100,11 +100,17 @@ local function bagWindow(combined)
     end
     bag.UpdateFrameSize = NATIVE_BAG_SIZE
     bag:UpdateFrameSize()
+    local createLabel = bag.CreateFontString
+    function bag:CreateFontString(...)
+        assert(not self.testTotals, 'duplicate bag summary')
+        self.testTotals = createLabel(self, ...)
+        return self.testTotals
+    end
     return bag
 end
 
 local function checkBagFit(bag)
-    local label = bag.fpBagSummary
+    local label = bag.testTotals
     assert(label:GetParent() == bag and label:IsVisible())
     local frame, text, slots, money = FP.FrameBounds(bag), FP.FrameBounds(label), FP.FrameBounds(bag.grid), FP.FrameBounds(bag.MoneyFrame)
     local scale = bag:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -117,17 +123,20 @@ end
 test('totals fit inside the native Backpack and combined bags under Search and above the slots', function()
     fixture()
     local backpack, combined = bagWindow(false), bagWindow(true)
+    local reflow = UpdateContainerFrameAnchors
+    UpdateContainerFrameAnchors = function() error('only Blizzard should stack the bags') end
     backpack:Show() -- Also attach when the bag is already open.
     FP.AttachBagValues(); FP.AttachBagValues()
     checkBagFit(backpack)
-    local plain = TextOnly(backpack.fpBagSummary:GetText())
+    local plain = TextOnly(backpack.testTotals:GetText())
     assert(plain == 'Vendor total  10s 70c\nAH total  24s 80c')
     local height = backpack:GetHeight()
     backpack:UpdateFrameSize(); FP.RefreshBagValues(); near(backpack:GetHeight(), height)
-    backpack:Hide(); assert(not backpack.fpBagSummary:IsVisible())
+    backpack:Hide(); assert(not backpack.testTotals:IsVisible())
     combined:Show(); combined:UpdateFrameSize(); checkBagFit(combined)
-    assert(combined.fpBagSummary:GetText() == backpack.fpBagSummary:GetText())
-    combined:Hide(); assert(not combined.fpBagSummary:IsVisible())
+    assert(combined.testTotals:GetText() == backpack.testTotals:GetText())
+    combined:Hide(); assert(not combined.testTotals:IsVisible())
+    UpdateContainerFrameAnchors = reflow
     ContainerFrame1, ContainerFrameCombinedBags = nil, nil
 end)
 
@@ -158,11 +167,34 @@ test('a protected Backpack defers its resize in combat and recovers when combat 
     InCombatLockdown = function() return true end
     backpack.IsProtected = function() return true end
     backpack:Show(); backpack:UpdateFrameSize()
-    near(backpack:GetHeight(), backpack:CalculateHeight()); assert(not backpack.fpBagSummary:IsShown())
+    near(backpack:GetHeight(), backpack:CalculateHeight()); assert(not backpack.testTotals:IsShown())
     InCombatLockdown = combat
     events.dispatch(nil, 'PLAYER_REGEN_ENABLED')
     checkBagFit(backpack)
     backpack:Hide(); ContainerFrame1 = nil
+end)
+
+test('bag totals respect combat, forbidden frames and size changes from other addons', function()
+    fixture()
+    local backpack, combined, combat = bagWindow(false), bagWindow(true), InCombatLockdown
+    backpack.IsProtected = function() return false end
+    combined.IsForbidden = function() return true end
+    FP.AttachBagValues(); assert(not combined.testTotals)
+    InCombatLockdown = function() return true end
+    combined.IsForbidden = function() return false end
+    backpack:Show(); backpack:UpdateFrameSize(); combined:Show()
+    FP.AttachBagValues(); FP.RefreshBagValues()
+    near(backpack:GetHeight(), backpack:CalculateHeight())
+    assert(not backpack.testTotals:IsShown() and not combined.testTotals)
+    InCombatLockdown = combat
+    events.dispatch(nil, 'PLAYER_REGEN_ENABLED')
+    checkBagFit(backpack); checkBagFit(combined)
+    local resized = backpack:GetHeight() + 10
+    backpack:SetHeight(resized); FP.RefreshBagValues()
+    near(backpack:GetHeight(), resized)
+    backpack:UpdateFrameSize(); checkBagFit(backpack)
+    backpack:Hide(); combined:Hide()
+    ContainerFrame1, ContainerFrameCombinedBags = nil, nil
 end)
 
 test('the selling sidebar shows whole-bag totals through filters and hides them for listings', function()
