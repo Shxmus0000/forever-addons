@@ -58,6 +58,25 @@ test('browser rows combine matching crafts and remove only their share of materi
     assert(not next(FP.db.browserRecipes))
 end)
 
+test('AH removals of learned and Browser recipes update both open shopping lists',function()
+    local ah, learned = ShoppingLayoutFixture()
+    assert(FP.Navigate("shopping", nil, true))
+    local workspace = FP.frame.shopping
+    assert(ForeverProfitPlansAPI.AddShoppingRecipe(learned, 1, {[30]=2}))
+    for _, panel in ipairs({ah, workspace}) do
+        assert(panel:IsVisible() and #panel.planRows == 2)
+        near(panel.list.byID[30].needed, 6)
+    end
+    Click(ah.planRows[1].remove)
+    for _, panel in ipairs({ah, workspace}) do
+        assert(#panel.planRows == 1 and panel.planRows[1].data.browserKey)
+        near(panel.list.byID[30].needed, 2)
+    end
+    Click(ah.planRows[1].remove)
+    assert(ah.empty:IsVisible() and workspace.empty:IsVisible())
+    FP.frame:Hide()
+end)
+
 test('alternative reagents and older loose requests remain independently editable after reload',function()
     local f=ShoppingLayoutFixture()
     FP.db.plan={}

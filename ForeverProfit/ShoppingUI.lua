@@ -322,8 +322,8 @@ function FP.CreateShoppingPanel(parent, embedded)
     return f
 end
 
-function FP.RenderShoppingPanel(f)
-    f.list = FP.BuildShoppingList()
+function FP.RenderShoppingPanel(f, list)
+    f.list = list or FP.BuildShoppingList()
     f.groups = FP.ShoppingGroups(f.list)
     f.craftState = FP.ShoppingCraftState(f.list)
     f.craft:SetText(f.craftState.label); f.craft:SetEnabled(f.craftState.enabled)

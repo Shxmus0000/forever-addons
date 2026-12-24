@@ -1,4 +1,4 @@
-# Forever Profit 0.62.0
+# Forever Profit 0.62.1
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 

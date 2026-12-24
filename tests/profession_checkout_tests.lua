@@ -7,6 +7,51 @@ local function findControl(root, kind, text)
     end
 end
 
+test('the open AH shopping tab follows plan edits while the workspace and a scan stay open', function()
+    resetMarket()
+    FP.db.plan, FP.db.browserRecipes, FP.db.browserMaterials, FP.db.skillPlans = {}, {}, {}, {}
+    C_AuctionHouse.SendSearchQuery = function() end
+    local ah = NewAH()
+    FP.ahAttached, FP.ahOpen = nil, true
+    assert(FP.ShowWindow("shopping"))
+    local panel = ah.ForeverProfitShopping
+    assert(panel:IsVisible() and panel.empty:IsShown())
+    local previousRange = ForeverProfessionPlansDB.ranges.Leatherworking
+    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 215 225")
+    local scan = assert(FP.scanner.job)
+    local view = ForeverProfessionPlansFrame
+    local add = assert(findControl(view, "Button", "Add to shopping"))
+    assert(view:IsVisible() and panel:IsVisible() and add:IsVisible())
+    Click(add)
+    assert(not panel.empty:IsShown() and #panel.planRows == 1, "the new plan should appear without switching tabs")
+    local row = panel.planRows[1]
+    assert(row.name:GetText() == "Nightscape Pants" and panel.list.byID[4304].needed == 140)
+    Click(row)
+    Click(row.plus)
+    near(panel.list.byID[4304].needed, 154)
+    assert(panel.detailText:GetText():find("154x", 1, true))
+    Click(row.remove)
+    assert(panel.empty:IsShown() and not panel.selection and not row:IsShown() and #panel.rows == 0)
+    Click(add)
+    assert(FP.Navigate("shopping", nil, true))
+    local workspace = FP.frame.shopping
+    assert(workspace:IsVisible() and panel:IsVisible())
+    Click(workspace.rows[1])
+    Click(workspace.planRows[1].minus)
+    near(panel.list.byID[4304].needed, 126)
+    assert(workspace.list == panel.list and not workspace.selection.data.browserKey)
+    Click(panel.planRows[1])
+    assert(panel.selection.data.browserKey and not workspace.selection.data.browserKey)
+    Click(panel.find)
+    for _, list in ipairs({panel, workspace}) do
+        assert(list.empty:IsShown() and #list.planRows == 0 and not list.selection and not list.searchNext:IsEnabled())
+    end
+    assert(ah:GetDisplayMode() == FP.shoppingMode and FP.scanner.job == scan)
+    FP.frame:Hide()
+    ah:Hide()
+    ForeverProfessionPlansDB.ranges.Leatherworking = previousRange
+end)
+
 test('workspace navigation generates a plan from live skill and credits bags and inbound mail', function()
     resetMarket()
     FP.ahOpen = false

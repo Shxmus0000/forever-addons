@@ -599,9 +599,11 @@ function FP.Render()
     if not FP.db then return end
     FP.RenderProfessions()
     FP.RenderSelling()
-    local coverage
+    local coverage, shopping
     for _, f in ipairs(FP.panels) do
-        if f:IsVisible() and (f.embedded or not (FP.frame and FP.frame:IsVisible())) then
+        -- Skill plans and the AH shopping tab can stay open together. Redraw
+        -- every visible shopping panel from the same list on this refresh.
+        if f:IsVisible() and (f.kind == "shopping" or f.embedded or not (FP.frame and FP.frame:IsVisible())) then
             local running = FP.scanner.job ~= nil or FP.FullScanActive()
             f.auto:SetText(not FP.db.settings.autoRecipeScan and "Auto scan: off" or
                 (FP.autoScan.paused and "Resume auto scan" or "Auto scan: on"))
@@ -617,7 +619,12 @@ function FP.Render()
                 end
             end
             f.status:SetText(status)
-            if f.kind == "recipes" then FP.RenderRecipePanel(f) else FP.RenderShoppingPanel(f) end
+            if f.kind == "recipes" then
+                FP.RenderRecipePanel(f)
+            else
+                shopping = shopping or FP.BuildShoppingList()
+                FP.RenderShoppingPanel(f, shopping)
+            end
         end
     end
 end
