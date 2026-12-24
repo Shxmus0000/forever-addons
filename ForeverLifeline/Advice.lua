@@ -124,18 +124,22 @@ function L.buffQueue(panel)
     local index=#list>0 and (panel.skip or 0)%#list+1 or 1
     local job=list[index]
     local note
-    if #L.buffs==0 then note="No group buffs selected"
+    if #L.buffs==0 then note=panel.compact and "No buffs selected" or "No group buffs selected"
     elseif unavailable then note="Unable to buff"
     elseif panel.pending then note="Waiting for buff…"
     elseif job then note=L.SuiteUI.iconText(job.spell.icon,job.spell.name,14)
-    elseif unknown then note="Some auras unavailable"
-    elseif waiting then note="Waiting for a usable buff"
-    else note="In range · buffs covered" end
+    elseif unknown then note=panel.compact and "Auras unknown" or "Some auras unavailable"
+    elseif waiting then note=panel.compact and "Buffs not ready" or "Waiting for a usable buff"
+    else note=panel.compact and "Buffs covered" or "In range · buffs covered" end
     if panel.pending or unavailable then job=nil end
     if not job then panel.skip=0 end
     local changed=arm(button,job)
     panel.skipButton:SetEnabled(job~=nil and #list>1)
-    button.caption:SetText(job and ("Buff next ("..#list..")") or "Buff next")
+    if panel.compact then
+        button.caption:SetText(job and L.SuiteUI.iconText(job.spell.icon,"Buff "..#list.." · "..job.name,13) or note)
+    else
+        button.caption:SetText(job and ("Buff next ("..#list..")") or "Buff next")
+    end
     panel.nextName:SetText(job and ("For "..job.name) or "")
     panel.nextText:SetText(job and note or "")
     panel.idleText:SetText(not job and note or "")

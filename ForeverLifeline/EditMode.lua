@@ -1,8 +1,8 @@
 local _, L=...
 local manager,roster,copySource,dirty,queued
 L.sizeLimits={
-    {width={300,600},height={252,510}},
-    {width={640,1200},height={452,900}},
+    {width={150,600},height={200,510}},
+    {width={150,1200},height={200,900}},
 }
 local defaults={
     {width=360,height=284,x=.025,y=.56},

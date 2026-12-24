@@ -1,4 +1,5 @@
 local widgets=getmetatable(UIParent).__index
+GameFontHighlightSmall,GameFontHighlight="GameFontHighlightSmall","GameFontHighlight"
 local set=widgets.SetAttribute
 function widgets:SetAttribute(k,v)
     assert(not combat,"Protected attribute changed in combat")

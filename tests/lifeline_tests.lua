@@ -42,6 +42,12 @@ assert(not party.byToken.party3.active and not party.byToken.party4.active)
 assert(#casts==0 and party.buff.job.unit=="party1" and party.buff.job.spell.id==1244)
 assert(party.nextName.text=="For River" and party.nextText.text:find("Fortitude"))
 assert(party.buff.caption.text=="Buff next (2)" and party.idleText.text=="")
+L.place(party,L.geometry(1,{width=150,height=200}))
+tick()
+assert(not party.nextName:IsShown() and party.buff.caption.text:find("River") and party.settings:IsShown())
+party.buffTip(party.buff)
+assert(GameTooltip.lines.River=="Fortitude")
+GameTooltip:Hide()
 party.buff:GetScript("OnMouseDown")(party.buff,"LeftButton")
 units.party1.good={"Fortitude"}
 fire("UNIT_AURA","party1"); tick()
@@ -90,6 +96,10 @@ fire("UNIT_AURA","party1"); tick()
 assert(one.dispel.spell.name=="Dispel Magic" and one.hotSpell.name=="Renew")
 assert(one.line:IsShown() and one.cleanse.text:find("Dispel R") and one.hot.text:find("HoT M"))
 assert(one.bar.barColor[1]==.49 and one.icon:IsShown(),"dispel overrides class fill")
+assert(one.hot:IsShown() and one.cleanse:IsShown() and not one.hotMark:IsShown())
+L.place(party,L.geometry(1))
+tick()
+assert(party.nextName:IsShown() and party.buff.caption.text:find("Buff next"))
 units.party1.good={"Renew"}
 fire("UNIT_AURA","party1"); tick()
 assert(not one.hotSpell and one.dispel)
@@ -142,6 +152,7 @@ assert(L.byName["New Aid"].role=="buff")
 Click(settings.rows[1].role); buttons["Clicks only"]()
 assert(L.byName["New Aid"].role=="off")
 modifier=nil
+L.place(team,L.geometry(2,{width=150,height=200}))
 combat=true; fire("PLAYER_REGEN_DISABLED")
 assert(not settings.rows[1].pick.enabled)
 assert(not settings.actions[1].enabled and not settings.rows[1].role.enabled)
@@ -153,12 +164,31 @@ assert(casts[#casts-2].id==2061 and casts[#casts-1].id==527 and casts[#casts].id
 raid=true
 for i=1,40 do units["raid"..i]={name="Raider "..i,good={},hp=100} end
 units.raid40.hp=52
+units.raid40.name="Élïsande"
+units.raid40.class="MAGE"
+units.raid40.bad={{name="Hex",dispelName="Magic"}}
 fire("GROUP_ROSTER_UPDATE"); tick()
 assert(team.rows[40].hotSpell and team.rows[40].bar.amount==52)
+local last=team.rows[40]
+assert(last.title.text=="Élï" and not last.icon:IsShown() and not last.hp:IsShown())
+assert(last.title.font==GameFontHighlightSmall)
+assert(last.line:IsShown() and last.hotMark:IsShown() and last.hotMark.alpha==1)
+last:GetScript("OnEnter")(last)
+assert(GameTooltip.title:find("Élïsande") and GameTooltip.lines.Health=="52%")
+last:GetScript("OnLeave")(last)
+units.raid40.hp=opaqueValue
+fire("UNIT_HEALTH","raid40")
+assert(last.hotMark.alpha==opaqueValue and last.healthText==nil)
+units.raid40.hp=100
+fire("UNIT_HEALTH","raid40")
+assert(last.hotMark.alpha==0 and last.line:IsShown())
 hardware(team.rows[40],"MiddleButton")
 assert(casts[#casts].unit=="raid40" and casts[#casts].id==6074)
 combat=false
 fire("PLAYER_REGEN_ENABLED"); tick()
+assert(last.title.text=="Élïsande" and last.hp:IsShown() and last.icon:IsShown())
+assert(last.title.font==GameFontHighlight)
+assert(not last.hotMark:IsShown() and last.cleanse:IsShown() and last.cleanse.text:find("Dispel R"))
 assert(team.buff.job and team.buff.job.unit=="raid1" and team.rows[40]["shift-spell4"]==90100)
 book={20217,19740,25898}
 fire("SPELLS_CHANGED"); tick()

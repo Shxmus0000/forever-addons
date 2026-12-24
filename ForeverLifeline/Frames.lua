@@ -1,7 +1,6 @@
 local addon,L=...
 local UI,read,public=L.SuiteUI,L.read,L.public
 local white="Interface\\Buttons\\WHITE8X8"
-local ROW_TOP, GAP = 69, 2
 local function label(parent,font,x,y,width)
     local text=L.text(parent,font)
     text:SetPoint("TOPLEFT",x,y)
@@ -37,6 +36,7 @@ local function tooltip(row)
     local t=UI.beginTooltip(row)
     if not t then return end
     UI.tooltipTitle(t,row.fullName or row.token,UI.logo)
+    if not row.hp:IsShown() and row.healthText then UI.tooltipRow(t,"Health",row.healthText) end
     if row.status then UI.tooltipBody(t,row.status) end
     if row.dispel then
         UI.tooltipBody(t,"Remove "..(row.dispel.debuff.name or row.dispel.debuff.school or "harmful effect"),"heading")
@@ -60,10 +60,11 @@ local function alignName(row,offset)
     row.icon:ClearAllPoints()
     row.icon:SetPoint("LEFT",5,offset)
     row.hp:ClearAllPoints()
-    row.hp:SetPoint("RIGHT",-5,offset)
+    row.hp:SetPoint("RIGHT",row.compact and -6 or -5,offset)
     row.title:ClearAllPoints()
-    row.title:SetPoint("LEFT",row.bar,"LEFT",row.icon:IsShown() and 24 or 6,offset)
-    row.title:SetPoint("RIGHT",row.hp,"LEFT",-3,0)
+    row.title:SetPoint("LEFT",row.bar,"LEFT",row.icon:IsShown() and 24 or 4,offset)
+    if row.hp:IsShown() then row.title:SetPoint("RIGHT",row.hp,"LEFT",-3,0)
+    else row.title:SetPoint("RIGHT",row.bar,"RIGHT",-4,offset) end
 end
 
 local function rowArt(row)
@@ -84,6 +85,12 @@ local function rowArt(row)
     row.hot=L.text(bar)
     row.hot:SetPoint("LEFT",6,-8)
     row.hot:SetTextColor(.69,1,.73)
+    row.hotMark=bar:CreateTexture(nil,"OVERLAY")
+    row.hotMark:SetPoint("TOPRIGHT")
+    row.hotMark:SetPoint("BOTTOMRIGHT")
+    row.hotMark:SetWidth(3)
+    row.hotMark:SetColorTexture(.35,1,.49,1)
+    row.hotMark:Hide()
     row.cleanse=L.text(bar,nil,"RIGHT")
     row.cleanse:SetPoint("RIGHT",-5,-8)
     row.cleanse:SetWidth(80)
@@ -97,11 +104,12 @@ local function rowArt(row)
 end
 
 local function classArt(row,class)
-    local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if row.class~=class then
         row.class=class
+        local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+        row.hasIcon=coords~=nil
         if coords then row.icon:SetTexCoord(unpack(coords)) end
-        row.icon:SetShown(coords~=nil)
+        row.icon:SetShown(row.hasIcon and not row.hideIcon)
         row.nameOffset=nil
     end
     local colour=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
@@ -134,42 +142,48 @@ local function health(row)
     local hp=UnitHealth(unit)
     local cap=UnitHealthMax(unit)
     row.injured=false
+    row.healthText=nil
+    local hot=row.compact and row.hotMark or row.hot
     local restricted=issecretvalue and (issecretvalue(hp) or issecretvalue(cap))
     if restricted then
         row.bar:SetMinMaxValues(0,cap)
         row.bar:SetValue(hp)
         row.hp:SetText(hp)
         if row.hotSpell and missingCurve then
-            row.hot:SetAlpha(UnitHealthPercent(unit,true,missingCurve))
-        else row.hot:SetAlpha(0) end
+            hot:SetAlpha(UnitHealthPercent(unit,true,missingCurve))
+        else hot:SetAlpha(0) end
     elseif type(hp)=="number" and type(cap)=="number" and cap>0 then
         row.bar:SetMinMaxValues(0,cap)
         row.bar:SetValue(hp)
-        row.hp:SetText(math.ceil(100*hp/cap).."%")
+        row.healthText=math.ceil(100*hp/cap).."%"
+        row.hp:SetText(row.healthText)
         row.injured=hp>0 and hp<cap
-        row.hot:SetAlpha(row.injured and 1 or 0)
+        hot:SetAlpha(row.injured and row.hotSpell and 1 or 0)
     else
         row.bar:SetMinMaxValues(0,1)
         row.bar:SetValue(0)
         row.hp:SetText("—")
-        row.hot:SetAlpha(0)
+        hot:SetAlpha(0)
     end
     -- Leave room for the curve-driven prompt without reading its alpha.
     local prompt=row.status or row.dispel or (row.hotSpell and (restricted or row.injured))
-    alignName(row,prompt and 7 or 0)
+    alignName(row,prompt and not row.compact and 7 or 0)
 end
 
-local function prompt(spell,kind)
+local function prompt(row,spell,kind)
+    if row.compact then return "" end
     local bindText=spell and L.shortcut(spell)
-    return UI.iconText(spell and spell.icon,kind..(bindText and (" "..bindText) or ""),13)
+    return UI.iconText(row.promptIcons and spell and spell.icon,kind..(bindText and (" "..bindText) or ""),13)
 end
 
+-- Three whole UTF-8 characters leave room for both markers in a 37-wide cell.
+local shortName="^"..string.rep("[^\128-\191][\128-\191]*",3)
 local function updateRow(row,force)
     local unit=row.token
     local guid,name=L.identity(unit)
     local status=L.unavailable(unit)
     row.fullName=name or unit
-    row.title:SetText(row.fullName)
+    row.title:SetText(row.tiny and row.fullName:match(shortName) or row.fullName)
     local class
     if UnitClass then
         local ok,_,file=pcall(UnitClass,unit)
@@ -194,11 +208,11 @@ local function updateRow(row,force)
         row.line:SetShown(row.dispel~=nil)
         if row.dispel then
             row.bar:SetStatusBarColor(.49,.27,.09,1)
-            row.cleanse:SetText(prompt(row.dispel.spell,"Dispel"))
+            row.cleanse:SetText(prompt(row,row.dispel.spell,"Dispel"))
         else
             row.cleanse:SetText("")
         end
-        row.hot:SetText(row.hotSpell and prompt(row.hotSpell,"HoT") or "")
+        row.hot:SetText(row.hotSpell and prompt(row,row.hotSpell,"HoT") or "")
     end
     row.status,row.guid,row.dirty=status,guid,nil
     health(row)
@@ -222,13 +236,15 @@ local function headerArt(panel)
     local top=CreateFrame("Frame",nil,panel,"BackdropTemplate")
     top:SetPoint("TOPLEFT")
     top:SetPoint("TOPRIGHT")
-    top:SetHeight(67)
     UI.surface(top)
     local header=L.header(top,"Forever Lifeline")
+    panel.top,panel.header=top,header
     panel.mode=L.text(header,nil,"RIGHT")
     panel.mode:SetPoint("RIGHT",-66,0)
     panel.mode:SetTextColor(unpack(UI.colors.muted))
     panel.mode:SetText(panel.raid and "Raid" or "Party")
+    panel.note=L.text(top)
+    panel.note:SetTextColor(unpack(UI.colors.muted))
     return top,header
 end
 
@@ -238,19 +254,14 @@ local function makePanel(raid)
     panel:SetClampedToScreen(true)
     local top,header=headerArt(panel)
     local settings=L.button(header,"Binds",function() L.settings() end)
-    settings:SetSize(54,20)
+    panel.settings=settings
     settings:SetPoint("RIGHT",-4,0)
-    panel.combat=L.text(top)
-    panel.combat:SetPoint("BOTTOMLEFT",9,13)
-    panel.combat:SetText("Combat  ·  Use bound clicks")
-    panel.combat:SetTextColor(unpack(UI.colors.muted))
     local actions=CreateFrame("Frame",nil,top,"SecureHandlerStateTemplate")
     panel.actions=actions
-    actions:SetPoint("TOPLEFT",top,"TOPLEFT",6,-33)
+    actions:SetPoint("TOPLEFT",header,"BOTTOMLEFT",4,-2)
     actions:SetPoint("BOTTOMRIGHT",top,"BOTTOMRIGHT",-6,3)
     L.fill(actions,"window")
     local b=L.button(actions,"Buff next",nil,"SecureActionButtonTemplate")
-    b:SetSize(99,27)
     b:SetPoint("LEFT")
     panel.buff=b
     panel.buffTip=function(self)
@@ -265,7 +276,6 @@ local function makePanel(raid)
     b:SetScript("OnLeave",UI.hideTooltip)
     panel.skipButton=L.button(actions,"Skip")
     panel.skipButton:SetPoint("RIGHT")
-    panel.skipButton:SetSize(43,27)
     panel.nextName=L.text(actions,nil,"CENTER")
     panel.nextText=L.text(actions,nil,"CENTER")
     panel.idleText=L.text(actions,nil,"CENTER")
@@ -284,42 +294,84 @@ local function makePanel(raid)
     return panel
 end
 
+local function layoutHeader(panel,w,h)
+    local compact=w<280 or h<240
+    panel.compact=compact
+    panel.top:SetHeight(compact and 47 or 67)
+    panel.header:SetHeight(compact and 20 or 29)
+    panel.header.title:SetText(compact and "Lifeline" or "Forever Lifeline")
+    panel.mode:SetShown(panel.preview or not compact)
+    panel.note:ClearAllPoints()
+    panel.note:SetPoint("BOTTOMLEFT",9,compact and 7 or 13)
+    if panel.preview then
+        panel.note:SetText(compact and "Select to resize" or "Preview  ·  Select to move or resize")
+    else
+        panel.note:SetText(compact and "Combat" or "Combat  ·  Use bound clicks")
+        panel.settings:SetSize(54,compact and 18 or 20)
+        panel.buff:SetSize(compact and w-57 or 99,compact and 20 or 27)
+        panel.skipButton:SetSize(compact and 36 or 43,compact and 20 or 27)
+        panel.nextName:SetShown(not compact)
+        panel.nextText:SetShown(not compact)
+        panel.idleText:SetShown(not compact)
+    end
+    return panel.top:GetHeight()+2
+end
+
+local function layoutRow(row,w,h)
+    local compact=w<148 or h<28
+    row.compact,row.tiny=compact,w<60
+    row.promptIcons=w>=158
+    row.hideIcon=w<125 or h<17
+    row.icon:SetShown(row.hasIcon==true and not row.hideIcon)
+    local iconSize=h<31 and 14 or 16
+    row.icon:SetSize(iconSize,iconSize)
+    local font=compact and GameFontHighlightSmall or GameFontHighlight
+    row.title:SetFontObject(font)
+    row.hp:SetFontObject(font)
+    row.hp:SetShown(w>=94)
+    row.hot:SetShown(not compact)
+    row.hot:SetWidth(math.max(1,w-92))
+    row.cleanse:SetShown(not compact)
+    row.hotMark:SetAlpha(0)
+    row.hotMark:SetShown(compact)
+    row.nameOffset=nil
+    alignName(row,0)
+end
+
 -- Preview rows share the live geometry and art but never have unit watches,
 -- spell attributes or click handlers.
 function L.layoutRows(panel,w,h)
+    local top=layoutHeader(panel,w,h)
     local lines,columns=panel.raid and 10 or 5,panel.raid and 4 or 1
-    local cellW,cellH=(w+GAP)/columns,(h-ROW_TOP+GAP)/lines
+    local gap=panel.raid and (w<400 or h<320) and 1 or 2
+    local cellW,cellH=(w+gap)/columns,(h-top+gap)/lines
     for i,row in ipairs(panel.rows) do
         if panel.preview then row:SetShown(i<=lines*columns) end
         if i<=lines*columns then
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT",panel,"TOPLEFT",math.floor((i-1)/lines)*cellW,-ROW_TOP-((i-1)%lines)*cellH)
-            row:SetSize(math.max(1,cellW-GAP),math.max(1,cellH-GAP))
-            row.hot:SetWidth(math.max(1,cellW-GAP-92))
+            row:SetPoint("TOPLEFT",panel,"TOPLEFT",math.floor((i-1)/lines)*cellW,-top-((i-1)%lines)*cellH)
+            row:SetSize(math.max(1,cellW-gap),math.max(1,cellH-gap))
+            layoutRow(row,row:GetWidth(),row:GetHeight())
+            if panel.preview then row.title:SetText(row.tiny and tostring(i) or "Player "..i) end
         end
     end
+    if not panel.preview then L.invalidate() end
 end
 
 function L.previewArt(panel)
     panel.rows,panel.preview={},true
-    local top,header=headerArt(panel)
+    local _,header=headerArt(panel)
     panel.mode:ClearAllPoints()
     panel.mode:SetPoint("RIGHT",header,"RIGHT",-8,0)
-    local note=L.text(top)
-    note:SetPoint("BOTTOMLEFT",9,13)
-    note:SetTextColor(unpack(UI.colors.muted))
-    note:SetText("Preview  ·  Select to move or resize")
     local classes={"PRIEST","MAGE","DRUID","WARRIOR","ROGUE","HUNTER","PALADIN","WARLOCK","SHAMAN"}
     for i=1,40 do
         local row=CreateFrame("Frame",nil,panel)
         rowArt(row)
         classArt(row,classes[(i-1)%#classes+1])
-        alignName(row,0)
         local hp=100-(i-1)*17%53
         row.bar:SetMinMaxValues(0,100)
         row.bar:SetValue(hp)
         row.hp:SetText(hp.."%")
-        row.title:SetText("Player "..i)
         panel.rows[i]=row
     end
 end
