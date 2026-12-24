@@ -27,38 +27,11 @@ local function profile(info)
     return store[key]
 end
 
-local function editOverlay(view)
-    local overlay = CreateFrame("Frame", nil, view.frame)
-    overlay:SetAllPoints(view.frame)
-    overlay:SetFrameLevel(view.frame:GetFrameLevel() + 20)
-    overlay:EnableMouse(true)
-    overlay:RegisterForDrag("LeftButton")
-    overlay:SetScript("OnDragStart", view.header:GetScript("OnDragStart"))
-    overlay:SetScript("OnDragStop", view.header:GetScript("OnDragStop"))
-    Meter.colourFill(overlay, "BACKGROUND", "header", 0.94)
-    local title = Meter.label(overlay, "GameFontNormalLarge", "CENTER")
-    title:SetPoint("CENTER", overlay, "CENTER", 0, 9)
-    title:SetText(view.index == 1 and "Forever Meter · Primary" or "Forever Meter · Secondary")
-    local hint = Meter.label(overlay, nil, "CENTER")
-    hint:SetPoint("TOP", title, "BOTTOM", 0, -5)
-    hint:SetText("Drag to move · Drag the corner to resize")
-    local grip = CreateFrame("Button", nil, overlay)
-    overlay.grip = grip
-    grip:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -1, 1)
-    grip:SetSize(24, 24)
-    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetScript("OnMouseDown", view.grip:GetScript("OnMouseDown"))
-    grip:SetScript("OnMouseUp", view.grip:GetScript("OnMouseUp"))
-    return overlay
-end
-
 local function applyLayout()
     if not manager:IsInitialized() then return end
+    Meter.closeEditControls()
     active = profile(manager:GetLayouts()[manager.layoutInfo.activeLayout])
     for i, view in ipairs(Meter.windows) do
-        -- Finish a drag against its original geometry before changing its owner.
-        view.editing = nil
-        if view.moving then Meter.reposition(view) end
         local geometry = view.saved
         if active then
             active[i] = Meter.geometry(active[i] or view.saved, i)
@@ -66,16 +39,38 @@ local function applyLayout()
         end
         view.editing = editing and active ~= nil
         Meter.reposition(view, geometry)
-        if view.editing and not view.editOverlay then view.editOverlay = editOverlay(view) end
-        if view.editOverlay then view.editOverlay:SetShown(view.editing == true) end
-        Meter.setShown(view, view.saved.shown)
+        Meter.updateEditOverlay(view)
     end
     dirty = false
 end
 
+function Meter.hasLayoutChanges(view)
+    local saved, draft = active[view.index], view.geometry
+    return saved.width ~= draft.width or saved.height ~= draft.height
+        or math.abs(saved.x - draft.x) > 0.000001 or math.abs(saved.y - draft.y) > 0.000001
+end
+
 function Meter.markLayoutChanged()
-    dirty = true
-    manager:SetHasActiveChanges(true)
+    dirty = Meter.hasLayoutChanges(Meter.windows[1]) or Meter.hasLayoutChanges(Meter.windows[2])
+    if dirty then manager:SetHasActiveChanges(true)
+    else manager:CheckForSystemActiveChanges() end
+end
+
+function Meter.revertWindow(view)
+    Meter.reposition(view, Meter.geometry(active[view.index], view.index))
+    Meter.markLayoutChanged()
+end
+
+function Meter.resetLayout()
+    if not manager then return end
+    if not editing and manager:CanEnterEditMode() then ShowUIPanel(manager) end
+    if not editing or not active then
+        print("Forever Meter · Open HUD Edit Mode to reset the meter layout.")
+        return
+    end
+    manager:ClearSelectedSystem()
+    for i, view in ipairs(Meter.windows) do Meter.reposition(view, Meter.geometry(nil, i)) end
+    Meter.markLayoutChanged()
 end
 
 local function readRoster()
@@ -158,6 +153,8 @@ function Meter.bindEditMode()
     EventRegistry:RegisterCallback("EditMode.SavedLayouts", savedLayouts, Meter)
     EventRegistry:RegisterCallback("EditMode.NewLayoutCancel", function() copyFromDialog = nil end, Meter)
     hooksecurefunc(manager, "UpdateLayoutInfo", onLayoutUpdate)
+    hooksecurefunc(manager, "SelectSystem", Meter.closeEditControls)
+    hooksecurefunc(manager, "ClearSelectedSystem", Meter.closeEditControls)
     hooksecurefunc(manager, "ShowNewLayoutDialog", function(_, info)
         local source = info and profile(info) or active
         copyFromDialog = source == active and displayedGeometry() or snapshot(source)

@@ -214,27 +214,16 @@ for _, metric in ipairs(ns.metrics) do
 end
 spells.combatSpells[1].creatureName, spells.combatSpells[1].combatSpellDetails = nil, nil
 Click(v.menu)
-pick(v, "lock")
-run(v.header, "OnDragStart")
-check(not v.moving and not v.grip:IsShown(), "locked window rejects drag and resize")
-Click(v.menu)
-pick(v, "lock")
-run(v.header, "OnDragStart")
-check(v.moving and v.frame.moved, "drag unlocked")
-v.frame:ClearAllPoints()
-v.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 200, 300)
-run(v.header, "OnDragStop")
-local x, y = v.frame:GetRect()
-check(math.abs(x - 200) < 0.001 and math.abs(y - 300) < 0.001 and not v.moving, "normalized drag roundtrip")
-run(v.grip, "OnMouseDown", "LeftButton")
+check(v.count == 6 and v.rows[6].item.key == "other", "window menu has no lock or placement controls")
+Click(v.back)
+check(not v.header:GetScript("OnDragStart") and not v.grip and not v.frame.resizable, "placement requires HUD Edit Mode")
 v.frame:SetSize(290, 185)
-run(v.grip, "OnMouseUp")
 run(v.frame, "OnSizeChanged")
 tick()
-check(v.saved.width == 290 and v.capacity == 4 and not v.rows[5]:IsShown(), "resize repaginates")
+check(v.saved.width == 340 and v.capacity == 4 and not v.rows[5]:IsShown(), "resize repaginates without writing layout")
 run(v.frame, "OnMouseWheel", -1)
 check(v.rows[1].rank.text == "4", "wheel navigates")
-SlashCmdList.FOREVERMETER("resetui")
+ns.reposition(v)
 check(v.frame.width == 340 and v.saved.height == 264 and v.metric == "Dps", "layout recovery preserves metric")
 SlashCmdList.FOREVERMETER("hide")
 SlashCmdList.FOREVERMETER("second")
@@ -310,7 +299,7 @@ session.durationSeconds = 100
 session.totalAmount, session.maxAmount = 276000, 23000
 UIParent:SetSize(330, 220)
 event("DISPLAY_SIZE_CHANGED")
-x, y = v.frame:GetRect()
+local x, y = v.frame:GetRect()
 check(x >= 0 and y >= 0 and x + v.frame.width <= 330.001 and y + v.frame.height <= 220.001, "resolution bounds")
 UIParent:SetSize(1920, 1080)
 event("DISPLAY_SIZE_CHANGED")
@@ -319,8 +308,7 @@ local bad = ns.settings({x = 0/0, y = 9, metric = {}, width = -10, height = "wro
 check(bad.x == 0.98 and bad.y == 1 and bad.width == 280 and bad.height == 264 and bad.metric == "DamageDone", "invalid saved data")
 Click(v.fightButton)
 pick(v, "Overall")
-Click(v.menu)
-pick(v, "lock")
+v.saved.locked = true -- legacy preference
 SlashCmdList.FOREVERMETER("hide")
 ForeverMeterDB.overallStart = {actors = {secret = "old fight"}}
 ForeverMeterDB.clearedFights = {[8] = true}
@@ -347,7 +335,7 @@ check(native.category == "Forever Meter" and native.setting:GetValue() == "Viole
 local choices = native.options()
 check(#choices == #ns2.presets and choices[1][2]:find("Teal", 1, true) and choices[1][2]:find("|cff", 1, true),
     "native dropdown exposes the named colour swatches")
-check(restored.metric == "Deaths" and restored.fight == "Overall" and restored.saved.locked and not restored.frame:IsShown(), "saved settings reload")
+check(restored.metric == "Deaths" and restored.fight == "Overall" and restored.saved.locked == nil and not restored.frame:IsShown(), "saved settings reload without obsolete lock")
 SlashCmdList.FOREVERMETER("resetui")
 check(restored.frame:IsShown(), "hidden-window recovery")
 Click(restored.menu)
@@ -372,7 +360,7 @@ ns2.setShown(peer, true)
 Click(peer.fightButton)
 pick(peer, 8)
 local metric = Enum.DamageMeterType.DamageDone
-check(restored.clear:IsVisible() and restored.clear.caption.text == "Clear", "clear directly on locked meter")
+check(restored.clear:IsVisible() and restored.clear.caption.text == "Clear", "clear directly on meter")
 first.totalAmount, first.amountPerSecond = 23000, opaque
 ns2.render(restored)
 local value = restored.rows[1].value
@@ -473,7 +461,7 @@ local stranger = combatant("Unverified", 50, opaque, opaque)
 local pet = combatant("Pet", 50, "Pet-123", 1)
 session.combatSources = {enemy, ally, member, me, stranger, pet}
 session.durationSeconds, session.maxAmount, session.totalAmount = 10, 700, 1300
-ns2.restore(restored)
+ns2.reposition(restored)
 history = {{sessionID = 12, name = "Warsong Gulch"}}
 event("PLAYER_ENTERING_WORLD")
 event("DAMAGE_METER_COMBAT_SESSION_UPDATED", metric, 12)

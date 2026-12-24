@@ -1,6 +1,7 @@
 local _, Meter = ...
 local ROW, TOP, FOOT = 24, 63, 26
 local MIN_W, MAX_W, MIN_H, MAX_H = 280, 620, 184, 570
+Meter.sizeLimits = {width = {MIN_W, MAX_W}, height = {MIN_H, MAX_H}}
 
 local function clamp(value, low, high)
     return math.max(low, math.min(high, value))
@@ -24,7 +25,6 @@ function Meter.settings(saved, index)
     if type(saved) ~= "table" then saved = {} end
     local settings = Meter.geometry(saved, index)
     settings.shown = saved.shown == true or (index == 1 and saved.shown ~= false)
-    settings.locked = saved.locked == true
     settings.fight = saved.fight == "Overall" and "Overall" or "Current"
     settings.metric = saved.metric
     if not Meter.labels[settings.metric] or not Meter.metricValue(settings.metric) then
@@ -56,7 +56,7 @@ Meter.label, Meter.button = label, button
 
 Meter.hideTooltip = Meter.SuiteUI.hideTooltip
 
-local function position(view)
+function Meter.position(view)
     local f, s = view.frame, view.geometry
     local sw, sh = UIParent:GetSize()
     if sw <= 0 or sh <= 0 then return end
@@ -65,23 +65,6 @@ local function position(view)
     f:SetSize(w, h)
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (sw - w) * s.x, (sh - h) * s.y)
-end
-
-local function finishMove(view)
-    if not view.moving then return end
-    view.moving = nil
-    local f, s = view.frame, view.geometry
-    f:StopMovingOrSizing()
-    local left, bottom, w, h = f:GetRect()
-    local sw, sh = UIParent:GetSize()
-    if left and bottom and w > 0 and h > 0 then
-        s.width, s.height = w, h
-        if sw > w then s.x = clamp(left / (sw - w), 0, 1) end
-        if sh > h then s.y = clamp(bottom / (sh - h), 0, 1) end
-    end
-    f:SetUserPlaced(false)
-    position(view)
-    if view.editing then Meter.markLayoutChanged() end
 end
 
 local function enter(view, page)
@@ -160,10 +143,8 @@ local function menuItems(view)
         {key = "pvp", label = "Battleground statistics"},
         {key = "stats", label = "All character statistics"},
         {key = "recap", label = "Last activity recap"},
-        {key = "lock", label = view.saved.locked and "Unlock window" or "Lock window"},
         {key = "other", label = (other and other.saved.shown and "Hide " or "Show ") ..
             (view.index == 1 and "second meter" or "first meter")},
-        {key = "restore", label = "Restore this window's position and size"},
     }
 end
 
@@ -185,15 +166,10 @@ local function choose(view, item)
         Meter.openRecap()
     elseif item.key == "report" then
         copyReport(view)
-    elseif item.key == "lock" then
-        view.saved.locked = not view.saved.locked
-        leave(view)
     elseif item.key == "other" then
         local other = Meter.windows[3 - view.index]
         Meter.setShown(other, not other.saved.shown)
         leave(view)
-    elseif item.key == "restore" then
-        Meter.restore(view)
     end
 end
 
@@ -310,7 +286,6 @@ function Meter.render(view)
     view.metricButton.caption:SetText(Meter.labels[view.metric])
     view.metricButton:SetWidth(math.floor((f:GetWidth() - 17) * 0.53))
     view.fightButton.caption:SetText(view.fightLabel)
-    view.grip:SetShown(not view.saved.locked)
     view.copyBox:SetShown(page == "report")
     if page ~= "report" then view.copyBox:ClearFocus() end
 
@@ -379,24 +354,16 @@ function Meter.render(view)
     view.footer:SetText(status or "")
 end
 
-function Meter.restore(view)
-    finishMove(view)
-    for key, value in pairs(Meter.geometry(nil, view.index)) do view.geometry[key] = value end
-    position(view)
-    if view.editing then Meter.markLayoutChanged() end
-    enter(view, "data")
-end
-
 function Meter.reposition(view, geometry)
-    finishMove(view)
+    if view.moving then Meter.cancelEditDrag(view) end
     if geometry then view.geometry = geometry end
-    position(view)
+    Meter.position(view)
     Meter.render(view)
 end
 
 function Meter.setShown(view, visible)
     view.saved.shown = visible
-    view.frame:SetShown(view.editing or visible)
+    view.frame:SetShown(view.preview or visible)
 end
 
 function Meter.createWindow(index, saved)
@@ -407,8 +374,6 @@ function Meter.createWindow(index, saved)
         page = "data", offset = 0, count = 0, capacity = 1}
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:SetResizable(true)
     f:EnableMouse(true)
     f:EnableMouseWheel(true)
     Meter.SuiteUI.surface(f)
@@ -418,12 +383,6 @@ function Meter.createWindow(index, saved)
     header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
     header:SetHeight(29)
     Meter.colourFill(header, "BACKGROUND", "header")
-    header:EnableMouse(true)
-    header:RegisterForDrag("LeftButton")
-    header:SetScript("OnDragStart", function()
-        if v.editing or not saved.locked then v.moving = true; f:StartMoving() end
-    end)
-    header:SetScript("OnDragStop", function() finishMove(v) end)
     v.logo = Meter.SuiteUI.icon(header, Meter.SuiteUI.logo, 18, 7, -5)
     v.title = label(header, "GameFontNormal")
     Meter.accentText(v.title)
@@ -463,18 +422,10 @@ function Meter.createWindow(index, saved)
     v.footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 9, 8)
     v.prev = button(f, "<", function() scroll(v, -v.capacity) end)
     v.next = button(f, ">", function() scroll(v, v.capacity) end)
-    v.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -23, 4)
+    v.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -7, 4)
     v.next:SetSize(23, 19)
     v.prev:SetPoint("RIGHT", v.next, "LEFT", -2, 0)
     v.prev:SetSize(23, 19)
-    v.grip = CreateFrame("Button", nil, f)
-    v.grip:SetSize(18, 18)
-    v.grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
-    v.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    v.grip:SetScript("OnMouseDown", function(_, which)
-        if which == "LeftButton" and (v.editing or not saved.locked) then v.moving = true; f:StartSizing("BOTTOMRIGHT") end
-    end)
-    v.grip:SetScript("OnMouseUp", function() finishMove(v) end)
     v.copyBox = CreateFrame("EditBox", nil, f)
     v.copyBox:SetMultiLine(true)
     v.copyBox:SetAutoFocus(false)
@@ -491,7 +442,6 @@ function Meter.createWindow(index, saved)
     f:SetScript("OnSizeChanged", function() Meter.queueRefresh(v) end)
     f:SetScript("OnHide", function()
         if v.hoveredRow then Meter.dismissInspection(v.hoveredRow); v.hoveredRow = nil end
-        finishMove(v)
         v.total, v.duration = nil, nil
         if not v.saved.shown then
             v.actor, v.page, v.offset, v.message, v.rankingOffset = nil, "data", 0, nil, nil
@@ -499,6 +449,6 @@ function Meter.createWindow(index, saved)
         v.copyBox:ClearFocus()
         if v.page ~= "report" then v.copyBox:SetText("") end
     end)
-    position(v)
+    Meter.position(v)
     return v
 end

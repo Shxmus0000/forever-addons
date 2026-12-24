@@ -194,8 +194,8 @@ SlashCmdList.FOREVERMETER = function(input)
     local first, second = unpack(Meter.windows)
     if not first then return end
     if cmd == "resetui" then
-        for _, v in ipairs(Meter.windows) do Meter.restore(v) end
         Meter.setShown(first, true)
+        Meter.resetLayout()
     elseif cmd == "pvp" or cmd == "stats" then Meter.openStatistics(cmd)
     elseif cmd == "recap" then Meter.openRecap()
     elseif cmd == "second" then Meter.setShown(second, not second.saved.shown)

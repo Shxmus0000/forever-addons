@@ -6,9 +6,11 @@ Left-click the red bar chart on the minimap to toggle the primary meter. Right-c
 
 A standalone combat meter for **World of Warcraft: Forever** (interface 16001). It uses Blizzard's combat sessions and two independently positioned windows. The first opens on damage done. The optional second opens on healing done.
 
-Open **Esc → Edit Mode** to place the primary and secondary meters. Drag either preview to move it and use its bottom-right corner to resize. Choose **Save Changes** to keep the placement or **Revert All Changes** to undo it. Saving from a Blizzard preset prompts you to name the new layout. A hidden or locked meter can be arranged here and returns to its usual visibility and lock state when you leave.
+Open **Esc → Edit Mode** and click a highlighted meter. Drag to move it, use the arrow keys for fine adjustments or hold Shift for larger steps. Use the **Width** and **Height** sliders or drag the bottom-right corner to resize. **Edit secondary** and **Edit primary** let you select a hidden or overlapping window. A hidden meter appears only while selected.
 
-Switching layouts restores both windows. Account layouts share their meter geometry across characters on this installation. Character layouts keep it on that character. Existing meter positions carry forward, and dragging an unlocked window during play updates its active layout immediately. Meter positions live in the addon's saved settings and do not travel in Blizzard's layout export string.
+**Revert Changes** undoes edits to the selected meter. **Reset To Default Position** keeps its current size. Use **Save** or **Revert All Changes** in HUD Edit Mode to finish. Saving from a Blizzard preset prompts you to name the new layout. Both windows stay fixed during play.
+
+Switching layouts restores both windows. Account layouts share meter placement across characters on this installation. Character layouts keep it on that character. Existing meter positions carry forward. The addon stores placement locally, so Blizzard's layout export string omits it.
 
 ## Getting started
 
@@ -26,13 +28,13 @@ Install the `ForeverMeter` folder under `_forever_/Interface/AddOns/` and restar
 | Mouse wheel or footer arrows | Scroll the list or jump by one visible page. |
 | Menu → Copy top 5 | Copy the current ranking or breakdown with Ctrl+C. The report includes the metric and fight. |
 | Menu → UI colour | Select a preset to recolour both meters, ability breakdowns and character statistics. The same character preference is available under Settings → AddOns → Forever Meter. Player bars use their class colours. |
-| Drag title / bottom-right grip | Move or resize a window. Menu → Lock window fixes both in place. |
+| Esc → Edit Mode | Select a meter to move or resize it in the active layout. |
 | Menu → Show second meter | Keep two different metrics or fights visible together. |
 | Menu → Last activity recap or `/fm recap` | Reopen your latest battleground, dungeon or raid recap. |
 | Menu → Battleground statistics or `/fm pvp` | Compare lifetime matches, win rates, killing blows, deaths and kill/death ratios for each battleground and in total. |
 | Menu → All character statistics or `/fm stats` | Browse lifetime counters by their category icons. Search by name or category, then scroll or page through matching entries. |
 | `/fm`, `/fm show`, `/fm hide` | Toggle, show or hide the primary meter. `/fm second` toggles the second. |
-| `/fm resetui` | Recover the primary meter and restore both windows' default positions and sizes. Combat history is owned by WoW. |
+| `/fm resetui` | Show the primary meter and preview both windows' default positions and sizes in HUD Edit Mode. Choose Save to keep the reset. |
 
 Damage rows keep the icon, name, total damage and DPS on one line. At narrow widths the group share appears in the player hover. Wider rows also show it beside DPS. The footer shows group DPS using total damage divided by elapsed fight time when both are readable. Other metrics show their chosen total or rate. In restricted combat, native widgets display the amounts Blizzard supplies. The addon omits calculated shares and copyable reports when their inputs are restricted. Some sources only become eligible for a breakdown after restrictions lift.
 
@@ -72,6 +74,6 @@ One specific finding in the installed version is in `bParser.UpdateDamageMeterSw
 
 ## Verification
 
-Run `python addons/tests/run_meter_tests.py` from the workspace root with the repository's Lua 5.1 test runtime. The suite exercises the actual TOC load order, mock combat-session API and frame callbacks. It covers combat restrictions, event bursts, disappearing data, historical IDs, spell and death drilldowns, scrolling, resizing, locking, saved settings and recovery after screen size changes. Blizzard's documentation specifies the exact session structures, conditional identifiers and widget APIs used here. [Forever meter API](https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/DamageMeterDocumentation.lua) · [Blizzard's session window](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_DamageMeter/DamageMeterSessionWindow.lua)
+Run `python addons/tests/run_meter_tests.py` from the workspace root with the repository's Lua 5.1 test runtime. The suite exercises the actual TOC load order, mock combat-session API and frame callbacks. It covers combat restrictions, event bursts, disappearing data, historical IDs, spell and death drilldowns, scrolling, HUD Edit Mode controls, saved settings and recovery after screen size changes. Blizzard's documentation specifies the exact session structures, conditional identifiers and widget APIs used here. [Forever meter API](https://raw.githubusercontent.com/Gethe/wow-ui-source/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/DamageMeterDocumentation.lua) · [Blizzard's session window](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_DamageMeter/DamageMeterSessionWindow.lua)
 
-For a live check, compare a completed pull's damage total and DPS with Blizzard's meter for the same fight. Open a player's spells, swap to healing in the second window, resize the first and type `/reload`. Confirm that both windows retain their settings and the next pull updates only the selected views.
+For a live check, compare a completed pull's damage total and DPS with Blizzard's meter for the same fight. Open a player's spells, swap to healing in the second window, resize the first in HUD Edit Mode, save and type `/reload`. Confirm that both windows retain their settings and the next pull updates only the selected views.
