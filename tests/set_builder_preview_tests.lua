@@ -44,6 +44,7 @@ end
 check(pinCard~=nil,"pin fixture available")
 local pinned=pinCard.row.item.id
 Click(pinCard)
+if panel.enchantPicker:IsShown() then Click(panel.enchantPicker.rows[1]) end
 Click(panel.previewButton)
 check(has(model,pinned),"preview uses item pinned through gear UI")
 

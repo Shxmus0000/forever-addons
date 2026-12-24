@@ -182,6 +182,7 @@ do
     GameTooltip=native
 end
 Click(card())
+if panel.enchantPicker:IsShown() then Click(panel.enchantPicker.rows[1]) end
 local holy=ForeverSetBuilderDB.groups[1].sets["PALADIN/1/PvE"]
 check(holy[1]~=nil,"pin through normal UI")
 Click(panel.pvp)
@@ -193,6 +194,7 @@ check(panel.spec:GetText():match("Protection") and active==1,"inactive tank grou
 check(B.tooltipPlan().profile==B.profiles.PALADIN[2],"tooltips follow edited group while planner is open")
 Click(panel.pvp)
 Click(card())
+if panel.enchantPicker:IsShown() then Click(panel.enchantPicker.rows[1]) end
 check(ForeverSetBuilderDB.groups[2].sets["PALADIN/2/PvP"][1] and holy[1],"distinct group pins")
 Click(panel.primary)
 Click(panel.pve)

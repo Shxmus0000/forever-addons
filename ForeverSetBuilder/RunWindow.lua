@@ -239,15 +239,8 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
             tip:Show()
         end)
         r.waypoint:SetScript("OnLeave",B.SuiteUI.hideTooltip)
-        r.nextEnchant=button(r,"Next enchant",566,42,196,"enchant",function()
-            local entry=r.entry
-            if not entry or not entry.enchant then return end
-            local index=1
-            for n,option in ipairs(entry.options) do
-                if option.enchant.spell==entry.enchant.spell then index=n%#entry.options+1 end
-            end
-            f.info.state.enchants[entry.gearKey]=entry.options[index].enchant.spell
-            if f.info.state.custom then B.refreshAcquiredGear() else render() end
+        r.nextEnchant=button(r,"Change enchant",566,42,196,"enchant",function()
+            if r.entry then parent.editEnchant(r.entry.slot) end
         end)
         r.price=CreateFrame("EditBox",nil,r,"InputBoxTemplate")
         r.price:SetPoint("TOPLEFT",r,"TOPLEFT",577,-36)
@@ -400,7 +393,7 @@ function B.createRunWindow(parent,label,button,surface,onProfession)
                 r.action:SetShown(entry.key and not entry.ammo and (f.tab=="runs" or f.tab=="enchants"))
                 r.action:SetText(entry.done and "Undo" or (f.tab=="enchants" and "Applied" or "Acquired"))
                 r.action.menuIcon:SetTexture(entry.done and B.menuIcons.reset or B.menuIcons.apply)
-                r.nextEnchant:SetShown(f.tab=="enchants" and entry.enchant and #entry.options>1)
+                r.nextEnchant:SetShown(f.tab=="enchants" and #entry.options>0)
                 local editable=f.tab=="shopping" and entry.editable
                 r.price:SetShown(editable)
                 r.priceLabel:SetShown(editable)

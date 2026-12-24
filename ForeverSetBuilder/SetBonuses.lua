@@ -128,7 +128,7 @@ end
 
 -- Compare the usual individual alternatives plus available set pieces and the
 -- selected bundle piece. Each alternative gets a fresh complete-plan comparison.
-function B.planOptions(lists,slot,locked,set)
+function B.planOptions(lists,slot,locked,set,state)
     local pool,seen={},{}
     local function add(row)
         if row and not seen[row.item.id] then seen[row.item.id]=true; pool[#pool+1]=row end
@@ -144,7 +144,7 @@ function B.planOptions(lists,slot,locked,set)
     local options={}
     for _,row in ipairs(pool) do
         pins[slot]=row.item.id
-        local alternative,locks=B.buildSet(lists,pins)
+        local alternative,locks=B.selectedOutfit(lists,pins,state or {})
         local valid=locks[slot] and locks[slot].item.id==row.item.id
         for index,id in pairs(pins) do
             if not (slot==18 and index==B.ammoBagSlot) and (not locks[index] or locks[index].item.id~=id) then valid=false end

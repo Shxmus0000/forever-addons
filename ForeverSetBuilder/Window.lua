@@ -172,15 +172,16 @@ local function draw()
             (locked[index] and "|cffffcf66* |r" or "")..name)
     end
     panel.slot:SetText(B.slotName[slot])
-    panel.customButton:SetText(planState.custom and "Edit set" or "Custom")
+    local selected=set[slot]
+    panel.enchantButton:SetEnabled(selected~=nil and #B.pieceEnchants(selected,slot,lists.context)>0)
     panel.release:SetText(planState.custom and "Clear slot" or "Unpin slot")
     panel.release:SetEnabled(pins[slot]~=nil)
     panel.reset:SetText(planState.custom and "Auto set" or "Reset picks")
-    panel.reset:SetEnabled(planState.custom or next(pins)~=nil)
+    panel.reset:SetEnabled(planState.custom or next(pins)~=nil or next(planState.enchants or {})~=nil)
     local opts,pages
     if browsing then opts,page,pages=B.browseOptions(lists,slot,locked,page,set,panel.itemSearch:GetText())
     elseif planState.custom then opts=B.options(lists,slot,locked,set)
-    else opts=B.planOptions(lists,slot,locked,set) end
+    else opts=B.planOptions(lists,slot,locked,set,planState) end
     panel.browse:SetText(browsing and "Recommended picks" or "Browse all items")
     panel.previous:SetShown(browsing); panel.next:SetShown(browsing)
     panel.previous:SetEnabled(page>1)
@@ -192,7 +193,7 @@ local function draw()
     panel.explanation:SetText(browsing and ("All eligible items • Page %d/%d"):format(page,pages) or
         ("Plan %.1f pts (%.1f from set bonuses). Alternatives compare complete plans. Hover for score details and assumptions."):format(total,bonus))
     if planState.custom and not browsing then
-        panel.explanation:SetText(("Custom set • %.1f pts. Choose an item to pick its enchant, or use Edit set to revisit any slot."):format(total))
+        panel.explanation:SetText(("Custom set • %.1f pts. Choose a piece to replace it, or click Enchant to keep the current item."):format(total))
     elseif guide and not browsing then
         local missing=B.twinkMissing(ctx,set,pins)
         panel.explanation:SetText("Mocha 19 • "..B.TwinkGuide.updated.." • Guide choices; your pins override them.\n"..
@@ -208,6 +209,8 @@ local function draw()
     end
     for i,card in ipairs(cards) do
         local row=opts[i]
+        local inSet=row and selected and selected.item.id==row.item.id
+        if inSet and (planState.custom or browsing) then row=selected end
         card.row=row
         if row then
             local item=row.item
@@ -222,7 +225,8 @@ local function draw()
             card.source:SetText(row.source.label..(item.gate and "   •   Requires "..item.gate or ""))
             card.sourceIcon:SetTexture(sourceIcons[row.source.label:match("^([^:]+):")] or B.menuIcons.route)
             card.enchantIcon:SetTexture(item.capacity and item.icon or row.enchant and (B.SpellIcon(row.enchant.spell) or (row.enchant.kit and B.itemIcon(row.enchant.kit)) or "Interface\\Icons\\Trade_Engraving"))
-            card.enchant:SetText(B.ammoBagDetails(item) or (row.enchant and B.enchantLabel(row.enchant)) or "No scored permanent enchant")
+            card.enchant:SetText(B.ammoBagDetails(item) or (row.enchant and B.enchantLabel(row.enchant))
+                or (inSet and "No enchant" or "No scored permanent enchant"))
             card:Show()
         else card:Hide() end
     end
@@ -240,6 +244,16 @@ local function draw()
     end
     panel.runWindow.info={set=set,ctx=ctx,profile=profile,mode=pref.mode,state=planState,
         professionIndex=pref.professionIndex or 1,profileID=profileID,group=group,legacy=pref.legacy,guide19=ctx.guide19}
+    local named=B.activeGearSet(panel.runWindow.info)
+    if named then
+        panel.context:SetText(("Level %d  •  %s  •  Gear auto-saves to %s"):format(ctx.level,preview and preview.label or className,named.name))
+        panel.reset:SetText("Auto set")
+        panel.reset:SetEnabled(true)
+    elseif planState.stockOrigin then
+        panel.context:SetText(("Level %d  •  %s  •  Preview of %s  •  Save a copy to keep edits"):format(ctx.level,className,planState.stockOrigin))
+    elseif B.stockSet(panel.runWindow.info) then
+        panel.context:SetText(("Level %d  •  %s  •  Plan settings differ from the saved set. Edits apply to this plan only."):format(ctx.level,className))
+    end
     panel.preview.info=panel.runWindow.info
     B.refreshLootRolls()
     panel.planInfo={ctx=ctx,pref=pref,mode=pref.mode,group=group,groupCount=groupCount(),set=set,state=planState,profile=profile,weights=lists.context.weights,
@@ -376,15 +390,9 @@ local function chooseMode(mode)
 end
 
 -- Drafts do not change the active group, loot tracker or saved choices until applied.
-local function customDraft(class,editing)
+local function customDraft(class)
     local draft={class=class,pins={},state={custom=true,enchants={}},professionIndex=1}
-    if editing then
-        draft.class,draft.group,draft.preview,draft.viewedClass=ctx.class,group,preview,viewedClass
-        draft.profileID,draft.mode,draft.level=profileID,saved().mode,ctx.level
-        draft.lists,draft.original=lists,planState
-        for index,id in pairs(pins) do draft.pins[index]=id end
-        for key,spell in pairs(planState.enchants or {}) do draft.state.enchants[key]=spell end
-    elseif class~=B.TalentClass() then
+    if class~=B.TalentClass() then
         draft.viewedClass=class
         draft.preview=viewedClass==class and preview or B.characterPreview(B.recordedCharacters(class)[1])
         draft.group=draft.preview and draft.preview.group or 1
@@ -400,24 +408,55 @@ local function rankCustom(draft)
     if plan then return B.rankItems(plan.ctx,plan.profile,plan.mode,plan.weights,true) end
 end
 
-local function applyCustom(draft,save)
+local function applyCustom(draft,name)
     viewedClass,preview,group=draft.viewedClass,draft.preview,draft.group
     local pref=saved()
     pref.override,pref.mode,pref.target,pref.guide19=draft.profileID,draft.mode,draft.level,nil
-    if not draft.original then
-        pref.professionIndex,pref.legacy,pref.character=draft.professionIndex,nil,nil
-        pref.filters=pref.filters or {}
-        pref.filters[draft.mode]="All"
-    end
+    pref.professionIndex,pref.legacy,pref.character=draft.professionIndex,nil,nil
+    pref.filters=pref.filters or {}
+    pref.filters[draft.mode]="All"
     pref.custom=table.concat({draft.class,draft.profileID,draft.mode,draft.level},"/")
     local key=pref.custom.."/custom"
     pref.sets[key]=draft.pins
     pref.plans=pref.plans or {}
-    pref.plans[key]=draft.original or draft.state
-    pref.plans[key].enchants=draft.state.enchants
+    pref.plans[key]=draft.state
     slot,page,browsing=draft.lastSlot or 1,1,false
     rebuild()
-    if save then panel.savedSets:Show(); panel.savedSets.name:SetFocus() end
+    if name then panel.savedSets.saveNew(name) end
+end
+
+local function commitGear(change,enchant)
+    -- A group change or reload can replace the plan while the picker is open.
+    if not lists or planState~=change.state or planState.stockSet~=change.id then return end
+    local index,row=change.slot,change.row
+    if row and lists~=change.lists then
+        -- Bag updates also rebuild the catalogue. Recheck this choice against
+        -- the refreshed plan without cancelling an otherwise valid edit.
+        local matches=B.browseOptions(lists,index,locked,1,set,tostring(row.item.id))
+        local valid=false
+        for _,candidate in ipairs(matches) do
+            if B.gearKey(index,candidate)==B.gearKey(index,row) then valid=true; break end
+        end
+        if not valid or (enchant and not B.enchantAllowed(enchant,row.item,ctx)) then
+            panel.context:SetText("This choice is no longer available. Choose another item or enchant.")
+            return
+        end
+    end
+    B.changePiece(set,pins,planState,index,row,enchant and enchant.spell or 0)
+    draw()
+    B.saveGearEdit(panel.runWindow.info)
+end
+
+local function chooseGear(index,row)
+    if not lists then return end
+    picker:Hide(); levelPicker:Hide(); classPicker:Hide(); panel.itemSearch:ClearFocus()
+    local change={slot=index,row=row,state=planState,id=planState.stockSet,lists=lists}
+    if not row then commitGear(change); return end
+    local options=B.pieceEnchants(row,index,lists.context)
+    local previous=set[index]
+    local current=previous and previous.item.id==row.item.id and previous.enchant
+    local named=B.activeGearSet(panel.runWindow.info)
+    panel.enchantPicker.open(change,options,current and current.spell,named and named.name)
 end
 
 local function selectProfile()
@@ -479,9 +518,9 @@ local function createPanel()
     end)
     panel.pve=button(panel,"PvE",664,66,60,"pve",function() chooseMode("PvE") end)
     panel.pvp=button(panel,"PvP",725,66,60,"pvp",function() chooseMode("PvP") end)
-    panel.customButton=button(panel,"Custom",15,98,94,"gear",function()
-        if planState then panel.custom.open(planState.custom,slot) end
-    end)
+    panel.refreshGear=draw
+    panel.enchantPicker=B.createEnchantPicker(panel,label,button,commitGear)
+    panel.customButton=button(panel,"New set",15,98,94,"gear",function() panel.custom.open() end)
     for i,index in ipairs(B.slots) do
         local b=CreateFrame("Button",nil,panel)
         b:SetPoint("TOPLEFT",panel,"TOPLEFT",16,-(126+(i-1)*25))
@@ -504,22 +543,26 @@ local function createPanel()
         buttons[index]=b
         gearTipOwners[b]=true
     end
-    panel.slot=label(panel,"GameFontNormalLarge",350,103,197,gold)
+    panel.slot=label(panel,"GameFontNormal",350,104,105,gold)
+    function panel.editEnchant(index)
+        if set and set[index] then chooseGear(index,set[index]) end
+    end
+    panel.enchantButton=button(panel,"Enchant",457,98,90,"enchant",function() panel.editEnchant(slot) end)
     panel.statsButton=button(panel,"Set stats",551,98,122,"stats",function()
         picker:Hide(); levelPicker:Hide(); classPicker:Hide()
         panel.wizard.setStep(4)
         if panel.planInfo then panel.stats:Show() end
     end)
     panel.release=button(panel,"Unpin slot",682,98,105,"reset",function()
-        if pins then
-            pins[slot]=nil
-            if planState.custom and slot==18 then pins[B.ammoBagSlot]=nil end
-            draw()
-        end
+        if pins then chooseGear(slot,nil) end
     end)
     panel.reset=button(panel,"Reset picks",218,98,110,"reset",function()
         if planState and planState.custom then saved().custom=nil; rebuild(); return end
-        if pins then for index in pairs(pins) do pins[index]=nil end; draw() end
+        if pins then
+            for index in pairs(pins) do pins[index]=nil end
+            planState.stockSet,planState.enchants=nil,{}
+            draw()
+        end
     end)
     panel.equippedButton=CreateFrame("Button",nil,panel)
     panel.equippedButton:SetPoint("TOPLEFT",351,-128); panel.equippedButton:SetSize(437,24)
@@ -551,10 +594,7 @@ local function createPanel()
         singleLine(card.enchant)
         card:SetScript("OnClick",function(self)
             if B.modifiedGearClick(self.row) then return end
-            if planState.custom then panel.custom.open(true,slot,self.row); return end
-            pins[slot]=self.row.item.id
-            picker:Hide()
-            draw()
+            if self.row then chooseGear(slot,self.row) end
         end)
         card:SetScript("OnEnter",function(self) showTip(self,self.row) end)
         card:SetScript("OnLeave",B.SuiteUI.hideTooltip)
@@ -634,7 +674,12 @@ local function createPanel()
         pref.professionIndex=(pref.professionIndex or 1)%#B.professions+1
         rebuild()
     end)
-    panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s,otherCharacter)
+    panel.savedSets=B.createSavedSets(panel,label,button,surface,function(s,otherCharacter,editSlot)
+        if editSlot then
+            slot,page,browsing=editSlot,1,false
+            panel.itemSearch:SetText("")
+            if B.activeGearSet(panel.runWindow.info)==s then draw(); return end
+        end
         local class=s.class or B.TalentClass()
         viewedClass=(otherCharacter or class~=B.TalentClass()) and class or nil
         preview=nil
@@ -661,8 +706,8 @@ local function createPanel()
         local state={custom=s.custom,ammoID=s.ammoID,buyFinished=s.buyFinished,useOwned=s.useOwned,enchants={},done={},
             stock=B.copyStock(s.stock),stockSet=not otherCharacter and B.stockSetID(s) or nil,
             stockOrigin=otherCharacter and s.name or nil}
-        for k,v in pairs(s.enchants) do state.enchants[k]=v end
-        for k,v in pairs(s.done) do state.done[k]=v end
+        for k,v in pairs(s.enchants or {}) do state.enchants[k]=v end
+        for k,v in pairs(s.done or {}) do state.done[k]=v end
         local previous=not otherCharacter and pref.plans and pref.plans[key]
         if previous then state.gearGUIDs=previous.gearGUIDs end
         for k,v in pairs(previous and previous.done or {}) do
@@ -752,9 +797,11 @@ local function createPanel()
         panel:SetScale(math.max(.3,scale))
         rebuild()
         panel.runWindow:Hide()
-        panel.wizard.setStep(1)
+        local resume=lists and (planState.custom or B.activeGearSet(panel.runWindow.info))
+        panel.wizard.setStep(resume and 4 or 1)
     end)
     panel:SetScript("OnHide",function()
+        panel.enchantPicker:Hide()
         panel.custom:Hide()
         local owner=GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()
         if gearTipOwners[owner] then B.SuiteUI.hideTooltip(owner) end
@@ -763,6 +810,7 @@ end
 
 function B.openTalentStep()
     if not panel then createPanel() end
+    panel.enchantPicker:Hide()
     panel.custom:Hide()
     viewedClass,preview=nil,nil
     active=B.activeGroup(); group=active
@@ -797,6 +845,7 @@ SlashCmdList.FOREVERSETBUILDER=function(message)
     if (message or ""):lower():match("^%s*talents%s*$") then B.OpenTalents(); return end
     if (message or ""):lower():match("^%s*custom%s*$") then
         if not panel or not panel:IsShown() then B.toggle() end
+        panel.enchantPicker:Hide()
         if not panel.custom:IsShown() then panel.custom.open() end
         return
     end

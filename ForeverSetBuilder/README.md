@@ -1,12 +1,18 @@
 # Forever Set Builder
 
+To change one piece, open **/fsb**, select its slot and click a replacement. Choose an enchant or **No enchant**. Items without an eligible enchant go straight into the slot. **Cancel** leaves the original item and enchant alone. Use **Enchant** beside the slot to change just the enchant.
+
+The gear header names the set that receives your edits. Changes save immediately to that set and refresh any queued shopping list. To keep the original, open **Saved sets**, enter a different name and click **Save a copy** before editing. Another character’s saved sets are previews until you save a local copy. When your plan settings differ from the saved configuration, the header tells you that edits apply only to the current plan.
+
+## Building a new set
+
 Open **/fsb custom** or choose **Build a custom set** in Setup. Pick your class, build, PvE or PvP, then a level from 1 to 60. If you want to plan around a profession, select it before clicking the level.
 
-Each slot starts empty. Pick a recommended item or search by name or item ID. The item score includes its suggested enchant. Choose an enchant or **No enchant** to add the item. If there are no eligible enchants, click **Keep item**. Your set score and stats reflect the pieces and enchants you actually chose.
+Each slot starts empty. Pick a recommended item or search by name or item ID. Recommendation scores include the suggested enchant. The set score and stats reflect your choices.
 
-Use **Skip slot**, **Back** or the slot list to move around. **Edit enchant** changes the enchant on a selected piece. **Clear slot** removes a pick. **Review set** lets you check a partial or complete set before applying it. Choose **Use set** to activate it or **Use & save as…** to activate it and open Saved sets, where you can name it and click **Save current set**. Cancel discards the draft.
+Use **Skip slot**, **Back** or the slot list to move around. **Edit enchant** changes the enchant on a selected piece. **Clear slot** removes a pick. On **Review set**, enter a name and click **Save & use** to activate the set and keep it in Saved sets. **Use set** activates the plan without creating a named set. Cancel discards the draft.
 
-On the gear page, **Edit set** resumes at the selected slot. **Auto set** switches back to automatic recommendations and your previous pins for that build. Save a named copy before switching if you want to load your custom set later.
+Reopening Set Builder takes you straight to Gear when a custom or named set is active. **New set** starts a fresh walkthrough. **Auto set** returns to automatic planning and leaves the named set available to load later.
 
 Choose a class, activity and level, then select a role or keep **Recommended build**. Automatic talent and gear plans cover levels 1–60 for all nine classes and 30 roles. Choose **Use character level** to keep the planner current. To look up a particular piece, select its slot, choose **Browse all items** and enter part of its name or its item ID. Clear the search with Escape.
 
@@ -77,12 +83,12 @@ Hunters start with their ranged weapon visible. **Melee weapons** and **Ranged w
 1. Choose **PvE** or **PvP**, then **Choose level**.
 2. Choose a level and a **Plan: profession** option, then **Open talent guide**. Select **Engineering** to include gear you intend to train for, including goggles, before learning the profession.
 3. Review the automatically suggested specialization and spend points in the displayed order for that target build. The **View** control shows the resulting ranks by talent. **Change role** selects a different role, including healing or tanking. **Auto role** restores the default. **Talented** shows the Legacy rank used for the preview.
-4. Click **Show gear + enchants**. Select a slot for up to three recommended alternatives, each showing its enchant bonus and the change in complete-plan score. For example, Superior Agility on gloves shows **+15 Agility**. Hover for sources, requirements, score contributions and effect assumptions. Random-suffix items display the target roll. Click an item to pin it; **Unpin slot** restores the automatic pick. **Reset picks** clears all pins for the current level/role/activity plan. **Browse all items** pages through every eligible candidate, including situational effects and lower-scoring alternatives.
+4. Click **Show gear + enchants**. Select a slot for up to three recommended alternatives, each showing its enchant bonus and the change in complete-plan score. For example, Superior Agility on gloves shows **+15 Agility**. Hover for sources, requirements, score contributions and effect assumptions. Random-suffix items display the target roll. Choose an item and its enchant to pin it. **Unpin slot** restores the automatic pick. **Reset picks** clears pins and enchant overrides for this plan. **Browse all items** pages through every eligible candidate, including situational effects and lower-scoring alternatives.
 5. Open **Consumables** to compare recovery potions and temporary buffs for this plan.
 
 **Setup** returns to these steps. **Primary plan** and **Secondary plan** have independent settings once dual spec is available. Opening setup follows your active talent group. Inspecting a plan never changes your active spec or spends talent points. Existing manual role selections are retained until you click **Auto role**.
 
-**Gear runs + costs** opens the acquisition planner. **Gear runs** groups pieces by dungeon, quest area, crafting route or vendor. Mark **Acquired** when you have the required item and random suffix. **Enchants** shows the highest-scoring eligible permanent enchant on each piece; **Next enchant** cycles alternatives and **Applied** marks completion. **Shopping** combines materials, crafting fees, enchant fees and purchase estimates. Enter **gold per unit**, then click **Save** or press Enter. For example, 1.25 means 1 gold and 25 silver. Enter 0 for a free service or clear the field to resume an available quote.
+**Gear runs + costs** opens the acquisition planner. **Gear runs** groups pieces by dungeon, quest area, crafting route or vendor. Mark **Acquired** when you have the required item and random suffix. **Enchants** shows the selected permanent enchant on each piece. **Change enchant** opens the ranked choices and **Applied** marks completion. **Shopping** combines materials, crafting fees, enchant fees and purchase estimates. Enter **gold per unit**, then click **Save** or press Enter. For example, 1.25 means 1 gold and 25 silver. Enter 0 for a free service or clear the field to resume an available quote.
 
 Click a quest item row in **Gear runs** to set a TomTom or in-game waypoint. **Questgiver** marks a direct pickup. **Entrance** marks the way into a dungeon and shows where to go once inside, including which NPC, object or drop starts the quest. **Patrol** marks a spot along a roaming enemy's route. Hover the waypoint button to read the directions again.
 
@@ -90,7 +96,7 @@ For **Lucky Fishing Hat**, click **Find pool** to pin the closest recorded Schoo
 
 ### Save a set and shop for it
 
-Open **Saved sets** from the planned gear or **Gear runs + costs**. Enter a name and click **Save current set** to keep a snapshot of the pieces, suffix targets, enchants and outstanding purchases. **Load saved gear** restores those picks in the planner and checks current eligibility. Changing the active plan leaves the snapshot available.
+Open **Saved sets** from Setup, Gear or **Gear runs + costs**. Enter a name and click **Save current set** to keep the pieces, suffix targets, enchants and outstanding purchases. **Load saved gear** restores those picks and checks current eligibility. **Edit slot** opens a specific piece in the planner.
 
 Choose **Add to shopping list** on a saved set. **Purchases** lists the required quantities and lets you mark them **Bought**. The snapshot uses your craft-material and bag settings at save time. It includes vendor gear (including Honor rewards), tradable gear (including tradable drops), and materials or finished kits for unapplied enchants. Crafter tips, currencies and bound collection tasks remain in the cost planner.
 

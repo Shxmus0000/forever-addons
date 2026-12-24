@@ -236,32 +236,60 @@ function B.buildSet(lists,pins,individualOnly)
     return set,locked
 end
 
--- Custom outfits contain only explicit choices. Keep the original ranking rows
--- intact so a second copy of an item can carry a different enchant.
+function B.pieceEnchants(row,slot,context)
+    return B.enchantOptions(row.item,slot,context.ctx,context.profile,context.mode,row.breakdown.weights,true)
+end
+
+function B.changePiece(set,pins,state,slot,row,spell)
+    state.enchants=state.enchants or {}
+    if set[slot] then state.enchants[B.gearKey(slot,set[slot])]=nil end
+    pins[slot]=row and row.item.id
+    if row then state.enchants[B.gearKey(slot,row)]=spell end
+    local bag=set[B.ammoBagSlot]
+    if slot==18 and bag and (not row or B.ammoSubclass(row.item)~=bag.item.sub) then
+        pins[B.ammoBagSlot]=nil
+        state.enchants[B.gearKey(B.ammoBagSlot,bag)]=nil
+    end
+end
+
+-- Apply enchant overrides to the selected copies, never to the ranking rows.
+-- Two copies of an item may have different enchants, including explicit zero.
 function B.selectedOutfit(lists,pins,state)
-    if not state.custom then return B.buildSet(lists,pins) end
-    local set,context={},lists.context
+    local set,locked
+    if state.custom then
+        set={}
+        for _,slot in ipairs(B.slots) do
+            if pins[slot] then set[slot]=pinnedRow(lists,slot,set,pins[slot]) end
+        end
+        locked=set
+    else
+        set,locked=B.buildSet(lists,pins)
+        if not next(state.enchants or {}) then return set,locked end
+    end
+    local context=lists.context
     for _,slot in ipairs(B.slots) do
-        local row=pins[slot] and pinnedRow(lists,slot,set,pins[slot])
-        if row then
-            local spell=state.enchants and state.enchants[B.gearKey(slot,row)]
+        local row=set[slot]
+        local spell=row and state.enchants and state.enchants[B.gearKey(slot,row)]
+        if row and (state.custom or spell~=nil) then
             local bonus=0
-            row.enchant=nil
+            local chosen
             if spell and spell~=0 then
-                local options=B.enchantOptions(row.item,slot,context.ctx,context.profile,context.mode,row.breakdown.weights,true)
+                local options=B.pieceEnchants(row,slot,context)
                 for _,option in ipairs(options) do
-                    if option.enchant.spell==spell then row.enchant,bonus=option.enchant,option.score; break end
+                    if option.enchant.spell==spell then chosen,bonus=option.enchant,option.score; break end
                 end
             end
-            local detail={}
-            for k,v in pairs(row.breakdown) do detail[k]=v end
-            row.score=row.score-(detail.enchant or 0)+bonus
-            detail.enchant=bonus
-            row.breakdown=detail
-            set[slot]=row
+            if chosen~=row.enchant and (chosen or state.custom or spell==0) then
+                local detail={}
+                for k,v in pairs(row.breakdown) do detail[k]=v end
+                row.enchant=chosen
+                row.score=row.score-(detail.enchant or 0)+bonus
+                detail.enchant=bonus
+                row.breakdown=detail
+            end
         end
     end
-    return set,set
+    return set,locked
 end
 
 B.routeFor=routeFor

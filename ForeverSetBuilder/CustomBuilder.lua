@@ -12,6 +12,95 @@ local function enchantIcon(e)
     return B.SpellIcon(e.spell) or (e.kit and B.itemIcon(e.kit)) or B.menuIcons.enchant
 end
 
+local function showEnchant(owner,e)
+    local tip=ui.beginTooltip(owner)
+    if not tip then return end
+    ui.tooltipTitle(tip,B.enchantLabel(e),enchantIcon(e))
+    ui.tooltipBody(tip,e.route)
+    tip:Show()
+end
+
+-- A single gear edit only needs the enchant choice. Keep the caller's slot,
+-- search results and scroll position while the choice is pending.
+function B.createEnchantPicker(parent,label,button,commit)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetAllPoints(); f:SetFrameLevel(parent:GetFrameLevel()+60)
+    f:EnableMouse(true)
+    local shade=f:CreateTexture(nil,"BACKGROUND")
+    shade:SetAllPoints(); shade:SetColorTexture(0,0,0,.62)
+    local box=CreateFrame("Frame",nil,f,"BackdropTemplate")
+    box:SetSize(558,432); box:SetPoint("CENTER")
+    ui.surface(box,"panel")
+    ui.heading(box,"Choose an enchant",B.menuIcons.enchant,34)
+    f.icon=ui.icon(box,nil,28,15,-46)
+    f.name=single(label(box,"GameFontNormal",53,44,485,gold))
+    f.note=single(label(box,"GameFontHighlightSmall",53,63,485,muted))
+    local page,options,current,edit
+    local function finish(enchant)
+        local change=edit
+        f:Hide()
+        if change then commit(change,enchant) end
+    end
+    f.rows={}
+    for i=1,6 do
+        local b=CreateFrame("Button",nil,box,"BackdropTemplate")
+        b:SetSize(530,43); b:SetPoint("TOPLEFT",14,-(86+(i-1)*45))
+        ui.surface(b,"row")
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        b.icon=ui.icon(b,nil,28,8,-7)
+        b.name=single(label(b,"GameFontHighlight",46,6,389))
+        b.score=single(label(b,"GameFontNormalSmall",437,7,83,gold))
+        b.score:SetJustifyH("RIGHT")
+        b.detail=single(label(b,"GameFontHighlightSmall",46,25,473,muted))
+        b:SetScript("OnEnter",function() if b.option then showEnchant(b,b.option.enchant) end end)
+        b:SetScript("OnLeave",ui.hideTooltip)
+        b:SetScript("OnClick",function() if b.option then finish(b.option.enchant) end end)
+        f.rows[i]=b
+    end
+    local function render()
+        local pages=math.ceil(#options/#f.rows)
+        f.previous:SetEnabled(page>1); f.next:SetEnabled(page<pages)
+        f.page:SetText(("Page %d / %d"):format(page,pages))
+        f.previous:SetShown(pages>1); f.next:SetShown(pages>1); f.page:SetShown(pages>1)
+        for i,b in ipairs(f.rows) do
+            local index=(page-1)*#f.rows+i
+            local option=options[index]
+            b.option=option
+            b:SetShown(option~=nil)
+            if option then
+                local e=option.enchant
+                local tag=index==1 and option.score>0 and "Recommended  •  " or ""
+                if current==e.spell then tag="Selected  •  "..tag end
+                b.icon:SetTexture(enchantIcon(e))
+                b.name:SetText(B.enchantLabel(e))
+                b.score:SetText(("%+.1f pts"):format(option.score))
+                b.detail:SetText(tag..(e.route or ""))
+                ui.surface(b,current==e.spell and "selected" or "row")
+            end
+        end
+    end
+    f.previous=button(box,"Previous",14,362,107,"previous",function() page=page-1; render() end)
+    f.next=button(box,"Next",437,362,107,"next",function() page=page+1; render() end)
+    f.page=label(box,"GameFontHighlightSmall",125,368,308,muted)
+    f.page:SetJustifyH("CENTER")
+    f.cancel=button(box,"Cancel",14,395,112,"remove",function() f:Hide() end)
+    f.none=button(box,"No enchant",390,395,154,"gear",function() finish() end)
+    function f.open(change,choices,spell,name)
+        if #choices==0 then commit(change); return end
+        edit,options,page,current=change,choices,1,spell
+        f.name:SetText(B.gearItemName(change.row))
+        f.icon:SetTexture(B.itemIcon(change.row.item.id,change.row.item.icon))
+        f.note:SetText(name and "Choosing saves to "..name or "Choosing updates your active plan.")
+        render(); f:Show()
+    end
+    f:SetScript("OnHide",function()
+        edit,options=nil,nil
+        for _,b in ipairs(f.rows) do ui.hideTooltip(b); b.option=nil end
+    end)
+    f:Hide()
+    return f
+end
+
 -- Only the item + enchant pair is committed to the draft. Walking back from
 -- an unfinished enchant choice keeps the previous item in that slot.
 function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owners,prepare)
@@ -50,43 +139,31 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
         render()
     end
 
-    local function selectItem(row)
-        f.search:ClearFocus()
-        local c=draft.lists.context
-        options=B.enchantOptions(row.item,B.slots[index],c.ctx,c.profile,c.mode,row.breakdown.weights,true)
-        pending,itemPage,page=row,page,1
-        render()
-    end
-
     local function change(row,spell)
         local slot=B.slots[index]
-        local old=draft.set[slot]
-        if old then draft.state.enchants[B.gearKey(slot,old)]=nil end
-        draft.pins[slot]=row and row.item.id
-        if row then draft.state.enchants[B.gearKey(slot,row)]=spell end
-        local bag=draft.set[B.ammoBagSlot]
-        if slot==18 and bag and (not row or B.ammoSubclass(row.item)~=bag.item.sub) then
-            draft.pins[B.ammoBagSlot]=nil
-            draft.state.enchants[B.gearKey(B.ammoBagSlot,bag)]=nil
-        end
+        B.changePiece(draft.set,draft.pins,draft.state,slot,row,spell)
         draft.set=B.selectedOutfit(draft.lists,draft.pins,draft.state)
         draft.lastSlot=slot
         jump(row and index+1 or index)
     end
 
-    local function start(slot,row)
-        draft.lists=draft.lists or rank(draft)
+    local function selectItem(row)
+        f.search:ClearFocus()
+        options=B.pieceEnchants(row,B.slots[index],draft.lists.context)
+        if #options==0 then change(row,0); return end
+        pending,itemPage,page=row,page,1
+        render()
+    end
+
+    local function start()
+        draft.lists=rank(draft)
         if not draft.lists then f.note:SetText("Waiting for character data. Try the level again."); return end
         draft.set=B.selectedOutfit(draft.lists,draft.pins,draft.state)
         draft.count=draft.class=="HUNTER" and #B.slots or #B.slots-1
-        draft.lastSlot=slot
         step=5
         setup:Hide(); gear:Show()
         context()
-        local first=1
-        for i,id in ipairs(B.slots) do if id==slot then first=i end end
-        jump(first)
-        if row then selectItem(row) end
+        jump(1)
     end
 
     f.title=label(setup,"GameFontNormalLarge",70,85,654,gold)
@@ -217,14 +294,7 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
         end)
         b:SetScript("OnEnter",function()
             if b.row then showTip(b,b.row)
-            elseif b.option then
-                local e=b.option.enchant
-                local tip=ui.beginTooltip(b)
-                if not tip then return end
-                ui.tooltipTitle(tip,B.enchantLabel(e),enchantIcon(e))
-                ui.tooltipBody(tip,e.route)
-                tip:Show()
-            end
+            elseif b.option then showEnchant(b,b.option.enchant) end
         end)
         b:SetScript("OnLeave",ui.hideTooltip)
         owners[b]=true
@@ -252,13 +322,26 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
     for i,slot in ipairs(B.slots) do
         f.lines[slot]=single(label(summary,"GameFontHighlightSmall",297,76+(i-1)*24,478))
     end
+    f.name=CreateFrame("EditBox",nil,summary,"InputBoxTemplate")
+    f.name:SetPoint("TOPLEFT",148,-520); f.name:SetSize(250,24)
+    f.name:SetMaxLetters(48); f.name:SetAutoFocus(false)
+    f.nameLabel=label(summary,"GameFontHighlightSmall",144,504,420,muted)
     local function finish(save)
+        if not next(draft.set) then return end
+        local name
+        if save then
+            local message
+            name,message=parent.savedSets.checkName(f.name:GetText(),draft.level,draft.lists.context.profile[1],draft.mode)
+            if not name then f.nameLabel:SetText(message); f.name:SetFocus(); return end
+        end
         local result=draft
         f:Hide()
-        apply(result,save)
+        apply(result,name)
     end
+    f.name:SetScript("OnEnterPressed",function() finish(true) end)
+    f.name:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
     f.use=button(summary,"Use set",430,520,146,"apply",function() finish(false) end)
-    f.save=button(summary,"Use & save as…",588,520,189,"saved",function() finish(true) end)
+    f.save=button(summary,"Save & use",588,520,189,"saved",function() finish(true) end)
     f.back=button(f,"Back",14,520,124,"previous",function()
         if step<5 then showSetup(step-1)
         elseif pending then
@@ -279,10 +362,10 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
         f.selected:SetText(enchant and B.gearItemName(pending) or "")
         f.browse:SetShown(not enchant); f.search:SetShown(not enchant); f.searchLabel:SetShown(not enchant)
         f.browse:SetText(browsing and "Recommendations" or "Browse all")
-        f.changeEnchant:SetShown(not enchant and set[slot]~=nil)
+        f.changeEnchant:SetShown(not enchant and set[slot]~=nil and #B.pieceEnchants(set[slot],slot,lists.context)>0)
         f.clear:SetShown(not enchant); f.clear:SetEnabled(draft.pins[slot]~=nil)
         f.review:SetShown(not enchant)
-        f.skip:SetText(enchant and (#options==0 and "Keep item" or "No enchant") or set[slot] and "Next slot" or "Skip slot")
+        f.skip:SetText(enchant and "No enchant" or set[slot] and "Next slot" or "Skip slot")
         local rows,total=nil,1
         if enchant then total=math.max(1,math.ceil(#options/3))
         elseif browsing then rows,page,total=B.browseOptions(lists,slot,set,page,set,f.search:GetText())
@@ -321,8 +404,7 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
             end
         end
         local empty=""
-        if enchant and #options==0 then empty="No eligible permanent enchant. Choose Keep item to add it as is."
-        elseif not enchant and #rows==0 then
+        if not enchant and #rows==0 then
             if slot==B.ammoBagSlot and not (set[18] and B.ammoSubclass(set[18].item)) then
                 empty="Choose a bow, crossbow or gun first to see compatible ammo bags."
             elseif slot==17 and set[16] and set[16].item.slot==17 then
@@ -359,20 +441,22 @@ function B.createCustomBuilder(parent,label,button,seed,rank,apply,showTip,owner
             end
         end
         f.progress:SetText(("%d / %d selected  •  %.1f pts"):format(chosen,draft.count,B.setScore(draft.set,draft.lists.context)))
-        f.back:SetEnabled(pending~=nil or index>1 or (not draft.original and chosen==0))
+        f.back:SetEnabled(pending~=nil or index>1 or chosen==0)
         if review then
             f.prompt:SetText("Enchants  •  Click a slot on the left to edit it")
+            f.nameLabel:SetText("Set name for Save & use")
             f.use:SetEnabled(chosen>0); f.save:SetEnabled(chosen>0)
         else renderCards(B.slots[index]) end
     end
-    function f.open(edit,slot,row)
+    function f.open()
         previousStep=parent.wizard.step
         prepare()
         f:Show()
-        if edit then draft=seed(nil,true); start(slot,row) else showSetup(1) end
+        f.name:SetText("")
+        showSetup(1)
     end
     f:SetScript("OnHide",function()
-        f.search:ClearFocus()
+        f.search:ClearFocus(); f.name:ClearFocus()
         f.draft,draft,pending,options=nil,nil,nil,nil
         for _,card in ipairs(f.cards) do ui.hideTooltip(card); card.row,card.option=nil,nil end
         for _,b in pairs(f.slots) do ui.hideTooltip(b); b.row=nil end

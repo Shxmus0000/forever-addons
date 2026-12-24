@@ -185,7 +185,7 @@ function B.snapshotSet(info,name)
         local id=row.item.id
         if info.state.done[entry.gearKey] then acquired[id]=(acquired[id] or 0)+1 end
         if entry.enchant then snap.enchants[entry.gearKey]=entry.enchant.spell
-        elseif snap.custom then snap.enchants[entry.gearKey]=0 end
+        elseif snap.custom or info.state.enchants[entry.gearKey]==0 then snap.enchants[entry.gearKey]=0 end
         snap.pieces[#snap.pieces+1]={slot=entry.slot,id=id,title=entry.title,icon=row.item.icon,
             itemName=B.gearItemName(row),bonusID=row.roll and row.roll.bonusID,acquired=info.state.done[entry.gearKey],
             detail=(entry.enchant and entry.enchant.name.." • " or "")..row.source.label}
@@ -227,7 +227,9 @@ end
 function B.stockSetID(set)
     if not set.stockID then
         local db=ForeverSetBuilderDB
-        db.nextStockID=(db.nextStockID or 0)+1
+        local last=db.nextStockID or 0
+        for _,s in ipairs(savedSets()) do last=math.max(last,s.stockID or 0) end
+        db.nextStockID=last+1
         set.stockID=db.nextStockID
     end
     return set.stockID
@@ -238,6 +240,16 @@ function B.stockSet(info)
     if id then
         for _,set in ipairs(savedSets()) do if set.stockID==id then return set end end
     end
+end
+
+-- Loading or naming a set already establishes a per-character ID for supplies.
+-- Reuse that binding, never the name or the currently browsed book entry.
+function B.activeGearSet(info)
+    local s=info and B.stockSet(info)
+    if s and s.class==info.ctx.class and s.level==info.ctx.level and s.group==info.group
+        and s.mode==info.mode and s.profileID==info.profileID and s.guide19==info.guide19
+        and (not s.custom)==(not info.state.custom) and (s.filter or "All")==info.ctx.filter
+        and (s.professionIndex or 1)==info.professionIndex then return s end
 end
 
 -- Draft orders survive re-opening a class preview. A named set owns its order after saving.
@@ -330,6 +342,27 @@ local function changed(added)
     if ForeverProfitSetShopping then ForeverProfitSetShopping.Refresh(added==true) end
 end
 
+-- Only explicit gear edits reach this path. Redraws, inventory events and
+-- browsing another entry in Saved sets must never rewrite an outfit.
+function B.saveGearEdit(info)
+    local s=B.activeGearSet(info)
+    if not s then return end
+    local update=B.snapshotSet(info,s.name)
+    local added=false
+    for key,purchase in pairs(update.purchases) do
+        local old=s.purchases[key]
+        if old and old.bonusID==purchase.bonusID and old.quantity>=purchase.quantity then
+            purchase.bought=old.bought
+        else added=true end
+    end
+    -- Preserve the set identity, list membership and independently edited supplies.
+    s.pieces,s.enchants,s.done=update.pieces,update.enchants,update.done
+    s.purchases,s.stockReserved=update.purchases,update.stockReserved
+    s.ammoID,s.buyFinished,s.useOwned=update.ammoID,update.buyFinished,update.useOwned
+    if s.listed or s.stockListed then changed(s.listed and added) end
+    return s
+end
+
 local function stockAdded(order,targets)
     local listed=order.listed or order.stockListed
     for id,count in pairs(targets) do
@@ -419,17 +452,23 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.name=CreateFrame("EditBox",nil,f,"InputBoxTemplate")
     f.name:SetPoint("TOPLEFT",92,-9); f.name:SetSize(235,24); f.name:SetMaxLetters(48); f.name:SetAutoFocus(false)
     f.message=label(f,"GameFontHighlightSmall",12,444,758,B.SuiteUI.colors.muted)
-    local function save()
+    function f.checkName(value,level,role,mode)
+        local name=value:match("^%s*(.-)%s*$")
+        if name=="" then name=("Level %d %s %s"):format(level,role,mode) end
+        for _,set in ipairs(savedSets()) do
+            if set.name==name then return nil,"Name already in use. Choose another name." end
+        end
+        return name
+    end
+    function f.saveNew(name)
         local info=parent.runWindow.info
         if not info or (not next(info.set) and not next(B.copyStock(info.state.stock))) then
             f.message:SetText("Choose gear or supplies before saving a set."); return
         end
         local sets=savedSets()
-        local name=f.name:GetText():match("^%s*(.-)%s*$")
-        if name=="" then name=("Level %d %s %s"):format(info.ctx.level,info.profile[1],info.mode) end
-        for _,set in ipairs(sets) do
-            if set.name==name then f.message:SetText("That name is already saved. Enter a new set name."); return end
-        end
+        local message
+        name,message=f.checkName(name,info.ctx.level,info.profile[1],info.mode)
+        if not name then f.message:SetText(message); return end
         local snapshot=B.snapshotSet(info,name)
         local added
         if not B.stockSet(info) then
@@ -445,13 +484,16 @@ function B.createSavedSets(parent,label,button,surface,restore)
             end
         end
         info.state.stockSet=B.stockSetID(snapshot)
+        info.state.stockOrigin=nil
         sets[#sets+1]=snapshot
         entries=visibleSets(info.ctx.class)
         for i,record in ipairs(entries) do if record.set==sets[#sets] then index=i; break end end
         page,shopping,confirmDelete=1,false,false
         f.name:ClearFocus(); f.name:SetText(""); changed(added)
+        parent.refreshGear()
         f.message:SetText("Saved "..name..(snapshot.stockListed and " with its queued supplies." or ". Choose Add to shopping list to queue its purchases."))
     end
+    local function save() f.saveNew(f.name:GetText()) end
     f.save=button(f,"Save current set",338,8,148,"saved",save)
     f.name:SetScript("OnEnterPressed",save)
     f.name:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
@@ -479,21 +521,26 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.shop=button(f,"Purchases",143,85,125,"shopping",function() shopping,page=true,1; f.render() end)
     f.all=button(f,"Shopping list",274,85,135,"shopping",function() shopping,page="all",1; f.render() end)
     f.subtitle=label(f,"GameFontHighlightSmall",415,92,345)
+    local function loadSelected(slot)
+        local s=selected()
+        if s then f:Hide(); parent.runWindow:Hide(); restore(s,entries[index].owner,slot) end
+    end
     f.rows={}
     for i=1,6 do
         local r=CreateFrame("Button",nil,f,"BackdropTemplate")
         r:SetSize(762,44); r:SetPoint("TOPLEFT",12,-(119+(i-1)*46)); surface(r,"row")
         r.icon=B.SuiteUI.icon(r,nil,32,5,-5)
         r.title=label(r,"GameFontHighlight",46,5,575)
-        r.detail=label(r,"GameFontHighlightSmall",46,24,695,B.SuiteUI.colors.muted)
+        r.detail=label(r,"GameFontHighlightSmall",46,24,588,B.SuiteUI.colors.muted)
         r.title:SetWordWrap(false); r.detail:SetWordWrap(false)
         r:SetScript("OnClick",function()
             local e=r.entry
             if e and e.id then
                 local name=e.itemName or (e.slot and e.title:match(" • (.+)")) or e.title
-                B.modifiedItemClick(B.itemString(e.id,e.bonusID),name)
+                if not B.modifiedItemClick(B.itemString(e.id,e.bonusID),name) and e.slot then loadSelected(e.slot) end
             end
         end)
+        r.edit=button(r,"Edit slot",643,9,110,"gear",function() if r.entry then loadSelected(r.entry.slot) end end)
         r.mark=button(r,"Bought",643,3,110,"apply",function()
             local entry=r.entry
             if not entry then return end
@@ -505,16 +552,13 @@ function B.createSavedSets(parent,label,button,surface,restore)
     f.prev=button(f,"Previous",12,405,96,"previous",function() page=page-1; f.render() end)
     f.next=button(f,"Next",114,405,80,"next",function() page=page+1; f.render() end)
     f.page=label(f,"GameFontHighlightSmall",209,411,120)
-    f.load=button(f,"Load saved gear",450,405,157,"saved",function()
-        local s=selected()
-        if s then f:Hide(); parent.runWindow:Hide(); restore(s,entries[index].owner) end
-    end)
+    f.load=button(f,"Load saved gear",450,405,157,"saved",function() loadSelected() end)
     f.delete=button(f,"Delete set",615,405,159,"remove",function()
         if not entries[index] or not entries[index].localIndex then return end
         if not confirmDelete then confirmDelete=true; f.render(); return end
         table.remove(savedSets(),entries[index].localIndex)
         index=math.max(1,math.min(index,#savedSets())); page,confirmDelete=1,false
-        f.message:SetText(""); changed()
+        f.message:SetText(""); changed(); parent.refreshGear()
     end)
     function f.render()
         local info=parent.runWindow.info
@@ -524,6 +568,8 @@ function B.createSavedSets(parent,label,button,surface,restore)
         local s=selected()
         local record=entries[index]
         local own=record and record.localIndex~=nil
+        local active=B.activeGearSet(info)
+        f.save:SetText((active or info.state.stockOrigin) and "Save a copy" or "Save current set")
         f.title:SetText(s and (s.name..(record.owner and " • "..record.owner or "")) or "No saved sets for this class")
         f.subtitle:SetText(s and ("%sLevel %d • %s • %s"):format(s.custom and "Custom • " or "",s.level,s.role,s.mode) or "Save the currently planned gear and enchants above.")
         f.prevSet:SetEnabled(index>1); f.nextSet:SetEnabled(index<#entries)
@@ -565,11 +611,24 @@ function B.createSavedSets(parent,label,button,surface,restore)
                 end
                 if e.stock then detail=("%d to buy • %s"):format(e.remaining,detail) end
                 r.detail:SetText(detail)
+                r.edit:SetShown(not shopping and e.slot~=nil)
+                r.edit:SetText(own and "Edit slot" or "View slot")
                 r.mark:SetShown(shopping=="all" or (shopping and own)); r.mark:SetText(e.remaining==0 and "Undo bought" or "Bought")
                 r.mark.menuIcon:SetTexture(e.remaining==0 and B.menuIcons.reset or B.menuIcons.apply)
             end
         end
     end
-    f:SetScript("OnShow",function() index,page,confirmDelete=1,1,false; f.message:SetText(""); f.render() end)
+    f:SetScript("OnShow",function()
+        index,page,shopping,confirmDelete=1,1,false,false
+        local info=parent.runWindow.info
+        local active=B.activeGearSet(info)
+        if active then
+            for i,record in ipairs(visibleSets(info.ctx.class)) do
+                if record.set==active then index=i; break end
+            end
+        end
+        f.message:SetText(active and ("Gear edits save to "..active.name..". Enter a new name to make a copy.") or "")
+        f.render()
+    end)
     return f
 end
