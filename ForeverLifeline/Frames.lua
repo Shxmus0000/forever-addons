@@ -1,12 +1,11 @@
 local addon,L=...
 local UI,read,public=L.SuiteUI,L.read,L.public
 local white="Interface\\Buttons\\WHITE8X8"
+local ROW_TOP, GAP = 69, 2
 local function label(parent,font,x,y,width)
-    local text=parent:CreateFontString(nil,"OVERLAY",font)
+    local text=L.text(parent,font)
     text:SetPoint("TOPLEFT",x,y)
     text:SetWidth(width)
-    text:SetJustifyH("LEFT")
-    text:SetWordWrap(false)
     return text
 end
 L.label=label
@@ -55,35 +54,39 @@ local function tooltip(row)
     t:Show()
 end
 
-local function makeRow(panel,token)
-    local row=CreateFrame("Button",nil,panel,"SecureActionButtonTemplate")
-    row.token=token
-    row:SetAttribute("unit",token)
-    row:SetAttribute("useOnKeyDown",false)
-    row:RegisterForClicks("AnyUp")
-    row:SetScript("OnEnter",tooltip)
-    row:SetScript("OnLeave",UI.hideTooltip)
-    local background=row:CreateTexture(nil,"BACKGROUND")
-    background:SetAllPoints()
-    background:SetColorTexture(.055,.076,.086,.96)
+local function alignName(row,offset)
+    if row.nameOffset==offset then return end
+    row.nameOffset=offset
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("LEFT",5,offset)
+    row.hp:ClearAllPoints()
+    row.hp:SetPoint("RIGHT",-5,offset)
+    row.title:ClearAllPoints()
+    row.title:SetPoint("LEFT",row.bar,"LEFT",row.icon:IsShown() and 24 or 6,offset)
+    row.title:SetPoint("RIGHT",row.hp,"LEFT",-3,0)
+end
+
+local function rowArt(row)
+    L.fill(row,"row")
     local bar=CreateFrame("StatusBar",nil,row)
     row.bar=bar
     bar:EnableMouse(false)
-    bar:SetPoint("TOPLEFT",1,-1)
-    bar:SetPoint("BOTTOMRIGHT",-1,1)
+    bar:SetAllPoints(row)
     bar:SetStatusBarTexture(white)
-    bar:SetStatusBarColor(.065,.43,.34,1)
-    row.title=label(bar,"GameFontHighlightSmall",5,-3,110)
-    row.hp=label(bar,"GameFontHighlightSmall",0,0,47)
-    row.hp:ClearAllPoints()
-    row.hp:SetPoint("TOPRIGHT",bar,"TOPRIGHT",-5,-3)
-    row.hp:SetJustifyH("RIGHT")
-    row.hot=label(bar,"GameFontNormalSmall",5,-19,100)
+    row.icon=bar:CreateTexture(nil,"ARTWORK")
+    row.icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+    row.icon:SetSize(16,16)
+    row.icon:Hide()
+    row.hp=L.text(bar,"GameFontHighlight","RIGHT")
+    row.hp:SetWidth(45)
+    row.title=L.text(bar,"GameFontHighlight")
+    alignName(row,0)
+    row.hot=L.text(bar)
+    row.hot:SetPoint("LEFT",6,-8)
     row.hot:SetTextColor(.69,1,.73)
-    row.cleanse=label(bar,"GameFontNormalSmall",0,0,82)
-    row.cleanse:ClearAllPoints()
-    row.cleanse:SetPoint("TOPRIGHT",bar,"TOPRIGHT",-5,-19)
-    row.cleanse:SetJustifyH("RIGHT")
+    row.cleanse=L.text(bar,nil,"RIGHT")
+    row.cleanse:SetPoint("RIGHT",-5,-8)
+    row.cleanse:SetWidth(80)
     row.cleanse:SetTextColor(1,.82,.36)
     row.line=bar:CreateTexture(nil,"OVERLAY")
     row.line:SetPoint("TOPLEFT")
@@ -91,12 +94,33 @@ local function makeRow(panel,token)
     row.line:SetWidth(3)
     row.line:SetColorTexture(1,.62,.13,1)
     row.line:Hide()
-    local glow=bar:CreateTexture(nil,"OVERLAY")
-    glow:SetAllPoints()
-    glow:SetColorTexture(1,1,1,.14)
-    glow:Hide()
-    row:HookScript("OnEnter",function() glow:Show() end)
-    row:HookScript("OnLeave",function() glow:Hide() end)
+end
+
+local function classArt(row,class)
+    local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+    if row.class~=class then
+        row.class=class
+        if coords then row.icon:SetTexCoord(unpack(coords)) end
+        row.icon:SetShown(coords~=nil)
+        row.nameOffset=nil
+    end
+    local colour=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if colour then row.bar:SetStatusBarColor(colour.r,colour.g,colour.b,.42)
+    else row.bar:SetStatusBarColor(.065,.43,.34,1) end
+end
+
+local function makeRow(panel,token)
+    local row=CreateFrame("Button",nil,panel,"SecureActionButtonTemplate")
+    row.token=token
+    row:SetAttribute("unit",token)
+    row:SetAttribute("useOnKeyDown",false)
+    row:RegisterForClicks("AnyUp")
+    rowArt(row)
+    local glow=L.rowHighlight(row.bar)
+    row:SetScript("OnEnter",function(self) glow:Show(); tooltip(self) end)
+    local function leave(self) glow:Hide(); UI.hideTooltip(self) end
+    row:SetScript("OnLeave",leave)
+    row:SetScript("OnHide",leave)
     if RegisterUnitWatch then RegisterUnitWatch(row) end
     panel.rows[#panel.rows+1]=row
     panel.byToken[token]=row
@@ -110,7 +134,8 @@ local function health(row)
     local hp=UnitHealth(unit)
     local cap=UnitHealthMax(unit)
     row.injured=false
-    if (issecretvalue and (issecretvalue(hp) or issecretvalue(cap))) then
+    local restricted=issecretvalue and (issecretvalue(hp) or issecretvalue(cap))
+    if restricted then
         row.bar:SetMinMaxValues(0,cap)
         row.bar:SetValue(hp)
         row.hp:SetText(hp)
@@ -129,6 +154,9 @@ local function health(row)
         row.hp:SetText("—")
         row.hot:SetAlpha(0)
     end
+    -- Leave room for the curve-driven prompt without reading its alpha.
+    local prompt=row.status or row.dispel or (row.hotSpell and (restricted or row.injured))
+    alignName(row,prompt and 7 or 0)
 end
 
 local function prompt(spell,kind)
@@ -142,6 +170,12 @@ local function updateRow(row,force)
     local status=L.unavailable(unit)
     row.fullName=name or unit
     row.title:SetText(row.fullName)
+    local class
+    if UnitClass then
+        local ok,_,file=pcall(UnitClass,unit)
+        if ok then class=public(file) end
+    end
+    classArt(row,class)
     row.active=not status
     if status then
         row.auras,row.dispel,row.hotSpell=nil,nil,nil
@@ -162,7 +196,6 @@ local function updateRow(row,force)
             row.bar:SetStatusBarColor(.49,.27,.09,1)
             row.cleanse:SetText(prompt(row.dispel.spell,"Dispel"))
         else
-            row.bar:SetStatusBarColor(.065,.43,.34,1)
             row.cleanse:SetText("")
         end
         row.hot:SetText(row.hotSpell and prompt(row.hotSpell,"HoT") or "")
@@ -185,33 +218,40 @@ function L.updateHealth(unit)
     if row and row.active and read(UnitExists,unit) then health(row) end
 end
 
+local function headerArt(panel)
+    local top=CreateFrame("Frame",nil,panel,"BackdropTemplate")
+    top:SetPoint("TOPLEFT")
+    top:SetPoint("TOPRIGHT")
+    top:SetHeight(67)
+    UI.surface(top)
+    local header=L.header(top,"Forever Lifeline")
+    panel.mode=L.text(header,nil,"RIGHT")
+    panel.mode:SetPoint("RIGHT",-66,0)
+    panel.mode:SetTextColor(unpack(UI.colors.muted))
+    panel.mode:SetText(panel.raid and "Raid" or "Party")
+    return top,header
+end
+
 local function makePanel(raid)
     local panel=CreateFrame("Frame",addon..(raid and "Raid" or "Party"),UIParent,"SecureHandlerStateTemplate")
     panel.raid,panel.rows,panel.byToken=raid,{},{}
     panel:SetClampedToScreen(true)
-    local header=CreateFrame("Frame",nil,panel,"BackdropTemplate")
-    header:SetPoint("TOPLEFT")
-    header:SetPoint("TOPRIGHT")
-    header:SetHeight(53)
-    UI.surface(header,"panel")
-    UI.icon(header,UI.logo,18,5,-5,true)
-    panel.title=label(header,"GameFontNormalSmall",27,-8,120)
-    panel.title:SetText(raid and "Lifeline  ·  Raid" or "Lifeline")
-    local settings=CreateFrame("Button",nil,header,"UIPanelButtonTemplate")
-    settings:SetSize(58,21)
-    settings:SetPoint("TOPRIGHT",-4,-4)
-    settings:SetText("Binds")
-    settings:SetScript("OnClick",function() L.settings() end)
-    panel.combat=label(header,"GameFontHighlightSmall",7,-32,220)
+    local top,header=headerArt(panel)
+    local settings=L.button(header,"Binds",function() L.settings() end)
+    settings:SetSize(54,20)
+    settings:SetPoint("RIGHT",-4,0)
+    panel.combat=L.text(top)
+    panel.combat:SetPoint("BOTTOMLEFT",9,13)
     panel.combat:SetText("Combat  ·  Use bound clicks")
-    local actions=CreateFrame("Frame",nil,header,"SecureHandlerStateTemplate,BackdropTemplate")
+    panel.combat:SetTextColor(unpack(UI.colors.muted))
+    local actions=CreateFrame("Frame",nil,top,"SecureHandlerStateTemplate")
     panel.actions=actions
-    actions:SetPoint("TOPLEFT",header,"TOPLEFT",2,-25)
-    actions:SetPoint("BOTTOMRIGHT",header,"BOTTOMRIGHT",-2,2)
-    UI.surface(actions,"panel")
-    local b=CreateFrame("Button",nil,actions,"UIPanelButtonTemplate,SecureActionButtonTemplate")
-    b:SetSize(103,23)
-    b:SetPoint("TOPLEFT",1,-1)
+    actions:SetPoint("TOPLEFT",top,"TOPLEFT",6,-33)
+    actions:SetPoint("BOTTOMRIGHT",top,"BOTTOMRIGHT",-6,3)
+    L.fill(actions,"window")
+    local b=L.button(actions,"Buff next",nil,"SecureActionButtonTemplate")
+    b:SetSize(99,27)
+    b:SetPoint("LEFT")
     panel.buff=b
     panel.buffTip=function(self)
         local tip=UI.beginTooltip(self)
@@ -223,37 +263,77 @@ local function makePanel(raid)
     end
     b:SetScript("OnEnter",panel.buffTip)
     b:SetScript("OnLeave",UI.hideTooltip)
-    panel.skipButton=CreateFrame("Button",nil,actions,"UIPanelButtonTemplate")
-    panel.skipButton:SetPoint("TOPRIGHT",-1,-1)
-    panel.skipButton:SetSize(48,23)
-    panel.skipButton:SetText("Skip")
-    panel.nextName=label(actions,"GameFontNormalSmall",raid and 130 or 97,17,140)
-    panel.nextText=label(actions,"GameFontHighlightSmall",109,-6,140)
+    panel.skipButton=L.button(actions,"Skip")
+    panel.skipButton:SetPoint("RIGHT")
+    panel.skipButton:SetSize(43,27)
+    panel.nextName=L.text(actions,nil,"CENTER")
+    panel.nextText=L.text(actions,nil,"CENTER")
+    panel.idleText=L.text(actions,nil,"CENTER")
+    L.accent(panel.nextName)
+    panel.idleText:SetTextColor(unpack(UI.colors.muted))
+    local function betweenButtons(text,y)
+        text:SetPoint("LEFT",b,"RIGHT",4,y)
+        text:SetPoint("RIGHT",panel.skipButton,"LEFT",-4,y)
+    end
+    betweenButtons(panel.nextName,7)
+    betweenButtons(panel.nextText,-7)
+    betweenButtons(panel.idleText,0)
     L.setupBuff(panel)
     if not raid then makeRow(panel,"player") end
     for i=1,(raid and 40 or 4) do makeRow(panel,(raid and "raid" or "party")..i) end
     return panel
 end
 
+-- Preview rows share the live geometry and art but never have unit watches,
+-- spell attributes or click handlers.
+function L.layoutRows(panel,w,h)
+    local lines,columns=panel.raid and 10 or 5,panel.raid and 4 or 1
+    local cellW,cellH=(w+GAP)/columns,(h-ROW_TOP+GAP)/lines
+    for i,row in ipairs(panel.rows) do
+        if panel.preview then row:SetShown(i<=lines*columns) end
+        if i<=lines*columns then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT",panel,"TOPLEFT",math.floor((i-1)/lines)*cellW,-ROW_TOP-((i-1)%lines)*cellH)
+            row:SetSize(math.max(1,cellW-GAP),math.max(1,cellH-GAP))
+            row.hot:SetWidth(math.max(1,cellW-GAP-92))
+        end
+    end
+end
+
+function L.previewArt(panel)
+    panel.rows,panel.preview={},true
+    local top,header=headerArt(panel)
+    panel.mode:ClearAllPoints()
+    panel.mode:SetPoint("RIGHT",header,"RIGHT",-8,0)
+    local note=L.text(top)
+    note:SetPoint("BOTTOMLEFT",9,13)
+    note:SetTextColor(unpack(UI.colors.muted))
+    note:SetText("Preview  ·  Select to move or resize")
+    local classes={"PRIEST","MAGE","DRUID","WARRIOR","ROGUE","HUNTER","PALADIN","WARLOCK","SHAMAN"}
+    for i=1,40 do
+        local row=CreateFrame("Frame",nil,panel)
+        rowArt(row)
+        classArt(row,classes[(i-1)%#classes+1])
+        alignName(row,0)
+        local hp=100-(i-1)*17%53
+        row.bar:SetMinMaxValues(0,100)
+        row.bar:SetValue(hp)
+        row.hp:SetText(hp.."%")
+        row.title:SetText("Player "..i)
+        panel.rows[i]=row
+    end
+end
+
 function L.place(panel,g)
     if L.locked() then return end
+    panel.geometry=g
     local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
+    if sw<=0 or sh<=0 then return end
     local w,h=math.min(g.width,sw),math.min(g.height,sh)
     panel:ClearAllPoints()
     panel:SetSize(w,h)
     panel:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",(sw-w)*g.x,(sh-h)*g.y)
-    local columns,lines=panel.raid and 4 or 1,panel.raid and 10 or 5
-    local cellW,cellH=(w+3)/columns,(h-52)/lines
-    for i,row in ipairs(panel.rows) do
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT",panel,"TOPLEFT",math.floor((i-1)/lines)*cellW,-55-((i-1)%lines)*cellH)
-        row:SetSize(cellW-3,cellH-3)
-        row.title:SetWidth(cellW-57)
-        row.hot:SetWidth(cellW-93)
-    end
-    panel.nextName:SetWidth(w-(panel.raid and 200 or 167))
-    panel.nextText:SetWidth(w-166)
-    panel.geometry=g
+    L.layoutRows(panel,w,h)
 end
 
 function L.visibility()
@@ -261,9 +341,12 @@ function L.visibility()
     for i,panel in ipairs(L.panels) do
         local driver=i==2 and "[group:raid] show; hide" or "[group:raid] hide; [group:party] show; hide"
         if i==1 and L.db.solo then driver="[group:raid] hide; show" end
+        -- An edit can end as lockdown starts. The secure driver must be
+        -- able to restore the real unit buttons without any Lua writes.
+        if L.editDraft then driver="[nocombat] hide; "..driver end
         if L.db.hidden then driver="hide" end
         if RegisterStateDriver then RegisterStateDriver(panel,"visibility",driver)
-        else panel:SetShown(i==1 and not L.db.hidden and L.db.solo==true) end
+        else panel:SetShown(not L.editDraft and i==1 and not L.db.hidden and L.db.solo==true) end
     end
 end
 

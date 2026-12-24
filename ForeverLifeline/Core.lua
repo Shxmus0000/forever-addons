@@ -20,6 +20,7 @@ local function enable()
         if type(L.db[name])~="table" then L.db[name]={} end
     end
     L.rebuild()
+    L.initColours()
     L.createFrames()
     L.applyLayout()
     L.bindEditMode()
@@ -73,11 +74,14 @@ local function onEvent(_,event,unit)
     elseif event=="SPELL_UPDATE_COOLDOWN" or event=="SPELL_UPDATE_USABLE" then
         refresh=true
     elseif event=="PLAYER_REGEN_DISABLED" then
+        L.endEdit()
         L.redrawSettings()
         L.invalidate()
     else
         if event=="PLAYER_REGEN_ENABLED" or event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then
+            if event=="PLAYER_REGEN_ENABLED" then L.visibility() end
             L.applyLayout()
+            L.refreshEditPreview()
             L.redrawSettings()
         end
         if event=="GROUP_ROSTER_UPDATE" or event=="PLAYER_ENTERING_WORLD" then

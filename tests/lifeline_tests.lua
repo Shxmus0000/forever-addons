@@ -1,4 +1,27 @@
-ForeverLifelineDB={bindings="broken",roles=false}
+ForeverLifelineDB={bindings="broken",roles=false,colour="unknown"}
+local proxy
+Settings={
+    VarType={String="string"},
+    RegisterVerticalLayoutCategory=function(name) assert(name=="Forever Lifeline"); return {} end,
+    RegisterProxySetting=function(category,key,kind,label,default,get,set)
+        assert(key=="ForeverLifelineUIColor" and kind=="string" and get()==default and default=="Amber")
+        proxy={GetValue=get,SetValue=function(_,value) set(value) end}
+        return proxy
+    end,
+    CreateControlTextContainer=function()
+        return {Add=function(self,key,text) assert(text:find(key)); self[#self+1]=key end,
+            GetData=function(self) return self end}
+    end,
+    CreateDropdown=function(category,setting,options)
+        assert(setting==proxy and #options()==7)
+        category.dropdown=true
+    end,
+    RegisterAddOnCategory=function(category) assert(category.dropdown) end,
+}
+RAID_CLASS_COLORS={MAGE={r=.25,g=.78,b=.93}}
+CLASS_ICON_TCOORDS={MAGE={.25,.5,0,.25}}
+UnitClass=function(u) return "Mage",units[u].class end
+units.party1.class="MAGE"
 fire("PLAYER_LOGIN")
 tick()
 local party,team=unpack(L.panels)
@@ -9,9 +32,16 @@ assert(party.driver:find("group:party",1,true) and team.driver:find("group:raid"
 assert(one.spell1==2061 and one.spell2==527 and one.spell3==6074 and one.unit=="party1")
 assert(one.hotSpell.name=="Renew" and one.hot.alpha==1 and two.hot.alpha==0)
 assert(one.hp.text=="78%" and one.bar.amount==78)
+assert(one.icon:IsShown() and one.icon.texCoords[1]==.25 and one.bar.barColor[3]==.93)
+assert(one.nameOffset==7 and two.nameOffset==0)
+units.party1.class=opaqueValue
+tick()
+assert(not one.icon:IsShown() and one.bar.barColor[2]==.43,"restricted class falls back to green")
+units.party1.class="MAGE"
 assert(not party.byToken.party3.active and not party.byToken.party4.active)
 assert(#casts==0 and party.buff.job.unit=="party1" and party.buff.job.spell.id==1244)
 assert(party.nextName.text=="For River" and party.nextText.text:find("Fortitude"))
+assert(party.buff.caption.text=="Buff next (2)" and party.idleText.text=="")
 party.buff:GetScript("OnMouseDown")(party.buff,"LeftButton")
 units.party1.good={"Fortitude"}
 fire("UNIT_AURA","party1"); tick()
@@ -39,6 +69,7 @@ units.party1.good[2]="Divine Spirit"
 hardware(party.buff,"LeftButton"); assert(#casts==1,"Already buffed before click")
 tick()
 assert(not party.buff.job,"Group equivalent covers single buff")
+assert(party.idleText.text:find("covered") and party.nextName.text=="" and party.nextText.text=="")
 units.party1.good={}
 units.party1.far=true
 fire("UNIT_IN_RANGE_UPDATE","party1"); tick()
@@ -58,6 +89,7 @@ units.party1.bad={{name="Hex",dispelName="Magic"}}
 fire("UNIT_AURA","party1"); tick()
 assert(one.dispel.spell.name=="Dispel Magic" and one.hotSpell.name=="Renew")
 assert(one.line:IsShown() and one.cleanse.text:find("Dispel R") and one.hot.text:find("HoT M"))
+assert(one.bar.barColor[1]==.49 and one.icon:IsShown(),"dispel overrides class fill")
 units.party1.good={"Renew"}
 fire("UNIT_AURA","party1"); tick()
 assert(not one.hotSpell and one.dispel)
@@ -75,12 +107,23 @@ units.party1.hp=55
 units.party1.bad=nil
 fire("UNIT_AURA","party1"); tick()
 assert(not one.dispel and not one.line:IsShown())
+assert(one.bar.barColor[3]==.93,"class fill restored")
 cooling=1244; tick(); assert(party.buff.job.spell.id==14752)
 unusable=14752; tick(); assert(not party.buff.job)
 cooling,unusable=nil,nil
 -- Configure through the visible picker, then exercise actual secure attributes.
 SlashCmdList.FOREVERLIFELINE()
 local settings=assert(ForeverLifelineSettings)
+assert(settings.modifiers[1].selected and settings.binds[1].mark:IsShown())
+assert(settings.binds[1].caption.text:find("Flash Heal") and settings.toggles[1].status.text=="On")
+assert(settings.rows[6].pick.selected and settings.rows[6].role.caption.text=="Heal")
+Click(settings.colours[2])
+assert(proxy:GetValue()=="Blue" and L.db.colour=="Blue" and party.nextName.color[3]==1)
+assert(settings.binds[1].mark.color[3]==1 and settings.colours[2].outline.color[1]==L.SuiteUI.colors.body[1])
+proxy:SetValue("Rose")
+assert(L.db.colour=="Rose" and settings.binds[1].caption.color[2]==.59)
+settings.search:SetText("No matches"); settings.search:GetScript("OnTextChanged")(settings.search)
+assert(settings.empty:IsShown() and not settings.rows[1].pick:IsShown() and settings.page.text=="")
 Click(settings.modifiers[2]); Click(settings.binds[4])
 settings.search:SetText("New Aid"); settings.search:GetScript("OnTextChanged")(settings.search)
 Click(settings.rows[1].pick)
@@ -101,6 +144,9 @@ assert(L.byName["New Aid"].role=="off")
 modifier=nil
 combat=true; fire("PLAYER_REGEN_DISABLED")
 assert(not settings.rows[1].pick.enabled)
+assert(not settings.actions[1].enabled and not settings.rows[1].role.enabled)
+Click(settings.colours[1])
+assert(proxy:GetValue()=="Teal" and settings.assign.text:find("locked"))
 fire("SPELLS_CHANGED"); tick()
 hardware(one,"LeftButton"); hardware(one,"RightButton"); hardware(one,"MiddleButton")
 assert(casts[#casts-2].id==2061 and casts[#casts-1].id==527 and casts[#casts].id==6074)

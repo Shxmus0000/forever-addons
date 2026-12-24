@@ -135,9 +135,10 @@ function L.buffQueue(panel)
     if not job then panel.skip=0 end
     local changed=arm(button,job)
     panel.skipButton:SetEnabled(job~=nil and #list>1)
-    button:SetText(job and ("Buff next ("..#list..")") or "Buff next")
+    button.caption:SetText(job and ("Buff next ("..#list..")") or "Buff next")
     panel.nextName:SetText(job and ("For "..job.name) or "")
-    panel.nextText:SetText(note)
+    panel.nextText:SetText(job and note or "")
+    panel.idleText:SetText(not job and note or "")
     button:SetEnabled(job~=nil)
     if changed and GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner()==button then
         panel.buffTip(button)

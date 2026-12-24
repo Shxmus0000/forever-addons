@@ -15,4 +15,11 @@ for case in ("lifeline_tests.lua", "lifeline_layout_tests.lua"):
     for entry in (folder / "ForeverLifeline.toc").read_text("utf-8").splitlines():
         if entry.endswith(".lua"):
             lua.execute((folder / entry).read_text("utf-8"), folder.name, lua.globals().L, name=entry)
+    if case == "lifeline_layout_tests.lua":
+        # Both addons hook the same native selection and Save buttons.
+        meter = root / "ForeverMeter"
+        lua.globals().Meter = lua.table()
+        for entry in (meter / "ForeverMeter.toc").read_text("utf-8").splitlines():
+            if entry.endswith(".lua"):
+                lua.execute((meter / entry).read_text("utf-8"), meter.name, lua.globals().Meter, name=entry)
     lua.execute((root / "tests" / case).read_text("utf-8"), name=case)

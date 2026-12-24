@@ -1,5 +1,9 @@
 local _, L=...
-local manager,roster,draft,copySource,dirty,queued,preview
+local manager,roster,copySource,dirty,queued
+L.sizeLimits={
+    {width={300,600},height={252,510}},
+    {width={640,1200},height={452,900}},
+}
 local defaults={
     {width=360,height=284,x=.025,y=.56},
     {width=692,height=492,x=.025,y=.56},
@@ -10,23 +14,25 @@ local function clamp(n,lo,hi,fallback)
     return math.max(lo,math.min(hi,n))
 end
 
+function L.geometry(i,g)
+    local d,limits=defaults[i],L.sizeLimits[i]
+    if type(g)~="table" then g={} end
+    return {
+        width=clamp(g.width,limits.width[1],limits.width[2],d.width),
+        height=clamp(g.height,limits.height[1],limits.height[2],d.height),
+        x=clamp(g.x,0,1,d.x), y=clamp(g.y,0,1,d.y),
+    }
+end
+
 local function snapshot(source)
-    local result={}
-    for i,d in ipairs(defaults) do
-        local g=source and type(source[i])=="table" and source[i] or {}
-        result[i]={
-            width=clamp(g.width,i==1 and 300 or 640,i==1 and 600 or 1200,d.width),
-            height=clamp(g.height,i==1 and 252 or 452,i==1 and 510 or 900,d.height),
-            x=clamp(g.x,0,1,d.x), y=clamp(g.y,0,1,d.y),
-        }
-    end
-    return result
+    return {L.geometry(1,source and source[1]),L.geometry(2,source and source[2])}
 end
 
 local function ref(info)
     local types=Enum.EditModeLayoutType
-    if not info then return end
-    if info.layoutType==types.Preset then return L.db.layouts,info.layoutIndex end
+    if type(info)~="table" then return end
+    if info.layoutType==types.Preset and type(info.layoutIndex)=="number" then return L.db.layouts,info.layoutIndex end
+    if type(info.layoutName)~="string" or info.layoutName=="" then return end
     if info.layoutType==types.Account then return ForeverLifelineLayouts,info.layoutName end
     if info.layoutType==types.Character then return L.db.layouts,info.layoutName end
 end
@@ -42,81 +48,16 @@ local function profile(info)
     return store[key]
 end
 
-local function stop()
-    if not preview or not preview.dragging then return end
-    preview.dragging=nil
-    preview:StopMovingOrSizing()
-    preview:SetUserPlaced(false)
-    local x,y,w,h=preview:GetRect()
-    local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
-    if not x or not y or not draft then return end
-    draft[preview.index]={width=w,height=h,x=x/math.max(1,sw-w),y=y/math.max(1,sh-h)}
-    draft=snapshot(draft)
-    dirty=true
-    manager:SetHasActiveChanges(true)
-    L.showPreview(preview.index)
+function L.hasLayoutChanges(index)
+    local saved,g=L.panels[index].geometry,L.editDraft[index]
+    return saved.width~=g.width or saved.height~=g.height
+        or math.abs(saved.x-g.x)>.000001 or math.abs(saved.y-g.y)>.000001
 end
 
-local function makePreview()
-    -- Keep the draggable overlay independent of the secure buttons. The
-    -- native manager can cancel an edit even as combat lockdown starts.
-    local f=CreateFrame("Frame","ForeverLifelineEditPreview",UIParent,"BackdropTemplate")
-    f:SetMovable(true)
-    f:SetResizable(true)
-    f:SetClampedToScreen(true)
-    f:EnableMouse(true)
-    f:SetFrameStrata("DIALOG")
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart",function(self) self.dragging=true; self:StartMoving() end)
-    f:SetScript("OnDragStop",stop)
-    L.SuiteUI.surface(f,"header")
-    f.title=L.label(f,"GameFontNormal",10,-10,240)
-    f.switch=CreateFrame("Button",nil,f,"UIPanelButtonTemplate")
-    f.switch:SetSize(94,24)
-    f.switch:SetPoint("TOPRIGHT",-6,-5)
-    f.switch:SetScript("OnClick",function() L.showPreview(3-f.index) end)
-    f.hint=L.label(f,"GameFontHighlightSmall",10,-33,283)
-    f.hint:SetText("Drag to move  ·  Drag the corner to resize")
-    f.cells={}
-    for i=1,40 do
-        local bg=L.SuiteUI.region(f,0,0,1,1,"panel")
-        bg:SetColorTexture(.065,.36,.31,.88)
-        f.cells[i]=bg
-    end
-    f.grip=CreateFrame("Button",nil,f)
-    f.grip:SetSize(28,28)
-    f.grip:SetPoint("BOTTOMRIGHT",-1,1)
-    f.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    f.grip:SetScript("OnMouseDown",function(_,mouse)
-        if mouse=="LeftButton" then f.dragging=true; f:StartSizing("BOTTOMRIGHT") end
-    end)
-    f.grip:SetScript("OnMouseUp",stop)
-    return f
-end
-
-function L.showPreview(index)
-    if not draft or L.locked() then return end
-    preview=preview or makePreview()
-    preview.index=index
-    local g=draft[index]
-    local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
-    local w,h=math.min(sw,g.width),math.min(sh,g.height)
-    preview:SetResizeBounds(math.min(sw,index==1 and 300 or 640),math.min(sh,index==1 and 252 or 452),
-        math.min(sw,index==1 and 600 or 1200),math.min(sh,index==1 and 510 or 900))
-    preview:ClearAllPoints()
-    preview:SetSize(w,h)
-    preview:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",(sw-w)*g.x,(sh-h)*g.y)
-    preview.title:SetText(index==1 and "Forever Lifeline · Party" or "Forever Lifeline · Raid")
-    preview.switch:SetText(index==1 and "Edit raid" or "Edit party")
-    local lines=index==1 and 5 or 10
-    local cw,ch=(w+3)/(index==1 and 1 or 4),(h-52)/lines
-    for i,cell in ipairs(preview.cells) do
-        cell:SetShown(index==2 or i<=5)
-        cell:ClearAllPoints()
-        cell:SetPoint("TOPLEFT",preview,"TOPLEFT",math.floor((i-1)/lines)*cw,-55-((i-1)%lines)*ch)
-        cell:SetSize(cw-3,ch-3)
-    end
-    preview:Show()
+function L.markLayoutChanged()
+    dirty=L.hasLayoutChanges(1) or L.hasLayoutChanges(2)
+    if dirty then manager:SetHasActiveChanges(true)
+    else manager:CheckForSystemActiveChanges() end
 end
 
 function L.applyLayout()
@@ -125,17 +66,24 @@ function L.applyLayout()
     for i,panel in ipairs(L.panels) do L.place(panel,saved[i]) end
 end
 
-local function reset()
-    if preview then
-        if preview.dragging then preview:StopMovingOrSizing(); preview.dragging=nil end
-        preview:Hide()
-    end
-    draft,dirty=nil,nil
+function L.endEdit()
+    if not L.editDraft then return end
+    L.hideEditPreview()
+    copySource,L.editDraft,dirty=nil,nil,nil
     L.applyLayout()
-    if manager:IsInitialized() and manager:IsEditModeActive() and not L.locked() then
-        draft=snapshot(profile(activeInfo()))
-        L.showPreview(preview and preview.index or (L.read(IsInRaid) and 2 or 1))
+    L.visibility()
+end
+
+local function reset()
+    local wasEditing=L.editDraft~=nil
+    L.hideEditPreview()
+    L.editDraft,dirty=nil,nil
+    L.applyLayout()
+    if manager:IsInitialized() and manager:IsEditModeActive() and not L.locked() and ref(activeInfo()) then
+        L.editDraft=snapshot(profile(activeInfo()))
+        L.showPreview(wasEditing and L.preview.index or (L.read(IsInRaid) and 2 or 1))
     end
+    if wasEditing~=(L.editDraft~=nil) then L.visibility() end
 end
 
 local function refs()
@@ -158,7 +106,7 @@ local function save()
     for i,old in ipairs(roster) do
         if old.store and old.key and not contains(now,old) then
             local new=now[i]
-            if new and new.store==old.store and #now==#roster and not contains(roster,new) then
+            if new and new.key and new.store==old.store and #now==#roster and not contains(roster,new) then
                 new.store[new.key]=old.store[old.key]
             end
             old.store[old.key]=nil
@@ -168,9 +116,9 @@ local function save()
         for _,v in ipairs(now) do
             if v.store and v.key and not contains(roster,v) then v.store[v.key]=snapshot(copySource) end
         end
-    elseif dirty and draft and #roster==#now then
+    elseif dirty and L.editDraft and #roster==#now then
         local store,key=ref(activeInfo())
-        if store and key then store[key]=snapshot(draft) end
+        if store and key then store[key]=snapshot(L.editDraft) end
     end
     roster,copySource=now,nil
     reset()
@@ -181,19 +129,14 @@ function L.bindEditMode()
     manager=EditModeManagerFrame
     roster=manager:IsInitialized() and refs() or {}
     EventRegistry:RegisterCallback("EditMode.Enter",reset,L)
-    EventRegistry:RegisterCallback("EditMode.Exit",function()
-        copySource,draft,dirty=nil,nil,nil
-        if preview then
-            if preview.dragging then preview:StopMovingOrSizing(); preview.dragging=nil end
-            preview:Hide()
-        end
-        L.applyLayout()
-    end,L)
+    EventRegistry:RegisterCallback("EditMode.Exit",L.endEdit,L)
+    hooksecurefunc(manager,"SelectSystem",L.closeEditControls)
+    hooksecurefunc(manager,"ClearSelectedSystem",L.closeEditControls)
     EventRegistry:RegisterCallback("EditMode.SavedLayouts",save,L)
     EventRegistry:RegisterCallback("EditMode.NewLayoutCancel",function() copySource=nil end,L)
     hooksecurefunc(manager,"ShowNewLayoutDialog",function(_,info)
         local from=profile(info or activeInfo())
-        copySource=snapshot(from==profile(activeInfo()) and draft or from)
+        copySource=snapshot(from==profile(activeInfo()) and L.editDraft or from)
     end)
     hooksecurefunc(manager,"CheckForSystemActiveChanges",function()
         if dirty then manager:SetHasActiveChanges(true) end

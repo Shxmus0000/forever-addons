@@ -6,9 +6,13 @@ Use **/flife** or **/flifeline** to open spell bindings. You can also click **Bi
 
 Party view includes you and up to four other players. Raid view has four columns of ten slots. Empty slots stay hidden. Turn on **Show solo** to try your bindings on yourself before joining a group.
 
-1. Open WoW's **Edit Mode** out of combat. Drag the Lifeline preview to move it. Drag its bottom-right corner to change the size of the bars.
-2. Choose **Edit raid** or **Edit party** to adjust the other layout.
-3. Save the HUD layout to keep the changes. Leaving without saving discards the draft. Party and raid sizes and positions follow the selected HUD layout.
+1. Open **Esc → Edit Mode** out of combat and click the highlighted Lifeline preview. The preview uses sample players, so you can edit either layout while solo.
+2. Drag to move, or use the arrow keys for small adjustments. Hold Shift for larger steps. Dragging follows WoW's snap setting.
+3. Adjust **Width** and **Height** with the sliders or drag the bottom-right corner. Choose **Edit raid** or **Edit party** to switch views.
+4. **Revert Changes** undoes edits to the selected view. **Reset To Default Position** keeps its size. Press Escape to close the controls.
+5. Choose **Save** in HUD Edit Mode to keep both views in the current layout. Use **Revert All Changes** to discard your edits. If you started with a preset, save a new layout when prompted.
+
+Choose one of seven accent colours in **Binds → UI colour** or **Settings → AddOns → Forever Lifeline**. Each character keeps its own choice. Health bars use class colours and icons when available. An amber stripe and **Dispel** label take priority when you can remove a harmful effect.
 
 ## Click a name or health bar to cast
 
