@@ -5,6 +5,7 @@
 | Forever Bank Alt | [Forever Bank Alt](https://www.curseforge.com/wow/addons/forever-bank-alt) | [Saved account inventories and gold](../ForeverBankAlt/README.md) |
 | Forever Battleground Calls | [Forever Battleground Calls](https://www.curseforge.com/wow/addons/forever-battleground-calls) | [Incoming and Clear calls](../ForeverBattlegroundCalls/README.md) |
 | Forever Battleground Stats | [Forever Battleground Stats](https://www.curseforge.com/wow/addons/forever-battleground-stats) | [Scoreboards and rolling match statistics](../ForeverBattlegroundStats/README.md) |
+| Forever Chat | [Forever Chat Tools](https://www.curseforge.com/wow/addons/forever-chat-tools) | [Chat styling, full-line copying and profession pins](../ForeverChat/README.md) |
 | Forever Craft Orders | [Forever Craft Orders](https://www.curseforge.com/wow/addons/forever-craft-orders) | [Crafting noticeboard and COD delivery](../ForeverCraftOrders/README.md) |
 | Forever Flightbook | [Forever Flightbook](https://www.curseforge.com/wow/addons/forever-flightbook) | [Flight times and destination tooltips](../ForeverFlightbook/README.md) |
 | Forever Lifeline | [Forever Lifeline](https://www.curseforge.com/wow/addons/forever-lifeline) | [Party and raid click-casting, buffs and healing prompts](../ForeverLifeline/README.md) |
@@ -26,6 +27,7 @@ Each standalone minimap button opens or closes its main view on left click. Drag
 
 | Addon | Main view | Right click |
 | --- | --- | --- |
+| Forever Chat | Search the current chat tab | Pinned professions |
 | Forever Craft Orders | Crafting noticeboard | My crafting |
 | Forever Profession Browser | Profession recipes and materials | Enchanting catalogue |
 | Forever Profit | Auction prices, shopping, sales and crafting margins | Shopping list |

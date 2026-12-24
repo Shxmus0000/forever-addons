@@ -88,7 +88,7 @@ end
 
 function Q.CreateMinimapButton()
     Q.minimapButton = Q.minimapButton or Q.SuiteUI.launcher({
-        title = "Forever Party Quest", icon = Q.SuiteUI.logo, x = -1, y = -1,
+        title = "Forever Party Quest", icon = Q.SuiteUI.logo, x = -.6428, y = -.766,
         settings = function() return Q.db end, target = "Quest panel", click = Q.Toggle,
         rightTarget = "Dungeon quests", rightClick = function() Q.OpenDungeons() end,
     })

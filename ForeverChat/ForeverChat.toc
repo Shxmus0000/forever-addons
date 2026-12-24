@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Forever Chat
+## Notes: Styled native chat, full-line copying, history search and pinned profession links. Use /fchat.
+## Author: Shamus
+## Version: 1.0.0
+## X-Curse-Project-ID: 1900818
+## SavedVariablesPerCharacter: ForeverChatDB
+## IconTexture: Interface\AddOns\ForeverChat\Media\Logo
+
+SuiteUI.lua
+Messages.lua
+Style.lua
+Window.lua
+Native.lua
+Core.lua

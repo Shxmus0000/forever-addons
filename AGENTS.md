@@ -7,6 +7,7 @@ Each addon has a dedicated development chat. **Forever Addons – Suite-wide Cha
 | Forever Bank Alt | Designated bank character, account-wide saved inventories and gold, categories and storage filters. Integrates with Minimap Menu. | `python tests/run_bank_alt_tests.py` |
 | Forever Battleground Calls | Player-selected battleground callouts and editable instance chat drafts | `python tests/run_battleground_calls_tests.py` |
 | Forever Battleground Stats | Completed scoreboards, map objectives, per-character history and rolling performance graphs. Integrates with Meter recaps and Minimap Menu. | `python tests/run_battleground_stats_tests.py` |
+| Forever Chat | Native chat styling, Ctrl-click copying, history search, mentions and session profession pins. Integrates with Minimap Menu. | `python tests/run_chat_tests.py` |
 | Forever Craft Orders | Player crafting requests, claims and COD delivery | `python tests/run_craft_orders_tests.py` |
 | Forever Flightbook | Flight-master destination tooltips, completed ride times and airborne countdowns | `python tests/run_flightbook_tests.py` |
 | Forever Lifeline | Party and raid click-casting, missing buffs, healing and dispel prompts, native HUD Edit Mode layouts and Minimap Menu integration | `python tests/run_lifeline_tests.py` |

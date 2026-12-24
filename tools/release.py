@@ -15,6 +15,7 @@ BUILDERS = {
     "ForeverBankAlt": "package_bank_alt.py",
     "ForeverBattlegroundCalls": "package_battleground_calls.py",
     "ForeverBattlegroundStats": "package_battleground_stats.py",
+    "ForeverChat": "package_chat.py",
     "ForeverCraftOrders": "package_craft_orders.py",
     "ForeverFlightbook": "package_flightbook.py",
     "ForeverLifeline": "package_lifeline.py",
