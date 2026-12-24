@@ -1,4 +1,4 @@
-# Forever Profit 0.61.1
+# Forever Profit 0.62.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -8,7 +8,7 @@ With **Forever Profession Browser 1.7.0** or later, choose **Add to shopping** t
 
 With **Forever Profession Plans** enabled, open **Skill plans** in the main window or choose **Professions → Skill plan**. Set a target and select **Generate plan** to see the craft order and material costs from your current skill. Use `/fprofit plans` or `/fprofit planning` to open the companion directly. Use `/profplans Leatherworking 225` to open a specific target.
 
-At the auction house, **Buy entire plan** prepares each missing material in turn. The buyer credits bags, mailbox stock and confirmed incoming purchases, then shows the live cost in WoW's purchase confirmation. **Skip material** leaves an unavailable item for later. Vendor-only patterns list the merchant and can be bought with the same button there. Training fees are paid at the trainer.
+With **Forever Profession Plans 1.6.0**, generating a plan at the auction house automatically scans the items in that route. Shift-left-click a craft or ingredient to fill the auction search box. **Add to shopping** saves each recipe and craft count in Shopping. Edit the counts there or remove a recipe to recalculate what you need. Adding the plan again replaces only that profession's route. Earlier crafts and available stock reduce material purchases. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
 

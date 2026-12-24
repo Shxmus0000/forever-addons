@@ -98,16 +98,47 @@ local pin = ForeverProfessionPlansPin
 assert(pin:IsShown() and contains(pin.label:GetText(), "Nightscape Pants · 3 crafts ready · next stop 225"))
 local opened
 ProfessionsUtil = {OpenProfessionFrameToRecipe = function(id) opened = id; return true end}
+local shift, search, mode = true
+IsShiftKeyDown = function() return shift end
+AuctionHouseFrame = CreateFrame("Frame")
+AuctionHouseFrameDisplayMode = {Buy = 1}
+AuctionHouseFrame.SetSearchText = function(_, value)
+    if not mode then return false end
+    search = value
+    return true
+end
+AuctionHouseFrame.SetDisplayMode = function(_, value) mode = value end
+C_Item.GetItemNameByID = function() return nil end
+Click(pin)
+assert(not opened and mode == 1 and search == "Nightscape Pants")
+Click(row("Thick Leather x").hover)
+assert(search == "Thick Leather")
+Click(row("x Nightscape Pants").hover)
+assert(search == "Nightscape Pants")
+row("Silken Thread x").hover:GetScript("OnClick")(row("Silken Thread x").hover, "RightButton")
+assert(search == "Nightscape Pants")
+AuctionHouseFrame:Hide()
+Click(row("Silken Thread x").hover)
+assert(search == "Nightscape Pants")
+AuctionHouseFrame:Show()
+shift = false
 Click(pin)
 assert(opened == pants)
 Click(control("Compare recipes"))
+shift = true
+Click(row("Nightscape Shoulders").hover)
+assert(search == "Nightscape Shoulders" and pin.spell == pants)
+shift = false
 Click(row("Nightscape Shoulders").hover)
 assert(pin.spell == shoulders and contains(pin.label:GetText(), "4 crafts ready"))
 Click(control("Next stretch"))
 row("Nightscape Pants")
 Click(control("Previous stretch"))
 Click(control("Shopping list"))
-row("Mageweave Cloth")
+shift = true
+Click(row("Mageweave Cloth").hover)
+assert(search == "Mageweave Cloth")
+shift = false
 Click(control("Budget"))
 local box
 for _, f in ipairs(FRAMES) do if f.kind == "EditBox" and f:IsVisible() and f:GetText() == "20" then box = f end end

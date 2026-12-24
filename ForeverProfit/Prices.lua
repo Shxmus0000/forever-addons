@@ -46,6 +46,18 @@ function FP.GetPrice(itemID, itemLink, purpose, quantity, exactKey)
     local now = time()
     local override = FP.market.overrides[itemID]
     local facts = FP.ItemFacts(itemID)
+    local books = purpose == "reagent" and FP.professionPlans and FP.professionPlans.vendorBooks
+    if books and books[itemID] and not (override and FP.Positive(override.unit)) then
+        -- Bind-on-pickup patterns have no auction listings. Prefer an observed
+        -- merchant discount while fresh, otherwise show the known base cost.
+        local book, vendor = books[itemID], FP.market.vendors[itemID]
+        local age = vendor and now - vendor.at
+        if age and age >= 0 and age <= FP.db.settings.maxAge and FP.Positive(vendor.unit) then
+            FP.NotePriceDeadline(vendor.at + FP.db.settings.maxAge + 1)
+            return {unit = vendor.unit, source = "Vendor", seller = book.seller, age = age, stale = false}
+        end
+        return {unit = book.cost, source = "Vendor", seller = book.seller, age = 0, stale = false}
+    end
     if override and FP.Positive(override.unit) then
         FP.NotePriceDeadline(override.at + FP.db.settings.maxAge + 1)
         return { unit = override.unit, source = "Manual", age = now - override.at,

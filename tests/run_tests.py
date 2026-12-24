@@ -225,6 +225,7 @@ for name in (plans / "ForeverProfessionPlans.toc").read_text().splitlines():
     if name.endswith(".lua"):
         lua.execute((plans / name).read_text(encoding="utf-8"), plans.name, plan_ns, name=name)
 lua.execute("PLAN_EVENTS=events.dispatch; PLAN_EVENTS(nil,'ADDON_LOADED','ForeverProfessionPlans'); events.dispatch=PLAN_HOST_EVENTS")
-lua.execute((ROOT / "addons/tests/profession_checkout_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/profession_checkout_tests.lua").read_text(encoding="utf-8"), plan_ns,
+            name="profession_checkout_tests.lua")
 lua.execute("io.flush()")
 print(f"\n{lua.globals().TEST_COUNT} tests passed under Lua 5.1. All addon modules loaded.", flush=True)

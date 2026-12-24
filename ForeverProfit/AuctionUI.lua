@@ -171,6 +171,7 @@ function FP.AttachAuctionUI()
     end)
     ah:HookScript("OnHide", function()
         FP.ahOpen = false
+        FP.pendingPlanScan = nil
         if FP.scanner.job or FP.scanner.lateFull then FP.CancelScan("Auction house closed. Scan stopped.", false) end
     end)
     FP.ahAttached = true

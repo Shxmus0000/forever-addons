@@ -225,6 +225,10 @@ function FP.WorkflowState()
                 return setStep(state, "Buy", state.vendor.distance and "Visit nearest known vendor" or "Visit a known supplier",
                     "AH shopping is covered.\n" .. FP.VendorDirections(state.vendor), "vendorMap", "Show vendor on map", FP.CanShowVendorMap(state.vendor))
             end
+            if row.price.seller then
+                return setStep(state, "Buy", "Buy a vendor pattern", FP.ItemName(row.itemID) .. "\n" .. row.price.seller,
+                    "vendor", "Visit the merchant", false)
+            end
             return setStep(state, "Buy", "Buy vendor materials", row.missing .. "x " .. FP.ItemName(row.itemID) ..
                 ". AH shopping is covered. No available seller with a known location was found. Open a supplies merchant to record its stock and location.",
                 "vendor", "Vendor location unknown", false)
@@ -264,7 +268,7 @@ function FP.WorkflowState()
     end
     if #outputs > 0 then return sellingStep(state, outputs[1]) end
     if list.hasBrowserMaterials then
-        return setStep(state, "Done", "Recipe Browser materials covered", "Your shopping list shows where each ingredient is held.",
+        return setStep(state, "Done", "Requested materials covered", "Your shopping list shows where each ingredient is held.",
             "shopping", "View shopping list")
     end
     return setStep(state, "Craft", "Review the remaining plan", "Some planned crafts could not be queued. Review recipe availability and remove any recipes you no longer want.", "queue", "View craft queue")

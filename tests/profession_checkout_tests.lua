@@ -9,6 +9,8 @@ end
 
 test('workspace navigation generates a plan from live skill and credits bags and inbound mail', function()
     resetMarket()
+    FP.ahOpen = false
+    FP.db.plan, FP.db.browserRecipes, FP.db.browserMaterials, FP.db.skillPlans = {}, {}, {}, {}
     ROSTER, PROFESSION_ROWS = {1}, {{id=165, name="Leatherworking", rank=215, max=225}}
     GetProfessions = function() return 1 end
     GetProfessionInfo = function() return "Leatherworking", 0, PROFESSION_ROWS[1].rank, 225, 0, 0, 165 end
@@ -43,28 +45,89 @@ test('workspace navigation generates a plan from live skill and credits bags and
         end
     end
     assert(hasRow("125 x Thick Leather") and hasRow("40 x Silken Thread"))
-    FP.ahOpen = false
-    local buyButton = assert(findControl(view, "Button", "Buy entire plan"))
-    assert(buyButton:IsVisible() and not buyButton.fpAccent)
-    Click(buyButton)
-    assert(api.Status("Leatherworking/current/225"):find("Open the auction house",1,true))
+    assert(not FP.scanner.job and not FP.pendingPlanScan)
+    assert(not findControl(view, "Button", "Buy entire plan") and not findControl(view, "Button", "Buy to milestone (225)"))
+    local add = assert(findControl(view, "Button", "Add to shopping"))
+    assert(add:IsVisible() and not add.fpAccent)
+    FP.ClearShoppingScan()
+    Click(add); Click(add)
+    assert(FP.ShoppingScanPending())
+    local targets = FP.ScanTargets("shopping")
+    local ids = {}
+    for _, item in ipairs(targets) do ids[item.itemID] = true end
+    assert(ids[8193] and ids[4291] and ids[4304])
+    local list = FP.BuildShoppingList()
+    local pants = list.shoppingRecipes[1]
+    assert(#list.shoppingRecipes == 1 and pants.crafts == 10 and pants.recipe.outputID == 8193)
+    assert(pants.recipe.name == "Nightscape Pants" and pants.profession == "Leatherworking")
+    local missing = {}
+    for _, row in ipairs(list.rows) do missing[row.itemID] = row.missing end
+    assert(missing[4304] == 125 and missing[4291] == 40)
+    assert(not api.Status("Leatherworking/current/225") and not FP.dealBuy and not FP.scanner.job)
     PROFESSION_ROWS[1].rank = 220
     PLAN_EVENTS(nil,"SKILL_LINES_CHANGED"); CLOCK=CLOCK+2; view:GetScript("OnUpdate")(view)
     assert(hasRow("55 x Thick Leather") and hasRow("20 x Silken Thread"))
     target:SetText("221")
-    Click(findControl(view, "Button", "Buy entire plan"))
-    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221 and api.Status("Leatherworking/current/221"))
+    Click(add)
+    FP.ChangeShoppingRecipe(pants, 1) -- stale row from the previous range
+    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221 and FP.BuildShoppingList().shoppingRecipes[1].crafts==1)
     target:SetText("999")
-    Click(findControl(view, "Button", "Buy entire plan"))
-    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221)
+    Click(add)
+    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target==221 and FP.BuildShoppingList().shoppingRecipes[1].crafts==1)
     SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 225")
     PROFESSION_ROWS[1].rank = 230
     Click(findControl(view, "Button", "Generate plan"))
     assert(hasRow("Target reached.") and ForeverProfessionPlansDB.ranges.Leatherworking.target==225)
+    FP.ChangeShoppingRecipe(FP.BuildShoppingList().shoppingRecipes[1])
     FP.frame:Hide()
 end)
 
-test('215 to 225 Leatherworking scans and buys the missing thread and leather from one plan', function()
+test('generating a plan scans outputs and covered materials once without a checkout', function()
+    local s = VendorBuyFixture(true)
+    s.materialPrices[4304], s.materialPrices[4291] = 100, 40
+    FACTS[8193] = {name="Nightscape Pants", quality=2, class=4, level=47, equip="INVTYPE_LEGS", gear=true}
+    local function responses()
+        for _=1,32 do
+            local scan = FP.scanner.job
+            if not scan then return end
+            if scan.current and scan.sent then
+                local item = scan.current.key
+                if item.itemID == 8193 then FP.SearchEvent(item, false) else FP.SearchEvent(item.itemID, true) end
+            end
+            s.tick()
+        end
+        error(FP.scanner.message)
+    end
+    PROFESSION_ROWS[1].rank = 215
+    BAGS[4304], BAGS[4291] = 140, 40
+    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 225")
+    local view = ForeverProfessionPlansFrame
+    local job = assert(FP.scanner.job)
+    assert(job.purpose == "professionPlans" and #job.targets == 3)
+    for i, id in ipairs({4291,4304,8193}) do near(job.targets[i].itemID, id) end
+    Click(findControl(view, "Button", "Generate plan"))
+    Click(findControl(view, "Button", "Refresh prices"))
+    assert(job == FP.scanner.job and not FP.pendingPlanScan and not next(FP.db.skillPlans))
+    assert(not FP.ShoppingScanPending())
+    responses()
+    assert(not FP.scanner.job and not FP.dealBuy and #s.buys == 0 and job.done == 3, FP.scanner.message)
+    Click(findControl(view, "Button", "Generate plan"))
+    assert(FP.scanner.job and FP.scanner.job ~= job)
+    SlashCmdList.FOREVERPROFESSIONPLANS("Tailoring 1 60")
+    assert(FP.pendingPlanScan)
+    SlashCmdList.FOREVERPROFESSIONPLANS("Mining 1 10")
+    assert(#FP.pendingPlanScan == 1 and FP.pendingPlanScan[1].itemID == 2901)
+    responses(); FP.PlanScanTick()
+    assert(FP.scanner.job.targets[1].itemID == 2901 and not FP.pendingPlanScan)
+    SlashCmdList.FOREVERPROFESSIONPLANS("Tailoring 1 60")
+    events.dispatch(nil, "AUCTION_HOUSE_CLOSED")
+    assert(not FP.pendingPlanScan and not FP.scanner.job)
+    Click(findControl(view, "Button", "Generate plan"))
+    assert(not FP.pendingPlanScan and not FP.scanner.job)
+    FP.frame:Hide()
+end)
+
+test('older companions can still complete a previously supported direct checkout', function()
     local s=VendorBuyFixture(true)
     PROFESSION_ROWS[1].rank=215
     BAGS[4304]=10; FP.ConfirmShoppingPurchase(4304,5)
@@ -72,12 +135,15 @@ test('215 to 225 Leatherworking scans and buys the missing thread and leather fr
     C_AuctionHouse.GetCommoditySearchResultInfo=function(id)
         return {unitPrice=id==4291 and 2 or 10,quantity=500,containsOwnerItem=false,containsAccountItem=false}
     end
-    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 225")
     local view=ForeverProfessionPlansFrame
-    Click(findControl(view,"Button","Refresh prices"))
-    assert(FP.scanner.job and FP.scanner.job.purpose=="professionPlans" and #FP.scanner.job.targets==2)
-    s.responses()
-    Click(findControl(view,"Button","Buy entire plan"))
+    api.Buy("Leatherworking/current/225", function(bagsOnly)
+        local result = {}
+        for id, count in pairs({[4304]=140,[4291]=40}) do
+            local owned = bagsOnly and (BAGS[id] or 0) or api.CountStock(id)
+            if count > owned then result[id] = count - owned end
+        end
+        return result
+    end, {profession="Leatherworking",first=215,target=225,planTarget=225})
     FP.ShowWorkflow()
     local guide = FP.workflowFrame
     local previousOffer
@@ -108,6 +174,7 @@ test('215 to 225 Leatherworking scans and buys the missing thread and leather fr
     assert(not FP.dealBuyFrame:IsShown())
     assert(guide.state.stage == "Collect" and guide.primary:GetText() == "View craft order")
     BAGS[4304], BAGS[4291] = 140, 40
+    FP.ahOpen = false
     SlashCmdList.FOREVERPROFESSIONPLANS("Cooking 1 20")
     FP.RefreshWorkflowUI()
     assert(guide.state.stage == "Craft")
@@ -117,42 +184,96 @@ test('215 to 225 Leatherworking scans and buys the missing thread and leather fr
     FP.frame:Hide()
 end)
 
-test('milestone checkout stops at the training cap and Next step returns to the full target', function()
-    local s = VendorBuyFixture(true)
-    PROFESSION_ROWS[1].rank = 215
-    BAGS[4304], BAGS[4291] = 140, 36
-    C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
-    C_AuctionHouse.GetCommoditySearchResultInfo = function()
-        return {unitPrice=100, quantity=50, containsOwnerItem=false, containsAccountItem=false}
-    end
-    SlashCmdList.FOREVERPROFESSIONPLANS("Leatherworking 250")
-    local view = ForeverProfessionPlansFrame
-    local button = assert(findControl(view, "Button", "Buy to milestone (225)"))
-    assert(button:IsVisible())
+test('shopping preserves plan items, counts earlier crafts, and keeps Browser requests independent', function()
+    resetMarket()
     FP.ahOpen = false
-    Click(button)
-    assert(api.Status("Leatherworking/current/250/milestone/225"):find("click Buy to milestone (225)", 1, true))
-    FP.ahOpen = true
-    Click(button)
-    s.responses()
-    local step = FP.WorkflowState()
-    near(step.itemID, 4291); near(step.quantity, 4)
-    assert(step.progress:find("target 225", 1, true))
-    assert(FP.WorkflowAction(step))
-    s.acceptCommodity()
-    events.dispatch(nil, "COMMODITY_PURCHASED", 4291, 4)
-    events.dispatch(nil, "COMMODITY_PURCHASE_SUCCEEDED")
-    s.commodityPopup:Hide(); s.tick(); FP.PlanCheckoutTick()
-    assert(#s.buys == 1)
-    local done = FP.WorkflowState()
-    assert(done.action == "planReturn" and api.Status("Leatherworking/current/250/milestone/225"):find("covered"))
-    PROFESSION_ROWS[1].rank = 225
-    assert(not FP.WorkflowAction(done), "a skill gain changed the collection step")
-    assert(FP.WorkflowAction(FP.WorkflowState()))
-    assert(ForeverProfessionPlansDB.ranges.Leatherworking.target == 250)
-    assert(findControl(view, "FontString", "Leatherworking   225 to 250"))
-    assert(findControl(view, "Button", "Buy to milestone (250)"):IsVisible())
+    local view = ForeverProfessionPlansFrame
+    local function add(range)
+        SlashCmdList.FOREVERPROFESSIONPLANS(range)
+        Click(findControl(view, "Button", "Craft order"))
+        Click(findControl(view, "Button", "Add to shopping"))
+    end
+    local function amount(id)
+        for _, row in ipairs(FP.BuildShoppingList().rows) do
+            if row.itemID == id then return row.browserQuantity end
+        end
+        return 0
+    end
+    add("Tailoring 1 60")
+    local list = FP.BuildShoppingList()
+    local bolts = list.shoppingRecipes[1]
+    assert(#list.shoppingRecipes >= 2 and bolts.recipe.outputID == 2996 and amount(2996) == 0)
+    assert(api.AddShoppingRecipe(bolts.recipe, 2, {[2589]=4}))
+    local linen = amount(2589)
+    FP.ChangeShoppingRecipe(bolts, 1)
+    near(amount(2589), linen + 2)
+    FP.ChangeShoppingRecipe(bolts)
+    assert(amount(2996) > 0 and amount(2589) == 4)
+    add("Tailoring 1 60")
+    near(amount(2589), linen)
+    assert(amount(2996) == 0 and next(FP.db.browserRecipes))
+    local saved = FP.db.skillPlans.Tailoring
+    FP.ClearShoppingScan()
+    assert(not api.AddShoppingPlan("Tailoring", {{recipe=bolts.recipe,crafts=2,totals={[2589]=4}},
+        {recipe=bolts.recipe,crafts=2,totals={[2589]=1}}}, {}))
+    assert(FP.db.skillPlans.Tailoring == saved and not FP.ShoppingScanPending())
+    add("Blacksmithing 210 245")
+    near(amount(7989), 1)
+    add("Mining 1 15")
+    near(amount(2901), 1)
+    add("Cooking 225 226")
+    assert(amount(7974) >= 10)
+    add("Enchanting 1 2")
+    local rod, enchant
+    for _, plan in ipairs(FP.BuildShoppingList().shoppingRecipes) do
+        if plan.recipe.outputID == 6218 then rod = plan end
+        if plan.recipe.id == 7418 then enchant = plan end
+    end
+    assert(rod and enchant and not enchant.recipe.outputID)
+    assert(FP.db.skillPlans.Tailoring == saved and not FP.dealBuy and not FP.scanner.job)
+    Click(findControl(view, "Button", "Open shopping"))
+    assert(FP.frame.shopping:IsVisible())
+    local panel = FP.frame.shopping
+    local oldShift, oldAH, oldName = IsShiftKeyDown, AuctionHouseFrame, C_Item.GetItemNameByID
+    local search
+    IsShiftKeyDown = function() return true end
+    C_Item.GetItemNameByID = function(id) return "Item " .. id end
+    AuctionHouseFrame = CreateFrame("Frame")
+    AuctionHouseFrame.SetSearchText = function(_, text) search = text; return true end
+    local row = assert(panel.planRows[1])
+    Click(row)
+    assert(search == "Item " .. row.entry.data.recipe.outputID)
+    IsShiftKeyDown, AuctionHouseFrame, C_Item.GetItemNameByID = oldShift, oldAH, oldName
+    FP.db.skillPlans, FP.db.browserRecipes = {}, {}
     FP.frame:Hide()
+end)
+
+local P = ...
+test("all twelve full routes import the same shopping totals as their generated plans", function()
+    resetMarket()
+    FP.ahOpen = false
+    FP.db.plan, FP.db.browserRecipes, FP.db.browserMaterials = {}, {}, {}
+    for _, profession in ipairs(P.order) do
+        FP.db.skillPlans = {}
+        local plan = P.Build(profession, 1, 300, {countItem=function() return 0 end, knows=function() return false end})
+        local requests, supplies = P.ShoppingRequests(plan)
+        local ok = api.AddShoppingPlan(profession, requests, supplies)
+        if next(plan.shopping) then
+            assert(ok, profession)
+            local list = FP.BuildShoppingList()
+            for id, count in pairs(plan.shopping) do
+                local row = list.byID[id]
+                assert(row and row.browserQuantity == count, profession .. " missing " .. id .. " x " .. count)
+                if P.vendorBooks[id] then assert(row.price.seller and FP.ShoppingVendorPurchase(row)) end
+            end
+            for _, row in ipairs(list.rows) do
+                assert(row.browserQuantity == plan.shopping[row.itemID], profession .. " extra " .. row.itemID)
+            end
+        else
+            assert(not ok and not next(FP.db.skillPlans))
+        end
+    end
+    FP.db.skillPlans = {}
 end)
 
 test('the guide retries a rejected material without crediting it or accepting a changed quote', function()

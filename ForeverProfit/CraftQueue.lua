@@ -47,7 +47,7 @@ function FP.ShoppingCraftState(list)
     local state = {step = step, enabled = false, label = "Craft next", complete = FP.ShoppingComplete(list)}
     if not step then
         state.message = list.hasBrowserMaterials and (state.complete and "Requested materials are covered."
-            or "Buy the missing Recipe Browser materials.") or "Add a recipe to the shopping list."
+            or "Buy the missing shopping list materials.") or "Add a recipe to the shopping list."
         return state
     end
     local recipe = step.recipe

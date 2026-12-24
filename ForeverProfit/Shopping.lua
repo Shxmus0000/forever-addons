@@ -30,16 +30,54 @@ function FP.ChangeShoppingRecipe(plan, delta)
         FP.ChangeAssignedPlan(plan.owner, plan.recipe.id, delta or -plan.crafts)
         return
     end
-    local plans = FP.db.browserRecipes
+    local route = FP.db.skillPlans[plan.profession]
+    local plans = route and route.recipes or FP.db.browserRecipes
     if plans[plan.browserKey] ~= plan then return end
     local crafts = delta and math.min(1000, plan.crafts + delta) or 0
     if crafts <= 0 then
         plans[plan.browserKey] = nil
+        if route and not next(plans) then FP.db.skillPlans[plan.profession] = nil end
     else
         if crafts > plan.crafts then FP.QueueShoppingScan() end
         plan.crafts = crafts
     end
     FP.Refresh()
+end
+
+function FP.ShoppingRecipeSource(plan)
+    return plan.profession and ("Profession Plans · " .. plan.profession) or "Recipe Browser · Materials only"
+end
+
+-- Spend only components made earlier in this route. Allocate shared bags,
+-- incoming purchases and other stock later, once, in PlanSources.
+local function addRoute(route, needs, rows)
+    local remaining, produced, books = {}, {}, {}
+    for id, count in pairs(route.supplies) do needs[id] = (needs[id] or 0) + count end
+    for index, batch in ipairs(route.batches) do
+        local plan = route.recipes[batch.key]
+        if plan then
+            local key, recipe = batch.key, plan.recipe
+            if not remaining[key] then
+                rows[#rows + 1] = plan
+                remaining[key] = plan.crafts
+                if plan.book and not books[plan.book] then
+                    needs[plan.book] = (needs[plan.book] or 0) + 1
+                    books[plan.book] = true
+                end
+            end
+            local count = index == plan.lastBatch and remaining[key] or math.min(batch.crafts, remaining[key])
+            remaining[key] = remaining[key] - count
+            for _, reagent in ipairs(recipe.reagents) do
+                local id, total = reagent.itemID, reagent.quantity * count
+                local used = math.min(total, produced[id] or 0)
+                produced[id] = (produced[id] or 0) - used
+                if total > used then needs[id] = (needs[id] or 0) + total - used end
+            end
+            if recipe.outputID then
+                produced[recipe.outputID] = (produced[recipe.outputID] or 0) + count * recipe.outputCount
+            end
+        end
+    end
 end
 
 function FP.BuildShoppingList()
@@ -58,6 +96,10 @@ function FP.BuildShoppingList()
         if a.recipe.name ~= b.recipe.name then return a.recipe.name < b.recipe.name end
         return a.browserKey < b.browserKey
     end)
+    local professions = {}
+    for name in pairs(FP.db.skillPlans) do professions[#professions + 1] = name end
+    table.sort(professions)
+    for _, name in ipairs(professions) do addRoute(FP.db.skillPlans[name], needs, browser) end
     local list = FP.PlanSources(FP.RequestedCrafts(), true, needs)
     list.shoppingRecipes = {}
     for _, plan in ipairs(list.recipes) do table.insert(list.shoppingRecipes, plan) end
@@ -171,7 +213,7 @@ function FP.SearchNextShoppingItem()
             FP.shoppingMessage = string.format("Vendor: %s / %s (%.1f, %.1f)", vendor.name, vendor.zone, vendor.x * 100, vendor.y * 100) ..
                 (not marked and message and (". " .. message) or "")
         else
-            FP.shoppingMessage = "AH shopping is covered. Visit a supplies merchant for the remaining vendor materials; no known location is available."
+            FP.shoppingMessage = row.price.seller or "AH shopping is covered. Visit a supplies merchant for the remaining vendor materials; no known location is available."
         end
         FP.Refresh(); return marked == true
     end

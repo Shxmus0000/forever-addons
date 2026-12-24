@@ -199,6 +199,7 @@ events:SetScript("OnEvent", function(_, event, name, arg2, arg3, arg4)
         queuePrices()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         FP.ahOpen = false
+        FP.pendingPlanScan = nil
         FP.scanner.autoGearVisit = nil
         FP.vendorDealFocus = nil
         FP.disenchantDealFocus = nil
@@ -266,7 +267,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
     if tick >= 0.1 then
         tick = 0; if not scanning then FP.ScanTick() end
         FP.FlushDeferredScanWork()
-        FP.ProfessionTick(); FP.AutoScanTick(); FP.ListedTick()
+        FP.ProfessionTick(); FP.PlanScanTick(); FP.AutoScanTick(); FP.ListedTick()
         FP.LedgerTick(); FP.RecipeItemTick()
         FP.PurchaseTick(); FP.CraftQueueTick(); FP.WorkflowTick(); FP.BagTooltipTick()
         FP.PayoutTick(); FP.CancelBatchTick(); FP.LayoutTick(); FP.VendorDealsTick()

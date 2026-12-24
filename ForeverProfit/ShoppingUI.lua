@@ -16,6 +16,12 @@ end
 local function prices(entry)
     if entry.priceText then return entry.priceText end
     local id = entry.data.itemID
+    local price = entry.data.price
+    if price and price.seller then
+        entry.priceText = "Vendor " .. FP.CostText(price.unit)
+        entry.priceDetails = entry.priceText .. " / item\n" .. price.seller
+        return entry.priceText
+    end
     local ah, vendor = FP.GetPrice(id, nil, "output"), FP.market.vendors[id]
     local age = vendor and time() - vendor.at
     local oldVendor = age and (age < 0 or age > FP.db.settings.maxAge)
@@ -43,6 +49,7 @@ end
 
 function FP.ShoppingRecipeMaterials(plan)
     local lines = {}
+    if plan.book then lines[1] = FP.ItemLabel(plan.book, "1x " .. FP.ItemName(plan.book)) end
     for _, reagent in ipairs(plan.recipe.reagents or {}) do
         local quantity = reagent.quantity * plan.crafts
         lines[#lines + 1] = FP.ItemLabel(reagent.itemID, quantity .. "x " .. FP.ItemName(reagent.itemID))
@@ -69,7 +76,7 @@ function FP.RenderShoppingSelection(f)
     elseif entry.kind == "recipes" then
         local plan, recipe = entry.data, entry.data.recipe
         f.detailIcon:SetTexture(FP.RecipeIcon(recipe)); f.detailTitle:SetText(recipe.name)
-        lines = {plan.browserKey and "Recipe Browser · Materials only" or "Crafter: " .. FP.CrafterName(plan.owner),
+        lines = {plan.browserKey and FP.ShoppingRecipeSource(plan) or "Crafter: " .. FP.CrafterName(plan.owner),
             "Crafts: " .. FP.ColorText(plan.crafts, "price")}
         if not plan.browserKey then
             lines[#lines + 1] = "Output: " .. FP.ColorText(plan.crafts * (recipe.outputCount or 1), "price")
@@ -99,9 +106,16 @@ function FP.RenderShoppingSelection(f)
     end
     local browserQuantity = entry and not entry.header and entry.data.browserQuantity
     local loose = browserQuantity and FP.db.browserMaterials[entry.data.itemID]
-    f.clearBrowser:SetShown(loose ~= nil)
-    f.detailScroll:SetHeight(loose and 208 or 240)
-    if browserQuantity then lines[#lines + 1] = "Recipe Browser requests: " .. browserQuantity end
+    f.supplyPlan = nil
+    if browserQuantity and not loose then
+        for name, route in pairs(FP.db.skillPlans) do
+            if route.supplies[entry.data.itemID] then f.supplyPlan = name; break end
+        end
+    end
+    f.clearBrowser:SetShown(loose ~= nil or f.supplyPlan ~= nil)
+    f.clearBrowser:SetText(f.supplyPlan and ("Clear " .. f.supplyPlan .. " supply") or "Clear ungrouped request")
+    f.detailScroll:SetHeight((loose or f.supplyPlan) and 208 or 240)
+    if browserQuantity then lines[#lines + 1] = "Shopping requests: " .. browserQuantity end
     if loose then lines[#lines + 1] = "Ungrouped materials: " .. loose end
     local setRow=entry and entry.kind=="sets"
     if not setRow then lines[#lines + 1] = "\n" .. FP.ColorText(f.craftState.message, "muted") end
@@ -122,10 +136,11 @@ function FP.RenderShoppingSelection(f)
         f.find:SetEnabled(true)
         return
     end
-    f.find:SetText(recipe and "Open recipe" or "Find on AH")
+    local seller = entry and entry.data.price and entry.data.price.seller
+    f.find:SetText(recipe and "Open recipe" or seller and "Vendor only" or "Find on AH")
     f.find:SetEnabled(entry ~= nil and (recipe and entry.data.owner == FP.CharacterKey() and
         FP.IsRecipeAvailable(entry.data.recipe) and not FP.Call(InCombatLockdown) or
-        not recipe and FP.ahOpen and not busy() and entry.data.missing > 0))
+        not recipe and not seller and FP.ahOpen and not busy() and entry.data.missing > 0))
 end
 
 local function rowFrame(f)
@@ -148,11 +163,14 @@ local function rowFrame(f)
         FP.ChangeShoppingRecipe(row.entry.data)
     end)
     for _, button in ipairs({row.minus, row.plus, row.remove}) do button:SetHeight(20) end
-    row:SetScript("OnClick", function()
+    row:SetScript("OnClick", function(_, button)
         local entry = row.entry
         if entry.header then
             f.collapsed[entry.kind] = not f.collapsed[entry.kind]; FP.LayoutShoppingList(f)
         else
+            local recipe = entry.kind == "recipes" and entry.data.recipe
+            local search = FP.professionPlans and FP.professionPlans.shiftSearch
+            if search and search(button, recipe and recipe.outputID or entry.data.itemID, recipe and recipe.name) then return end
             f.selected = entry.key; f.detailScroll:SetVerticalScroll(0)
             FP.RenderShoppingRows(f); FP.RenderShoppingSelection(f)
         end
@@ -201,7 +219,7 @@ function FP.RenderShoppingRows(f, offset)
                 if recipe then
                     row.recipeID, row.owner = data.recipe.id, data.owner
                     row.name:SetText(data.recipe.name); row.icon:SetTexture(FP.RecipeIcon(data.recipe))
-                    if browser then row.state:SetText("Recipe Browser · Materials only") end
+                    if browser then row.state:SetText(FP.ShoppingRecipeSource(entry.data)) end
                     row.plus:SetEnabled(data.crafts < 1000)
                     row.quantities:SetText(FP.ColorText(data.crafts, "heading")); f.planRows[#f.planRows + 1] = row
                 elseif entry.kind=="sets" then
@@ -271,7 +289,14 @@ function FP.CreateShoppingPanel(parent, embedded)
     f.clearBrowser = FP.Button(f, "Clear ungrouped request", 466, -362, 200, function()
         local row = f.selection and f.selection.data
         if row and row.browserQuantity then
-            FP.db.browserMaterials[row.itemID] = nil
+            if f.supplyPlan then
+                local route = FP.db.skillPlans[f.supplyPlan]
+                if not route then return end
+                route.supplies[row.itemID] = nil
+                if not next(route.supplies) and not next(route.recipes) then FP.db.skillPlans[f.supplyPlan] = nil end
+            else
+                FP.db.browserMaterials[row.itemID] = nil
+            end
             FP.Refresh()
         end
     end)

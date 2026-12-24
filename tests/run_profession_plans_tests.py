@@ -25,7 +25,12 @@ for _, profession in ipairs(P.order) do
     for from = 1, 299 do
         local result = P.Build(profession, from, from + 1, opts)
         assert(#result.steps > 0, profession .. ' gap at ' .. from)
-        for id, qty in pairs(result.shopping) do assert(P.items[id] and qty > 0 and qty == math.floor(qty)) end
+        local scan = P.PlanItems(result)
+        for id, qty in pairs(result.shopping) do assert(scan[id] and P.items[id] and qty > 0 and qty == math.floor(qty)) end
+        for _, step in ipairs(result.steps) do
+            assert(not step.output or scan[step.output])
+            for id in pairs(step.materials or {}) do assert(scan[id]) end
+        end
     end
     assert(#P.Build(profession, 300, 300, opts).steps == 0)
     assert(#P.Build(profession, 1, 300, opts).steps > 0)
@@ -38,6 +43,7 @@ local bag = P.Build('Leatherworking', 215, 225, {useBags = true,
 assert(bag.shopping[4304] == 97 and bag.shopping[4291] == 40)
 local tailoring = P.Build('Tailoring', 1, 60, opts)
 assert(tailoring.shopping[2996] == nil, 'Earlier bolts must pay for belts')
+assert(P.PlanItems(tailoring)[2996], 'Scan the bolts even though none need buying')
 assert(tailoring.steps[1].keep and tailoring.steps[1].keep > 0)
 assert(P.Build('Tailoring', 35, 60, opts).shopping[2996] > 0, 'Partial routes must source missing bolts')
 local smith = P.Build('Blacksmithing', 210, 245, opts)
@@ -126,7 +132,8 @@ local function find(text)
 end
 Click(find('Shopping list'))
 Click(find('Use bags: off'))
-assert(not find('Refresh prices'):IsShown() and not find('Buy entire plan'):IsShown())
+assert(not find('Refresh prices'):IsShown() and not find('Add to shopping'):IsShown())
+assert(not find('Open shopping'):IsShown() and not find('Buy entire plan'))
 assert(ForeverProfessionPlansDB.bags)
 for _, p in ipairs(P.order) do Click(find(p)) end
 SlashCmdList.FOREVERPROFESSIONPLANS('First Aid 150-225')

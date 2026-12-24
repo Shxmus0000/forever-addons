@@ -107,22 +107,28 @@ local function need(plan, row, id, amount, useBags)
     end
 end
 
+local function learnPattern(plan, spell, name, book)
+    if not book or plan.books[book] or plan.knows(spell) then return end
+    local vendor = P.vendorBooks[book]
+    local row = append(plan, "Learn " .. name, vendor and vendor.seller or "Read " .. P.items[book] .. ".")
+    row.itemID, row.learns = book, spell
+    need(plan, row, book, 1, true)
+    plan.books[book] = true
+end
+
 local function tool(plan, id)
     if plan.tools[id] then return end
     plan.tools[id] = true
     if plan.countItem(id) > 0 or (plan.stock[id] or 0) > 0 then return end
     if id == 6219 or id == 10498 then tool(plan, 5956) end
     local materials = P.toolRecipes[id]
+    learnPattern(plan, P.toolSpells[id], P.items[id], P.toolBooks[id])
     local row = append(plan, (materials and "Make once: " or "Bring: ") .. P.items[id], "Keep this tool in your bags.")
+    row.itemID = id
     row.materials = materials
     if materials then
         row.output = id
         row.toolSpell = P.toolSpells[id]
-        local book = P.toolBooks[id]
-        if book and not plan.knows(row.toolSpell) then
-            need(plan, row, book, 1, true)
-            row.detail = "Learn the tool recipe from " .. P.items[book] .. ". " .. row.detail
-        end
         for mat, amount in pairs(materials) do need(plan, row, mat, amount, plan.useBags) end
     else
         need(plan, row, id, 1, false)
@@ -153,6 +159,7 @@ local function rankGate(plan, name, skill, cap)
     if not title then return end
     local row = append(plan, skill .. "  " .. title, detail)
     row.training = true
+    row.itemID = book or nil
     if book then need(plan, row, book, 1, true) end
     if quest and name == "Cooking" then
         row.materials = {[7974] = 10, [12207] = 12, [8932] = 20}
@@ -162,12 +169,7 @@ end
 
 local function craft(plan, step, first, last)
     for _, id in ipairs(step.tools or P.toolsForSpell[step.spell] or {}) do tool(plan, id) end
-    if step.book and not plan.books[step.book] and not plan.knows(step.spell) then
-        local vendor = P.vendorBooks[step.book]
-        local row = append(plan, "Learn " .. step.name, vendor and vendor.seller or "Read " .. P.items[step.book] .. ".")
-        need(plan, row, step.book, 1, true)
-        plan.books[step.book] = true
-    end
+    learnPattern(plan, step.spell, step.name, step.book)
     local crafts, estimate = P.Crafts(step, first, last)
     local title = string.format("%d-%d   %s%d x %s", first, last, estimate and "~" or "", crafts, step.name)
     local detail
@@ -231,6 +233,46 @@ function P.Build(name, first, target, opts)
         if at == target then break end
     end
     return plan
+end
+
+-- Include owned reagents and intermediate products even when their shopping
+-- deficit is zero. Spell-only enchants have no auctionable output.
+function P.PlanItems(plan)
+    local ids = {}
+    for id in pairs(plan.tools) do ids[id] = true end
+    for _, step in ipairs(plan.steps) do
+        if step.output then ids[step.output] = true end
+        if step.itemID then ids[step.itemID] = true end
+        for id in pairs(step.materials or {}) do ids[id] = true end
+        for id in pairs(step.buy) do ids[id] = true end
+    end
+    return ids
+end
+
+-- Send whole crafts. Shopping reserves stock once across all its requests
+-- and can recalculate component demand when a recipe is edited or removed.
+function P.ShoppingRequests(plan)
+    local requests, supplies, books = {}, {}, {}
+    for _, step in ipairs(plan.steps) do
+        local spell = step.spell or step.toolSpell
+        if spell then
+            local texture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
+            local recipe = step.recipe
+            requests[#requests + 1] = {
+                recipe = {id = spell, name = recipe and recipe.name or P.items[step.output],
+                    outputID = step.output, outputCount = recipe and recipe.yield or 1,
+                    icon = texture and texture(spell)},
+                crafts = step.crafts or 1, totals = step.materials, book = books[spell],
+            }
+        elseif step.learns then
+            if step.buy[step.itemID] then books[step.learns] = step.itemID end
+        else
+            for id, quantity in pairs(step.materials or step.buy) do
+                supplies[id] = (supplies[id] or 0) + quantity
+            end
+        end
+    end
+    return requests, supplies
 end
 
 function P.CostPlan(plan, market)

@@ -4,9 +4,9 @@ local icon = P.SuiteUI.logo
 local profession, tab = "Leatherworking", "Craft order"
 local choices, tabs, labels = {}, {}, {}
 local dirty, lastRevision, nextCheck, nextAge = false, nil, 0, 0
-local api, skipButton, startLabel
-local buyButton, milestoneButton, pinButton, budgetBox, budgetLabel, budgetButton, previous, following, bandLabel
-local openView, checkout, compareMaterials
+local api, startLabel, addButton, openButton
+local pinButton, budgetBox, budgetLabel, budgetButton, previous, following, bandLabel
+local openView, compareMaterials
 local bandIndex = 1
 local cream, muted, green, amber = "|cffdfb66b", "|cffabb5bf", "|cff8cdaa0", "|cfff0bd70"
 
@@ -43,37 +43,34 @@ local function selected(b, on)
     else P.SuiteUI.selectButton(b, on) end
 end
 
-local function planKey(name, range)
-    local key = name .. "/" .. (range.manual and range.first or "current") .. "/" .. range.target
-    for _, choice in ipairs(db.choices[name] or {}) do
-        if choice.first < range.target and (not range.manual or choice.last > range.first) then
-            key = key .. "/" .. choice.first .. "-" .. choice.last .. "-" .. choice.spell
-        end
-    end
-    return key
-end
-
 local function currentSkill(name)
     return math.min(300, math.max(1, P.Skill(name) or 1))
 end
 
-local function buildOptions(name, stock, bagsOnly)
+local function buildOptions(name, stock)
     local _, cap = P.Skill(name)
     return {cap = cap, useBags = stock, choices = db.choices[name],
-        countItem = stock and not bagsOnly and api and api.CountStock or nil}
+        countItem = stock and api and api.CountStock or nil}
 end
 
-local function build(name, range, stock, bagsOnly)
+local function build(name, range, stock)
     local skill, cap = P.Skill(name)
     local first = range.manual and range.first or math.min(300, math.max(1, skill or 1))
-    return P.Build(name, math.min(first, range.target), range.target, buildOptions(name, stock, bagsOnly)), first, cap
+    return P.Build(name, math.min(first, range.target), range.target, buildOptions(name, stock)), first, cap
 end
 
-local function materialText(mats)
-    local parts = {}
-    for id, qty in pairs(mats or {}) do parts[#parts + 1] = P.items[id] .. " x" .. qty end
-    table.sort(parts)
-    return table.concat(parts, "   /   ")
+function P.ShiftSearch(button, itemID, recipeName)
+    if button ~= "LeftButton" or not IsShiftKeyDown or not IsShiftKeyDown() then return false end
+    local ah = AuctionHouseFrame
+    if not (ah and ah:IsVisible() and ah.SetSearchText) then return false end
+    local getName = C_Item and (C_Item.GetItemNameByID or C_Item.GetItemInfo) or GetItemInfo
+    local name = (itemID and ((getName and getName(itemID)) or P.items[itemID])) or recipeName
+    if not name then return false end
+    if not ah:SetSearchText(name) and ah.SetDisplayMode and AuctionHouseFrameDisplayMode then
+        ah:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+        ah:SetSearchText(name)
+    end
+    return true
 end
 
 local function craftTitle(step)
@@ -94,38 +91,71 @@ local function showItemTip(owner)
     if tip then tip:SetItemByID(owner.itemID) end
 end
 
-local function showRows(rows, itemIDs, reset, actions)
-    local y = 2
-    for i, line in ipairs(rows) do
-        local text = labels[i]
-        if not text then
-            text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            text:SetJustifyH("LEFT")
-            text:SetJustifyV("TOP")
-            local hover = CreateFrame("Button", nil, page)
-            hover:SetAllPoints(text)
-            hover:EnableMouse(true)
-            hover:SetScript("OnEnter", showItemTip)
-            hover:SetScript("OnClick", function(self) if self.pick then self.pick() end end)
-            hover:SetScript("OnLeave", P.SuiteUI.hideTooltip)
-            hover:SetScript("OnHide", P.SuiteUI.hideTooltip)
-            text.hover = hover
-            labels[i] = text
-        end
-        text:ClearAllPoints()
-        text:SetPoint("TOPLEFT", 0, -y)
-        text:SetWidth(page:GetWidth() - 8)
-        text:SetText(line)
-        text:Show()
-        local hover = text.hover
-        local changed = hover.itemID ~= itemIDs[i]
-        hover.itemID = itemIDs[i]
-        hover.pick = actions[i]
-        hover:SetShown(hover.itemID ~= nil or hover.pick ~= nil)
-        if changed and hover.itemID and GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == hover then showItemTip(hover) end
-        y = y + math.ceil(text:GetStringHeight()) + 9
+local function rowLabel(index, line, id, recipeName, pick, x, y, width)
+    local text = labels[index]
+    if not text then
+        text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        text:SetJustifyH("LEFT")
+        text:SetJustifyV("TOP")
+        local hover = CreateFrame("Button", nil, page)
+        hover:SetAllPoints(text)
+        hover:EnableMouse(true)
+        hover:SetScript("OnEnter", showItemTip)
+        hover:SetScript("OnClick", function(self, button)
+            if P.ShiftSearch(button, self.itemID, self.recipeName) then return end
+            if self.pick then self.pick() end
+        end)
+        hover:SetScript("OnLeave", P.SuiteUI.hideTooltip)
+        hover:SetScript("OnHide", P.SuiteUI.hideTooltip)
+        text.hover = hover
+        labels[index] = text
     end
-    for i = #rows + 1, #labels do labels[i]:Hide(); labels[i].hover:Hide() end
+    text:ClearAllPoints()
+    text:SetPoint("TOPLEFT", x, -y)
+    text:SetWidth(width)
+    text:SetText(line)
+    text:Show()
+    local hover = text.hover
+    local changed = hover.itemID ~= id
+    hover.itemID, hover.recipeName, hover.pick = id, recipeName, pick
+    hover:SetShown(id ~= nil or recipeName ~= nil or pick ~= nil)
+    if changed and GameTooltip and GameTooltip.GetOwner and GameTooltip:GetOwner() == hover then
+        if id then showItemTip(hover) else P.SuiteUI.hideTooltip(hover) end
+    end
+    return text
+end
+
+local function showRows(rows, itemIDs, reset, actions, recipes, materials)
+    local y, index, width = 2, 0, page:GetWidth() - 8
+    for i, line in ipairs(rows) do
+        index = index + 1
+        local text = rowLabel(index, line, itemIDs[i], recipes[i], actions[i], 0, y, width)
+        y = y + math.ceil(text:GetStringHeight())
+        if materials[i] then
+            -- Give each ingredient its own tooltip and click area, including
+            -- when the list wraps to a second line.
+            local ids, x, height = {}, 0, 0
+            for id in pairs(materials[i]) do ids[#ids + 1] = id end
+            table.sort(ids, function(a, b) return P.items[a] < P.items[b] end)
+            for _, id in ipairs(ids) do
+                index = index + 1
+                local label = cream .. P.items[id] .. " x" .. materials[i][id] .. "|r"
+                local part = rowLabel(index, label, id, nil, nil, x, y, 0)
+                local w = math.min(width, math.ceil(part:GetStringWidth()) + 2)
+                if x + w > width then
+                    x, y, height = 0, y + height, 0
+                    part:ClearAllPoints()
+                    part:SetPoint("TOPLEFT", x, -y)
+                end
+                part:SetWidth(w)
+                height = math.max(height, math.ceil(part:GetStringHeight()))
+                x = x + w + 20
+            end
+            y = y + height
+        end
+        y = y + 9
+    end
+    for i = index + 1, #labels do labels[i]:Hide(); labels[i].hover:Hide() end
     page:SetHeight(math.max(scroll:GetHeight(), y + 4))
     if reset then scroll:SetVerticalScroll(0)
     elseif scroll:GetVerticalScroll() > math.max(0, y - scroll:GetHeight()) then
@@ -153,20 +183,16 @@ local function render(reset)
     local state = "Forever Profit AH  /  Trainer fees extra"
     if not market.shared and not market.own then state = "Enable Forever Profit and scan the AH for market prices."
     elseif cost.missing > 0 then state = "Check unpriced items in Shopping list. Refresh Forever Profit at the AH." end
-    local key = planKey(profession, range)
-    if checkout and checkout.base == key then key = checkout.key end
-    status:SetText(api and api.Status(key) or state)
-    local buys = tab == "Craft order" or tab == "Shopping list"
-    buyButton:SetShown(buys and api ~= nil)
-    milestoneButton:SetShown(buys and api ~= nil and first < range.target)
-    milestoneButton:SetText("Buy to milestone (" .. P.Milestone(first, range.target, cap) .. ")")
-    if skipButton then skipButton:SetShown(buys and api.CanSkip(key) and true or false) end
+    status:SetText(state)
+    local shopping = (tab == "Craft order" or tab == "Shopping list") and api ~= nil
+    addButton:SetShown(shopping)
+    openButton:SetShown(shopping and api.OpenShopping ~= nil)
     local compare, budget = tab == "Compare recipes", tab == "Budget"
     previous:SetShown(compare and first < range.target); following:SetShown(compare and first < range.target)
     bandLabel:SetShown(compare and first < range.target)
     budgetBox:SetShown(budget); budgetLabel:SetShown(budget); budgetButton:SetShown(budget)
     pinButton:SetText(db.pin and db.pin.profession == profession and db.pin.target == range.target and "Unpin craft" or "Pin next craft")
-    local rows, itemIDs, actions = {}, {}, {}
+    local rows, itemIDs, actions, recipes, materials = {}, {}, {}, {}, {}
     compareMaterials = nil
     if first >= range.target then
         rows[1] = green .. "Target reached.|r Choose a higher target to see the next steps."
@@ -182,12 +208,13 @@ local function render(reset)
                 body = body .. "   " .. (cost.costs[i] and green .. P.Money(cost.costs[i]) or amber .. "Price pending") .. "|r"
             end
             if step.detail then body = body .. "\n" .. muted .. step.detail .. "|r" end
-            if step.materials then body = body .. "\n" .. cream .. materialText(step.materials) .. "|r" end
             if step.keep and step.keep > 0 then
                 body = body .. "\n" .. green .. "Keep " .. step.keep .. " x " .. P.items[step.output] .. " for later steps.|r"
             end
             rows[#rows + 1] = body
-            itemIDs[#rows] = step.output
+            itemIDs[#rows] = step.output or step.itemID
+            recipes[#rows] = step.recipe and step.recipe.name
+            materials[#rows] = step.materials
         end
     elseif compare then
         local bands = {}
@@ -208,7 +235,7 @@ local function render(reset)
                 rows[#rows + 1] = craftTitle({title = recipe.name, output = recipe.output, spell = recipe.spell})
                     .. source .. (active and green .. " · Selected|r" or cream .. " · Click to use|r")
                     .. "\n" .. muted .. price .. "   /   Bags cover " .. option.ready .. " crafts   /   " .. option.learning .. "|r"
-                itemIDs[#rows] = recipe.output
+                itemIDs[#rows], recipes[#rows] = recipe.output, recipe.name
                 if not active then
                     actions[#rows] = function()
                         local replacement = recipe.spell ~= band.suggested.spell and recipe.spell or nil
@@ -257,13 +284,14 @@ local function render(reset)
         end
         if #rows == 0 then rows[1] = "This range needs no purchases." end
     end
-    showRows(rows, itemIDs, reset, actions)
+    showRows(rows, itemIDs, reset, actions, recipes, materials)
     lastRevision = market.shared and market.shared.priceRevision
     nextAge = GetTime() + 30
     dirty = false
+    return plan
 end
 
-local function setRange(first, target, manual)
+local function setRange(first, target, manual, generate)
     if not first or not target or first ~= math.floor(first) or target ~= math.floor(target)
         or first < 1 or first > 300 or target < 1 or target > 300 or (manual and first > target) then
         status:SetText(amber .. "Enter skills from 1 to 300, with the target at or above the start.|r")
@@ -274,7 +302,11 @@ local function setRange(first, target, manual)
     toBox:SetText(target)
     fromBox:ClearFocus()
     toBox:ClearFocus()
-    render(true)
+    local plan = render(true)
+    if generate and plan and api and api.RefreshPrices then
+        local message = api.RefreshPrices(P.PlanItems(plan), true)
+        if message then status:SetText(message) end
+    end
     return true
 end
 
@@ -331,21 +363,22 @@ local function create()
     startLabel = label(pane, "GameFontHighlightSmall", "Current skill", 0, -27)
     label(pane, "GameFontHighlightSmall", "Target", 83, -27)
     fromBox, toBox = edit(pane, 6), edit(pane, 89)
-    local function apply()
+    local function apply(generate)
         local range = db.ranges[profession]
         local from = tonumber(fromBox:GetText())
         local manual = range.manual or from ~= range.first
         if not manual then from = currentSkill(profession) end
-        return setRange(from, tonumber(toBox:GetText()), manual)
+        return setRange(from, tonumber(toBox:GetText()), manual, generate)
     end
-    fromBox:SetScript("OnEnterPressed", apply)
-    toBox:SetScript("OnEnterPressed", apply)
-    button(pane, "Generate plan", 145, -42, 107, apply)
+    local function generate() apply(true) end
+    fromBox:SetScript("OnEnterPressed", generate)
+    toBox:SetScript("OnEnterPressed", generate)
+    button(pane, "Generate plan", 145, -42, 107, generate)
     button(pane, "My skill", 258, -42, 76, function()
         local skill = P.Skill(profession)
         if skill and skill > 0 then
             skill = math.min(300, skill)
-            setRange(skill, tonumber(toBox:GetText()) or db.ranges[profession].target)
+            setRange(skill, tonumber(toBox:GetText()) or db.ranges[profession].target, false, true)
         else status:SetText("This character has no recorded skill in " .. profession .. ".") end
     end)
     bagButton = button(pane, "", 340, -42, 129, function()
@@ -356,7 +389,9 @@ local function create()
     bagButton:SetText(db.bags and "Use bags: on" or "Use bags: off")
     local refresh = button(pane, "Refresh prices", 475, -42, 132, function()
         if not apply() then return end
-        if api then status:SetText(api.RefreshPrices(compareMaterials or build(profession, db.ranges[profession], db.bags).shopping)) end
+        local ids = P.PlanItems(build(profession, db.ranges[profession], db.bags))
+        for id in pairs(compareMaterials or {}) do ids[id] = true end
+        status:SetText(api.RefreshPrices(ids))
     end)
     refresh:SetShown(api ~= nil)
     total = label(pane, "GameFontNormal", "", 0, -81)
@@ -377,33 +412,24 @@ local function create()
         P.UpdatePin(db, openView)
         render(false)
     end)
-    local function buy(milestone)
+    addButton = button(pane, "Add to shopping", 0, -167, 148, function()
         if not apply() then return end
-        local name, range = profession, db.ranges[profession]
-        local _, cap = P.Skill(name)
-        local stop = milestone and P.Milestone(range.first, range.target, cap) or range.target
-        local base = planKey(name, range)
-        local key = milestone and base .. "/milestone/" .. stop or base
-        local start, manual, choices = range.first, range.manual, db.choices[name]
-        api.Buy(key, function(bagsOnly)
-            local first = manual and start or currentSkill(name)
-            local opts = buildOptions(name, true, bagsOnly)
-            opts.choices = choices
-            return P.Build(name, math.min(first, stop), stop, opts).shopping
-        end, {profession = name, first = start, manual = manual, target = stop, planTarget = range.target,
-            buyLabel = milestone and milestoneButton:GetText() or nil})
-        if api.Status(key) then checkout = {base = base, key = key} end
-        render(false)
-    end
-    buyButton = button(pane, "Buy entire plan", 0, -167, 140, function() buy(false) end)
-    milestoneButton = button(pane, "Buy to milestone", 146, -167, 184, function() buy(true) end)
-    if api then
-        skipButton = button(pane, "Skip material", 336, -167, 121, function()
-            local base = planKey(profession, db.ranges[profession])
-            api.Skip(checkout and checkout.base == base and checkout.key or base)
-        end)
-        skipButton:Hide()
-    end
+        if not (api and api.AddShoppingPlan) then
+            status:SetText("Update Forever Profit to 0.62.0 or later to add a plan.")
+            return
+        end
+        local requests, supplies = P.ShoppingRequests(build(profession, db.ranges[profession], true))
+        if #requests == 0 and not next(supplies) then
+            status:SetText("This range has no crafts or supplies to add.")
+            return
+        end
+        if api.AddShoppingPlan(profession, requests, supplies) then
+            status:SetText(green .. profession .. " plan added to Forever Profit. Add again to replace this plan.|r")
+        else
+            status:SetText(amber .. "Could not add this plan. Your shopping list is unchanged.|r")
+        end
+    end)
+    openButton = button(pane, "Open shopping", 154, -167, 137, function() api.OpenShopping() end)
     previous = button(pane, "Previous stretch", 0, -167, 140, function() bandIndex = bandIndex - 1; render(true) end)
     following = button(pane, "Next stretch", 146, -167, 130, function() bandIndex = bandIndex + 1; render(true) end)
     bandLabel = label(pane, "GameFontNormal", "", 292, -173)
@@ -431,7 +457,7 @@ local function create()
     page = CreateFrame("Frame", nil, scroll)
     page:SetSize(580, 1)
     scroll:SetScrollChild(page)
-    label(pane, "GameFontDisableSmall", api and "~ estimated crafts   /   Checkout credits bags, mailbox and incoming purchases" or "~ estimated crafts", 0, -452):SetWidth(607)
+    label(pane, "GameFontDisableSmall", "~ estimated crafts   /   Shift-left-click an item to fill the auction house search box.", 0, -452):SetWidth(607)
     window:SetScript("OnShow", function() choose(P.routes[db.selected] and db.selected or profession) end)
     window:SetScript("OnUpdate", function()
         local now = GetTime()
@@ -501,7 +527,7 @@ events:SetScript("OnEvent", function(_, event, addon)
         P.learnedRecipes = db.learned
         api = ForeverProfitPlansAPI
         if api then
-            api.Register({openView = openView, vendorBooks = P.vendorBooks, changed = function() render(false) end})
+            api.Register({openView = openView, vendorBooks = P.vendorBooks, shiftSearch = P.ShiftSearch, changed = function() render(false) end})
             if db.bags == nil then db.bags = true end
         end
         if not P.routes[db.selected] then
@@ -534,8 +560,8 @@ SlashCmdList.FOREVERPROFESSIONPLANS = function(message)
     for _, pick in ipairs(P.order) do
         if pick:lower() == (name or message) then
             choose(pick)
-            if first then setRange(tonumber(first), tonumber(target), true)
-            elseif target then setRange(currentSkill(pick), tonumber(target)) end
+            if first then setRange(tonumber(first), tonumber(target), true, true)
+            elseif target then setRange(currentSkill(pick), tonumber(target), false, true) end
             return
         end
     end

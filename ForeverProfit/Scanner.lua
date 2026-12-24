@@ -280,6 +280,7 @@ function FP.FullScanDiagnostic()
 end
 
 function FP.CancelScan(reason, pauseAutomatic)
+    if pauseAutomatic ~= false or not FP.ahOpen then FP.pendingPlanScan = nil end
     local full = S.job and S.job.kind == "full" and S.job or S.lateFull
     if full then
         S.fullFailure = reason or "Full scan cancelled. Previous prices kept."
@@ -442,11 +443,14 @@ function FP.StartFullScan(options)
     return true
 end
 
-function FP.ScanTargets(scope, recipeID)
+function FP.ScanTargets(scope, recipeID, planItems)
     local targets, seen, variantTargets = {}, {}, {}
+    local itemList = scope == "shopping" or planItems ~= nil
+    local books = FP.professionPlans and FP.professionPlans.vendorBooks
     local function add(id, link, allVariants)
         if not FP.Positive(id) then return end
-        local facts = scope == "shopping" and FP.ItemFacts(id) or nil
+        if itemList and books and books[id] then return end
+        local facts = itemList and FP.ItemFacts(id) or nil
         if facts and (facts.bindType == 1 or facts.bindType == 4) then return end
         local key = allVariants and {itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0} or FP.ItemKey(id, link, facts)
         local identity = FP.KeyString(key) or (tostring(id) .. ":" .. (link or ""))
@@ -461,7 +465,9 @@ function FP.ScanTargets(scope, recipeID)
             targets[#targets + 1] = target
         end
     end
-    if scope == "shopping" then
+    if planItems then
+        for id in pairs(planItems) do add(id) end
+    elseif scope == "shopping" then
         FP.ShoppingScanItems(add)
         -- A complete sell search also retires old buyouts for rolls that
         -- disappeared. Index the shared quotes once for all requested rolls.
@@ -501,7 +507,7 @@ function FP.ScanTargets(scope, recipeID)
         end
     end
     if recipeID and FP.db.settings.buyOrCraft ~= false then for id in pairs(FP.SourceScanIDs(recipeID)) do add(id) end end
-    if scope == "shopping" then
+    if itemList then
         table.sort(targets, function(a, b)
             if a.itemID ~= b.itemID then return a.itemID < b.itemID end
             return a.identity < b.identity
@@ -1390,7 +1396,8 @@ local function targetTick(job, now, api)
     if not job.current then
         -- Yield only between background recipe requests. The next coverage
         -- pass resumes with whatever still needs a quote after shopping.
-        if job.automatic and job.scope == "recipes" and job.index < #job.targets and FP.ShoppingScanPending() then
+        if job.automatic and job.scope == "recipes" and job.index < #job.targets
+            and (FP.pendingPlanScan or FP.ShoppingScanPending()) then
             S.job = nil
             FP.QueueRecipeScan()
             return

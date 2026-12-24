@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.61.1"
+FP.version = "0.62.0"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)
@@ -42,6 +42,7 @@ function FP.Init()
     db.plan = db.plan or {}
     db.browserMaterials = db.browserMaterials or {}
     db.browserRecipes = type(db.browserRecipes) == "table" and db.browserRecipes or {}
+    db.skillPlans = type(db.skillPlans) == "table" and db.skillPlans or {}
     db.wishlist = type(db.wishlist) == "table" and db.wishlist or {}
     db.markets = db.markets or {}
     db.settings = db.settings or {}

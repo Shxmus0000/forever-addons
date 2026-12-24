@@ -13,7 +13,7 @@ function P.NextCraft(name, target)
     local plan = P.Build(name, skill, stop, {cap = cap, useBags = true, choices = ForeverProfessionPlansDB.choices[name]})
     for _, row in ipairs(plan.steps) do
         if row.training then return row.title, row.detail end
-        if row.toolSpell then return "Make " .. P.items[row.output] .. " · next stop " .. stop, row.detail, row.toolSpell end
+        if row.toolSpell then return "Make " .. P.items[row.output] .. " · next stop " .. stop, row.detail, row.toolSpell, row.output end
         if row.recipe then
             local ready = P.BagCrafts(row.recipe.mats)
             for _, tool in ipairs(row.recipe.tools or P.toolsForSpell[row.spell] or {}) do
@@ -22,7 +22,7 @@ function P.NextCraft(name, target)
             local known = P.Knows(row.spell, name)
             local action = known and (ready .. (ready == 1 and " craft ready" or " crafts ready")) or "learn recipe"
             return row.recipe.name .. " · " .. action .. " · next stop " .. stop,
-                row.detail or "Click to open the recipe.", row.spell
+                row.detail or "Click to open the recipe.", row.spell, row.output, row.recipe.name
         end
         if row.activity then return row.activity .. " · next stop " .. stop, row.detail end
     end
@@ -52,7 +52,8 @@ function P.UpdatePin(db, open)
         end)
         pin:SetScript("OnLeave", P.SuiteUI.hideTooltip)
         pin:SetScript("OnHide", P.SuiteUI.hideTooltip)
-        pin:SetScript("OnClick", function(self)
+        pin:SetScript("OnClick", function(self, button)
+            if P.ShiftSearch(button, self.itemID, self.recipeName) then return end
             if self.spell and not (InCombatLockdown and InCombatLockdown()) then
                 if not ProfessionsUtil and ProfessionsFrame_LoadUI then ProfessionsFrame_LoadUI() end
                 if ProfessionsUtil and ProfessionsUtil.OpenProfessionFrameToRecipe
@@ -72,7 +73,8 @@ function P.UpdatePin(db, open)
     pin:ClearAllPoints()
     if tracker then pin:SetPoint("BOTTOMRIGHT", tracker, "TOPLEFT", -4, 3)
     else pin:SetPoint("RIGHT", UIParent, "RIGHT", -28, 92) end
-    local title, detail, spell = P.NextCraft(saved.profession, saved.target)
+    local title, detail, spell, itemID, recipeName = P.NextCraft(saved.profession, saved.target)
+    pin.itemID, pin.recipeName = itemID, recipeName
     pin.spell, pin.detail, pin.profession, pin.target = spell, detail, saved.profession, saved.target
     pin.label:SetText(title)
     pin:SetWidth(math.max(160, pin.label:GetStringWidth() + 20))

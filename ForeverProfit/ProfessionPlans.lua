@@ -52,7 +52,7 @@ function API.AddShoppingMaterials(needs)
     return true
 end
 
-function API.AddShoppingRecipe(recipe, crafts, totals)
+local function shoppingRecipe(recipe, crafts, totals)
     if type(recipe) ~= "table" or not positiveInteger(recipe.id) or type(recipe.name) ~= "string"
         or recipe.name == "" or (recipe.outputID ~= nil and not positiveInteger(recipe.outputID))
         or not positiveInteger(crafts) or crafts > 1000 or not validMaterials(totals) then return false end
@@ -69,14 +69,46 @@ function API.AddShoppingRecipe(recipe, crafts, totals)
     for _, reagent in ipairs(reagents) do
         parts[#parts + 1] = reagent.itemID .. "=" .. reagent.quantity
     end
-    local key = table.concat(parts, ":")
+    return table.concat(parts, ":"), {
+        id = recipe.id, name = recipe.name, outputID = recipe.outputID, reagents = reagents,
+        icon = positiveInteger(recipe.icon) and recipe.icon or nil,
+    }
+end
+
+function API.AddShoppingRecipe(recipe, crafts, totals)
+    local key, snapshot = shoppingRecipe(recipe, crafts, totals)
+    if not key then return false end
     local plans = FP.db.browserRecipes
     local count = (plans[key] and plans[key].crafts or 0) + crafts
     if count > 1000 then return false, "This recipe would exceed 1,000 crafts." end
-    plans[key] = {browserKey = key, crafts = count, recipe = {
-        id = recipe.id, name = recipe.name, outputID = recipe.outputID, reagents = reagents,
-        icon = positiveInteger(recipe.icon) and recipe.icon or nil,
-    }}
+    plans[key] = {browserKey = key, crafts = count, recipe = snapshot}
+    FP.QueueShoppingScan()
+    FP.Refresh()
+    return true
+end
+
+-- Replace one profession atomically. Keep the sequence as well as the editable
+-- rows: a recipe can occur on both sides of a training stop.
+function API.AddShoppingPlan(profession, requests, supplies)
+    if not FP.db or type(profession) ~= "string" or profession == "" or type(requests) ~= "table"
+        or type(supplies) ~= "table" or (next(supplies) and not validMaterials(supplies))
+        or (#requests == 0 and not next(supplies)) then return false end
+    local route = {recipes = {}, batches = {}, supplies = FP.Copy(supplies)}
+    for index, request in ipairs(requests) do
+        if type(request) ~= "table" then return false end
+        local key, recipe = shoppingRecipe(request.recipe, request.crafts, request.totals)
+        if not key or (request.book ~= nil and not positiveInteger(request.book)) then return false end
+        recipe.outputCount = request.recipe.outputCount or 1
+        if not positiveInteger(recipe.outputCount) then return false end
+        key = "plan:" .. profession .. ":" .. key
+        local plan = route.recipes[key] or {browserKey = key, profession = profession, crafts = 0, recipe = recipe}
+        plan.crafts = plan.crafts + request.crafts
+        if plan.crafts > 1000 or plan.recipe.outputCount ~= recipe.outputCount then return false end
+        plan.book, plan.lastBatch = request.book or plan.book, index
+        route.recipes[key] = plan
+        route.batches[index] = {key = key, crafts = request.crafts}
+    end
+    FP.db.skillPlans[profession] = route
     FP.QueueShoppingScan()
     FP.Refresh()
     return true
@@ -113,19 +145,48 @@ function API.CountStock(id)
     return stock.bags + stock.mail + stock.incoming
 end
 
-function API.RefreshPrices(needs)
-    if not FP.ahOpen then return "Showing saved prices. Open the auction house for a fresh scan." end
-    if FP.DealBuyBusy() or FP.scanner.job or FP.FullScanPending() then return "A scan or purchase is in progress." end
-    local targets = {}
-    for id in pairs(needs) do
-        if not FP.professionPlans.vendorBooks[id] then targets[#targets + 1] = {itemID = id, key = FP.ItemKey(id)} end
-    end
-    if #targets == 0 then return "This range needs no auction purchases." end
-    table.sort(targets, function(a, b) return a.itemID < b.itemID end)
+local function scanBusy()
+    return FP.scanner.job or FP.scanner.purchaseJob or FP.FullScanPending() or FP.DealBuyBusy()
+        or FP.CancelBatchBusy()
+end
+
+local function scanPlan(targets)
     if FP.StartTargetScan("profession plan", nil, {targets = targets, purpose = "professionPlans"}) then
-        return "Refreshing auction prices for " .. #targets .. " materials."
+        return "Refreshing auction prices for " .. #targets .. " items."
     end
     return "The auction scan could not start. Try again when the auction house is ready."
+end
+
+function FP.PlanScanTick()
+    if not FP.pendingPlanScan then return end
+    if not FP.ahOpen then FP.pendingPlanScan = nil; return end
+    if scanBusy() then return end
+    local targets = FP.pendingPlanScan
+    FP.pendingPlanScan = nil
+    scanPlan(targets)
+end
+
+function API.RefreshPrices(needs, generated)
+    FP.pendingPlanScan = nil
+    if not FP.ahOpen then
+        if not generated then return "Showing saved prices. Open the auction house for a fresh scan." end
+        return
+    end
+    local targets = FP.ScanTargets("profession plan", nil, needs)
+    if #targets == 0 then return "This range has no auction items." end
+    local job = FP.scanner.job
+    if job and (job.purpose == "professionPlans" or job.scope == "shopping") and #job.targets == #targets then
+        local same = true
+        for i, target in ipairs(targets) do
+            if job.targets[i].identity ~= target.identity then same = false; break end
+        end
+        if same then return "Already scanning this plan." end
+    end
+    if scanBusy() then
+        FP.pendingPlanScan = targets
+        return "Plan scan queued until the auction house is free."
+    end
+    return scanPlan(targets)
 end
 
 local basket
