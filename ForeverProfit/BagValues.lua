@@ -6,9 +6,10 @@ function FP.InvalidateBagValues(itemID)
 end
 
 local function readStack(bags, bag, slot, info)
+    local subtotal = bags.byBag[bag]
     local id, count = info.itemID, info.stackCount
-    if not FP.Positive(id) or not FP.Positive(count) then bags.partial = true; return end
-    bags.count = bags.count + count
+    if not FP.Positive(id) or not FP.Positive(count) then subtotal.partial = true; return end
+    subtotal.count = subtotal.count + count
     local location = ItemLocation and FP.Call(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
     local link = info.hyperlink or FP.Call(C_Container.GetContainerItemLink, bag, slot) or
         (location and FP.Call(C_Item and C_Item.GetItemLink, location))
@@ -17,8 +18,8 @@ local function readStack(bags, bag, slot, info)
     local facts = FP.ItemFacts(link or id)
     local unit = info.hasNoValue and 0 or facts.sellPrice
     if FP.Finite(unit) and unit >= 0 then
-        bags.vendor = bags.vendor + count * unit
-        bags.vendorKnown = bags.vendorKnown + count
+        subtotal.vendor = subtotal.vendor + count * unit
+        subtotal.vendorKnown = subtotal.vendorKnown + count
     else bags.pending[id] = true end
 
     local key = location and FP.Call(C_AuctionHouse and C_AuctionHouse.GetItemKeyFromItem, location)
@@ -37,28 +38,38 @@ local function readStack(bags, bag, slot, info)
 end
 
 local function readBags()
-    local bags = {market = FP.market, groups = {}, pending = {}, count = 0, vendor = 0, vendorKnown = 0}
+    local bags = {market = FP.market, groups = {}, pending = {}, byBag = {}, count = 0, vendor = 0, vendorKnown = 0}
     for _, bag in ipairs(FP.CarriedBagIDs()) do
+        local subtotal = {count = 0, vendor = 0, vendorKnown = 0}
+        bags.byBag[bag] = subtotal
         local slots = FP.Call(C_Container and C_Container.GetContainerNumSlots, bag)
-        if not FP.Finite(slots) or slots < 0 or not C_Container.GetContainerItemInfo then bags.partial = true
+        if not FP.Finite(slots) or slots < 0 or not C_Container.GetContainerItemInfo then subtotal.partial = true
         else
             for slot = 1, slots do
                 local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
-                if not ok then bags.partial = true
+                if not ok then subtotal.partial = true
                 elseif type(info) == "table" then readStack(bags, bag, slot, info)
-                elseif info ~= nil then bags.partial = true end
+                elseif info ~= nil then subtotal.partial = true end
             end
         end
+        bags.count = bags.count + subtotal.count
+        bags.vendor = bags.vendor + subtotal.vendor
+        bags.vendorKnown = bags.vendorKnown + subtotal.vendorKnown
+        if subtotal.partial then bags.partial = true end
     end
     if bags.partial or next(bags.pending) then bags.retryAt = GetTime() + 5 end
     return bags
 end
 
-function FP.BagValues()
+local function carriedContents()
     if not contents or contents.market ~= FP.market or (contents.retryAt and GetTime() >= contents.retryAt) then
         contents = readBags()
     end
-    local bags, now = contents, time()
+    return contents
+end
+
+function FP.BagValues()
+    local bags, now = carriedContents(), time()
     local revision, maxAge = FP.AccountPlanning().priceRevision, FP.db.settings.maxAge
     if bags.revision == revision and bags.maxAge == maxAge and now >= bags.at and now < bags.expires then return bags end
     bags.ah, bags.ahKnown, bags.old = 0, 0, 0
@@ -86,7 +97,33 @@ function FP.BagValueLabels()
     return "Vendor total  " .. FP.MoneyText(vendor, "vendor"), "AH total  " .. FP.MoneyText(auction, "price")
 end
 
+local titles = setmetatable({}, {__mode = "k"})
 local summaries = setmetatable({}, {__mode = "k"})
+
+local function renderBagTitle(frame)
+    if FP.Call(frame.IsForbidden, frame) or not frame:IsVisible() then return end
+    -- Blizzard reuses each window for different bags depending on open order.
+    local id = FP.Call(frame.GetBagID or frame.GetID, frame)
+    if not FP.Finite(id) then return end
+    local bag = carriedContents().byBag[id]
+    if not bag then return end
+    local value = not bag.partial and bag.vendorKnown == bag.count and bag.vendor or nil
+    local title = titles[frame]
+    local text = FP.MoneyText(value, "vendor")
+    if title:GetText() ~= text then title:SetText(text) end
+end
+
+local function attachBagTitle(frame)
+    if not frame or titles[frame] or FP.Call(frame.IsForbidden, frame) then return end
+    local title = frame.TitleContainer and frame.TitleContainer.TitleText
+    if not title then return end
+    titles[frame] = title
+    -- UpdateName runs after Show. Change only the existing text, leaving the
+    -- native title button, portrait menu, item buttons and anchors untouched.
+    if frame.UpdateName then hooksecurefunc(frame, "UpdateName", renderBagTitle) end
+    frame:HookScript("OnShow", renderBagTitle)
+    renderBagTitle(frame)
+end
 
 local function renderBagSummary(bag)
     local label = summaries[bag]
@@ -118,6 +155,7 @@ local function renderBagSummary(bag)
 end
 
 function FP.RefreshBagValues()
+    for frame in pairs(titles) do renderBagTitle(frame) end
     -- Blizzard stacks bags after UpdateFrameSize. Calling its global anchor
     -- pass here can populate the native visible-bag cache from addon code.
     renderBagSummary(ContainerFrame1)
@@ -144,6 +182,7 @@ end
 
 function FP.AttachBagValues()
     if InCombatLockdown() then return end
+    for i = 1, NUM_CONTAINER_FRAMES or 7 do attachBagTitle(_G["ContainerFrame" .. i]) end
     attachBagSummary(ContainerFrame1)
     attachBagSummary(ContainerFrameCombinedBags)
 end

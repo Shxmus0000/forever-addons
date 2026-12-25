@@ -120,6 +120,88 @@ local function checkBagFit(bag)
     assert(slots.y + slots.h <= money.y and money.y + money.h <= frame.y + frame.h)
 end
 
+local function titleBar(frame)
+    local bar = CreateFrame('Frame', nil, frame)
+    bar:SetPoint('TOPLEFT', frame, 'TOPLEFT', 35, -1); bar:SetSize(178 - 35 - 24, 20)
+    bar.TitleText = bar:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+    frame.TitleContainer = bar
+    frame.GetBagID, frame.UpdateName = NATIVE_BAG_ID, NATIVE_BAG_NAME
+    function frame:SetTitle(text) self.TitleContainer.TitleText:SetText(text) end
+    C_Container.GetBagName = function(id) return 'Bag ' .. id end
+    return bar.TitleText
+end
+
+local function openBag(frame, id)
+    frame:SetID(id); frame:Show(); frame:UpdateName()
+end
+
+test('separate bag titles follow the displayed bag, share one read and keep whole-inventory totals', function()
+    fixture()
+    local previousIndex = Enum.BagIndex
+    Enum.BagIndex = {ReagentBag = 5}
+    local stacks = {[0] = 4, [1] = 23, [3] = 6, [5] = 12}
+    local reads = 0
+    C_Container.GetContainerNumSlots = function(id) return stacks[id] and 1 or 0 end
+    C_Container.GetContainerItemInfo = function(id)
+        reads = reads + 1
+        return {itemID=101, stackCount=stacks[id], hyperlink='item:101', isLocked=true, isBound=true}
+    end
+    C_AuctionHouse.GetItemKeyFromItem = function() return key(101) end
+    local backpack, combined = bagWindow(false), bagWindow(true)
+    local first = CreateFrame('Frame', 'ContainerFrame2', UIParent)
+    local second = CreateFrame('Frame', 'ContainerFrame3', UIParent)
+    first:Hide(); second:Hide()
+    local packTitle, combinedTitle = titleBar(backpack), titleBar(combined)
+    local left, right = titleBar(first), titleBar(second)
+    openBag(first, 3) -- Opening order differs from equipped slot order.
+    FP.AttachBagValues(); FP.AttachBagValues()
+    openBag(backpack, 0); openBag(second, 1)
+    FP.RefreshBagValues()
+    assert(TextOnly(packTitle:GetText())=='0s 40c' and TextOnly(left:GetText())=='0s 60c')
+    assert(TextOnly(right:GetText())=='2s 30c')
+    assert(TextOnly(backpack.testTotals:GetText())=='Vendor total  4s 50c\nAH total  18s 0c')
+    near(reads, 4)
+    stacks[1],stacks[3]=18,11
+    events.dispatch(nil, 'BAG_UPDATE_DELAYED')
+    assert(TextOnly(left:GetText())=='1s 10c' and TextOnly(right:GetText())=='1s 80c')
+    first:Hide(); openBag(first, 5); assert(TextOnly(left:GetText())=='1s 20c')
+    first:Hide(); openBag(first, 2); assert(TextOnly(left:GetText())=='0s 0c')
+    first:Hide(); openBag(first, -1); assert(left:GetText()=='Bag -1')
+    first:Hide(); second:Hide(); backpack:Hide()
+    combinedTitle:SetText('Combined Bags'); combined:Show(); FP.RefreshBagValues()
+    assert(combinedTitle:GetText()=='Combined Bags')
+    assert(combined.testTotals:GetText()==backpack.testTotals:GetText())
+    combined:Hide(); Enum.BagIndex=previousIndex
+    ContainerFrame1,ContainerFrame2,ContainerFrame3,ContainerFrameCombinedBags=nil,nil,nil,nil
+end)
+
+test('a bag title waits for missing vendor data and never resizes or moves the bag', function()
+    fixture()
+    local frame = CreateFrame('Frame', 'ContainerFrame2', UIParent)
+    frame:Hide(); frame:SetSize(178, 210); frame:SetScale(.75)
+    local title = titleBar(frame)
+    local combat = InCombatLockdown
+    local function noLayout() error('A title update must not change the bag layout') end
+    frame.SetHeight, frame.SetWidth, frame.SetPoint, frame.SetSize, frame.SetScale = noLayout,noLayout,noLayout,noLayout,noLayout
+    C_Container.GetContainerNumSlots = function(id) return id==2 and 3 or 0 end
+    C_Container.GetContainerItemInfo = function(_, slot)
+        if slot==1 then return {itemID=100,stackCount=2,hasNoValue=true} end
+        if slot==2 then return {itemID=101,stackCount=2} end
+        return {itemID=950,stackCount=1,hyperlink='item:950'}
+    end
+    FACTS[950]={sell=1234567899979,loading=true}
+    FP.AttachBagValues()
+    InCombatLockdown=function() return true end
+    openBag(frame,2); assert(TextOnly(title:GetText())=='--')
+    FACTS[950].loading=false;FP.InvalidateBagValues(950);FP.RefreshBagValues()
+    assert(TextOnly(title:GetText())=='123456789g 99s 99c')
+    assert(title:GetStringWidth()<=frame.TitleContainer:GetWidth())
+    frame.IsForbidden=function() return true end
+    title:SetText('Private');FP.RefreshBagValues();assert(title:GetText()=='Private')
+    InCombatLockdown=combat
+    frame:Hide();ContainerFrame2=nil
+end)
+
 test('totals fit inside the native Backpack and combined bags under Search and above the slots', function()
     fixture()
     local backpack, combined = bagWindow(false), bagWindow(true)

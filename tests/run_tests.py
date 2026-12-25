@@ -60,13 +60,16 @@ def native_block(filename, start, end):
     text = (ref / filename).read_text(encoding="utf-8")
     return text[text.index(start):text.index(end, text.index(start))]
 
-# Exercise the client's bag sizing and bottom-up grid anchors with fixture slots.
+# Exercise the client's bag identity, title updates, sizing and bottom-up grid anchors.
 lua.execute("local ContainerFrameMixin, ContainerFrameBackpackMixin, ContainerFrameCombinedBagsMixin = {}, {}, {}; "
     "local NineSliceUtil = {UpdateCornerCropping=function() end}; local AnchorUtil = {CreateAnchor=function(...) return {...} end};\n" +
+    native_block("ContainerFrame.lua", "function ContainerFrameMixin:GetBagID()", "function ContainerFrameMixin:GetContainedBagIDs(") +
+    native_block("ContainerFrame.lua", "function ContainerFrameMixin:UpdateName()", "function ContainerFrameMixin:GetBackgroundColor()") +
     native_block("ContainerFrame.lua", "function ContainerFrameMixin:UpdateFrameSize()", "function ContainerFrameMixin:GetAnchorLayout()") +
     native_block("ContainerFrame.lua", "function ContainerFrameBackpackMixin:GetInitialItemAnchor()", "function ContainerFrameBackpackMixin:GetPaddingHeight()") +
     native_block("ContainerFrame.lua", "function ContainerFrameCombinedBagsMixin:GetInitialItemAnchor()", "function ContainerFrameCombinedBagsMixin:OnTokenWatchChanged()") +
-    "\nNATIVE_BAG_SIZE=ContainerFrameMixin.UpdateFrameSize; NATIVE_BACKPACK_ANCHOR=ContainerFrameBackpackMixin.GetInitialItemAnchor; "
+    "\nNATIVE_BAG_ID=ContainerFrameMixin.GetBagID; NATIVE_BAG_NAME=ContainerFrameMixin.UpdateName; "
+    "NATIVE_BAG_SIZE=ContainerFrameMixin.UpdateFrameSize; NATIVE_BACKPACK_ANCHOR=ContainerFrameBackpackMixin.GetInitialItemAnchor; "
     "NATIVE_COMBINED_ANCHOR=ContainerFrameCombinedBagsMixin.GetInitialItemAnchor")
 
 # Exercise the actual secure spell action and item-targeting handler. API stubs
