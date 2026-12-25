@@ -159,7 +159,7 @@ test('separate bag titles follow the displayed bag, share one read and keep whol
     FP.RefreshBagValues()
     assert(TextOnly(packTitle:GetText())=='0s 40c' and TextOnly(left:GetText())=='0s 60c')
     assert(TextOnly(right:GetText())=='2s 30c')
-    assert(TextOnly(backpack.testTotals:GetText())=='Vendor total  4s 50c\nAH total  18s 0c')
+    assert(not backpack.testTotals)
     near(reads, 4)
     stacks[1],stacks[3]=18,11
     events.dispatch(nil, 'BAG_UPDATE_DELAYED')
@@ -170,7 +170,7 @@ test('separate bag titles follow the displayed bag, share one read and keep whol
     first:Hide(); second:Hide(); backpack:Hide()
     combinedTitle:SetText('Combined Bags'); combined:Show(); FP.RefreshBagValues()
     assert(combinedTitle:GetText()=='Combined Bags')
-    assert(combined.testTotals:GetText()==backpack.testTotals:GetText())
+    assert(TextOnly(combined.testTotals:GetText())=='Vendor total  4s 50c\nAH total  18s 0c')
     combined:Hide(); Enum.BagIndex=previousIndex
     ContainerFrame1,ContainerFrame2,ContainerFrame3,ContainerFrameCombinedBags=nil,nil,nil,nil
 end)
@@ -202,58 +202,78 @@ test('a bag title waits for missing vendor data and never resizes or moves the b
     frame:Hide();ContainerFrame2=nil
 end)
 
-test('totals fit inside the native Backpack and combined bags under Search and above the slots', function()
-    fixture()
-    local backpack, combined = bagWindow(false), bagWindow(true)
-    local reflow = UpdateContainerFrameAnchors
-    UpdateContainerFrameAnchors = function() error('only Blizzard should stack the bags') end
-    backpack:Show() -- Also attach when the bag is already open.
-    FP.AttachBagValues(); FP.AttachBagValues()
-    checkBagFit(backpack)
-    local plain = TextOnly(backpack.testTotals:GetText())
-    assert(plain == 'Vendor total  10s 70c\nAH total  24s 80c')
-    local height = backpack:GetHeight()
-    backpack:UpdateFrameSize(); FP.RefreshBagValues(); near(backpack:GetHeight(), height)
-    backpack:Hide(); assert(not backpack.testTotals:IsVisible())
-    combined:Show(); combined:UpdateFrameSize(); checkBagFit(combined)
-    assert(combined.testTotals:GetText() == backpack.testTotals:GetText())
-    combined:Hide(); assert(not combined.testTotals:IsVisible())
-    UpdateContainerFrameAnchors = reflow
-    ContainerFrame1, ContainerFrameCombinedBags = nil, nil
-end)
-
-test('wrapped prices still fit after a bag resize, tracked currency, UI scaling and gamepad changes', function()
+test('the Backpack keeps its vendor title and native height without totals below Search', function()
     fixture()
     local backpack, previousInput = bagWindow(false), InputUtil
-    backpack:SetScale(.75)
-    FP.AttachBagValues(); backpack:Show()
-    local firstHeight = backpack:GetHeight()
-    local labels = FP.BagValueLabels
-    FP.BagValueLabels = function() return 'Vendor total  123456789g 99s 99c', 'AH total  987654321g 12s 34c' end
-    FP.RefreshBagValues(); checkBagFit(backpack); assert(backpack:GetHeight() > firstHeight)
+    local title = titleBar(backpack)
+    local resize = backpack.UpdateFrameSize
+    openBag(backpack, 0)
+    FP.AttachBagValues(); FP.AttachBagValues()
+    assert(TextOnly(title:GetText()) == '10s 70c' and not backpack.testTotals)
+    assert(backpack.UpdateFrameSize == resize, 'Backpack sizing should stay under Blizzard control')
+    near(backpack:GetHeight(), backpack:CalculateHeight())
+    backpack:Hide()
     InputUtil = {IsGamepadUIEnabled = function() return true end}
     backpack.tokenHeight = 19
-    backpack.MoneyFrame:ClearAllPoints()
-    backpack.MoneyFrame:SetPoint('BOTTOMRIGHT', backpack, 'BOTTOMRIGHT', -8, 8 + backpack.tokenHeight + 3)
     backpack.grid:SetHeight(236)
-    backpack:UpdateFrameSize(); checkBagFit(backpack)
-    FP.BagValueLabels = labels; InputUtil = previousInput
-    backpack:UpdateFrameSize(); near(backpack:GetHeight(), firstHeight + 40 + backpack.tokenHeight)
+    openBag(backpack, 0); backpack:UpdateFrameSize()
+    events.dispatch(nil, 'BAG_UPDATE_DELAYED')
+    near(backpack:GetHeight(), backpack:CalculateHeight())
+    assert(TextOnly(title:GetText()) == '10s 70c' and not backpack.testTotals)
+    InputUtil = previousInput
     backpack:Hide(); ContainerFrame1 = nil
 end)
 
-test('a protected Backpack defers its resize in combat and recovers when combat ends', function()
+test('combined bags still show totals under Search and above the slots', function()
     fixture()
-    local backpack, combat = bagWindow(false), InCombatLockdown
+    local combined = bagWindow(true)
+    local reflow = UpdateContainerFrameAnchors
+    UpdateContainerFrameAnchors = function() error('only Blizzard should stack the bags') end
+    combined:Show() -- Also attach when the bag is already open.
+    FP.AttachBagValues(); FP.AttachBagValues()
+    checkBagFit(combined)
+    local plain = TextOnly(combined.testTotals:GetText())
+    assert(plain == 'Vendor total  10s 70c\nAH total  24s 80c')
+    local height = combined:GetHeight()
+    combined:UpdateFrameSize(); FP.RefreshBagValues(); near(combined:GetHeight(), height)
+    combined:Hide(); assert(not combined.testTotals:IsVisible())
+    UpdateContainerFrameAnchors = reflow
+    ContainerFrameCombinedBags = nil
+end)
+
+test('combined totals fit after a narrow resize, tracked currency and UI scaling', function()
+    fixture()
+    local combined = bagWindow(true)
+    combined:SetScale(.75)
+    FP.AttachBagValues(); combined:Show()
+    local firstHeight = combined:GetHeight()
+    local labels = FP.BagValueLabels
+    FP.BagValueLabels = function() return 'Vendor total  123456789g 99s 99c', 'AH total  987654321g 12s 34c' end
+    combined.CalculateWidth = function() return 178 end
+    combined.grid:SetWidth(162)
+    combined:UpdateFrameSize(); checkBagFit(combined); assert(combined:GetHeight() > firstHeight)
+    combined.tokenHeight = 19
+    combined.MoneyFrame:ClearAllPoints()
+    combined.MoneyFrame:SetPoint('BOTTOMRIGHT', combined, 'BOTTOMRIGHT', -8, 8 + combined.tokenHeight + 3)
+    combined.grid:SetHeight(236)
+    combined:UpdateFrameSize(); checkBagFit(combined)
+    FP.BagValueLabels = labels
+    combined:UpdateFrameSize(); near(combined:GetHeight(), firstHeight + 40 + combined.tokenHeight)
+    combined:Hide(); ContainerFrameCombinedBags = nil
+end)
+
+test('protected combined bags defer resizing in combat and recover when combat ends', function()
+    fixture()
+    local combined, combat = bagWindow(true), InCombatLockdown
     FP.AttachBagValues()
     InCombatLockdown = function() return true end
-    backpack.IsProtected = function() return true end
-    backpack:Show(); backpack:UpdateFrameSize()
-    near(backpack:GetHeight(), backpack:CalculateHeight()); assert(not backpack.testTotals:IsShown())
+    combined.IsProtected = function() return true end
+    combined:Show(); combined:UpdateFrameSize()
+    near(combined:GetHeight(), combined:CalculateHeight()); assert(not combined.testTotals:IsShown())
     InCombatLockdown = combat
     events.dispatch(nil, 'PLAYER_REGEN_ENABLED')
-    checkBagFit(backpack)
-    backpack:Hide(); ContainerFrame1 = nil
+    checkBagFit(combined)
+    combined:Hide(); ContainerFrameCombinedBags = nil
 end)
 
 test('bag totals respect combat, forbidden frames and size changes from other addons', function()
@@ -267,14 +287,15 @@ test('bag totals respect combat, forbidden frames and size changes from other ad
     backpack:Show(); backpack:UpdateFrameSize(); combined:Show()
     FP.AttachBagValues(); FP.RefreshBagValues()
     near(backpack:GetHeight(), backpack:CalculateHeight())
-    assert(not backpack.testTotals:IsShown() and not combined.testTotals)
+    assert(not backpack.testTotals and not combined.testTotals)
     InCombatLockdown = combat
     events.dispatch(nil, 'PLAYER_REGEN_ENABLED')
-    checkBagFit(backpack); checkBagFit(combined)
-    local resized = backpack:GetHeight() + 10
-    backpack:SetHeight(resized); FP.RefreshBagValues()
-    near(backpack:GetHeight(), resized)
-    backpack:UpdateFrameSize(); checkBagFit(backpack)
+    assert(not backpack.testTotals); checkBagFit(combined)
+    near(backpack:GetHeight(), backpack:CalculateHeight())
+    local resized = combined:GetHeight() + 10
+    combined:SetHeight(resized); FP.RefreshBagValues()
+    near(combined:GetHeight(), resized)
+    combined:UpdateFrameSize(); checkBagFit(combined)
     backpack:Hide(); combined:Hide()
     ContainerFrame1, ContainerFrameCombinedBags = nil, nil
 end)

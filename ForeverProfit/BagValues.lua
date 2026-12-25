@@ -134,11 +134,7 @@ local function renderBagSummary(bag)
 
     -- The native item grid grows up from the coin row. Extending the bag at
     -- the top leaves the grid, locked slots and tracked currencies together.
-    local extra = math.ceil(label:GetStringHeight()) + 4
-    if InputUtil and InputUtil.IsGamepadUIEnabled() and bag == ContainerFrame1 then
-        extra = extra + 30 -- The native gamepad backpack omits the search-box padding.
-    end
-    local height = label.nativeHeight + extra
+    local height = label.nativeHeight + math.ceil(label:GetStringHeight()) + 4
     if math.abs(bag:GetHeight() - height) > 0.5 then
         -- Item buttons can be protected even when their bag isn't. Leave the
         -- whole layout alone until PLAYER_REGEN_ENABLED in either case.
@@ -158,7 +154,6 @@ function FP.RefreshBagValues()
     for frame in pairs(titles) do renderBagTitle(frame) end
     -- Blizzard stacks bags after UpdateFrameSize. Calling its global anchor
     -- pass here can populate the native visible-bag cache from addon code.
-    renderBagSummary(ContainerFrame1)
     renderBagSummary(ContainerFrameCombinedBags)
 end
 
@@ -183,6 +178,5 @@ end
 function FP.AttachBagValues()
     if InCombatLockdown() then return end
     for i = 1, NUM_CONTAINER_FRAMES or 7 do attachBagTitle(_G["ContainerFrame" .. i]) end
-    attachBagSummary(ContainerFrame1)
     attachBagSummary(ContainerFrameCombinedBags)
 end
