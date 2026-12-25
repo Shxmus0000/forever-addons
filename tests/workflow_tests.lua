@@ -193,10 +193,16 @@ test('guide shares assigned progress and directs the player to the correct alt',
     assert(s.owner=='Alt' and not s.canKeep);near(s.output.pending,1)
 end)
 
-test('unverified recipe plans are retained and guide profession discovery',function()
-    WorkflowFixture();FP.recipeSession[1001]=nil;local s=stage('Craft')
-    assert(s.action=='professions');near(FP.db.plan[1001],2)
-    FP.recipeSession[1001]=true;stage('Buy')
+test('saved recipes guide shopping first and require live verification only at the craft step',function()
+    local recipe,_,craft=WorkflowFixture()
+    FP.recipeSession[1001]=nil
+    near(stage('Buy').quantity,6);near(FP.db.plan[1001],2)
+    inventory({[20]=6})
+    assert(stage('Craft').action=='professions')
+    assert(not FP.CraftShoppingNext(FP.ShoppingCraftState()));near(#craft.casts,0)
+    assert(not FP.RecordCraft(recipe,1));near(FP.db.plan[1001],2)
+    FP.recipeSession[1001]=true
+    assert(stage('Craft').action=='craft')
 end)
 
 test('guide can be reopened from AH profession and its command and stays visible on native Buy',function()

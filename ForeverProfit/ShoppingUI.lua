@@ -139,7 +139,7 @@ function FP.RenderShoppingSelection(f)
     local seller = entry and entry.data.price and entry.data.price.seller
     f.find:SetText(recipe and "Open recipe" or seller and "Vendor only" or "Find on AH")
     f.find:SetEnabled(entry ~= nil and (recipe and entry.data.owner == FP.CharacterKey() and
-        FP.IsRecipeAvailable(entry.data.recipe) and not FP.Call(InCombatLockdown) or
+        FP.CanShop(entry.data.recipe) and not FP.Call(InCombatLockdown) or
         not recipe and not seller and FP.ahOpen and not busy() and entry.data.missing > 0))
 end
 

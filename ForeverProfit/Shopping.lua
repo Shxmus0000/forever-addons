@@ -2,7 +2,7 @@ local _, FP = ...
 
 function FP.AddToPlan(recipeID, crafts)
     local recipe = FP.db.recipes[recipeID]
-    if not FP.CanPlan(recipe) or not FP.Positive(crafts) then return false end
+    if not FP.CanShop(recipe) or not FP.Positive(crafts) then return false end
     FP.ChangeAssignedPlan(nil, recipeID, math.floor(crafts))
     return true
 end

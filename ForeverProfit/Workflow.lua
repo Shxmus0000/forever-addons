@@ -18,7 +18,7 @@ local function rawPlans()
             for id, quantity in pairs(plan) do
                 if FP.Positive(quantity) then
                     count = count + quantity
-                    if not FP.CanPlanFor(recipes[id], owner) then unavailable = unavailable + quantity end
+                    if not FP.CanShopFor(recipes[id], owner) then unavailable = unavailable + quantity end
                 end
             end
         end
@@ -261,6 +261,11 @@ function FP.WorkflowState()
                     "An AH purchase is recorded. Visit your mailbox; old reminders are checked automatically after it refreshes." or
                     "Check bank, mailbox and alt transfers; cached stock can be out of date."), "stock", "Show material locations")
             end
+        end
+        if not FP.IsRecipeAvailable(step.recipe) then
+            return setStep(state, "Craft", "Verify the next recipe",
+                "Open " .. (step.recipe.professionName or "your profession") .. " to confirm " .. step.recipe.name .. " before crafting.",
+                "professions", "Open professions")
         end
         state.craft = FP.ShoppingCraftState(list)
         return setStep(state, "Craft", step.prerequisite and "Craft the next ingredient" or "Craft the planned item", state.craft.message,

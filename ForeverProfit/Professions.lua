@@ -27,8 +27,18 @@ function FP.IsRecipeAvailable(recipe)
     return FP.IsRecordedRecipe(recipe) and FP.recipeSession[recipe.id] == true
 end
 
+-- Shopping only needs the recorded ingredients. Crafting, ledger entries and
+-- automatic prerequisite choices still require this session's learned flag.
+local function hasIngredients(recipe)
+    return not recipe.loading and not recipe.costUnsupported and type(recipe.reagents) == "table" and #recipe.reagents > 0
+end
+
+function FP.CanShop(recipe)
+    return FP.IsRecordedRecipe(recipe) and hasIngredients(recipe)
+end
+
 function FP.CanPlan(recipe)
-    return FP.IsRecipeAvailable(recipe) and not recipe.costUnsupported and recipe.reagents and #recipe.reagents > 0
+    return FP.IsRecipeAvailable(recipe) and hasIngredients(recipe)
 end
 
 function FP.MatchesProfession(recipe)

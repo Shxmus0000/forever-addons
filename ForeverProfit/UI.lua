@@ -372,7 +372,9 @@ local function recipeDetails(result)
         "Output / craft: " .. FP.ColorText(r.outputCount or "?", "price"),
         "Skill-up possible: " .. FP.ColorText(r.skillUp and "Yes (not guaranteed)" or "No / unknown", r.skillUp and "positive" or "muted") }
     if not FP.IsRecipeAvailable(r) then
-        lines[#lines + 1] = "Saved recipe. Open " .. (r.professionName or "its profession") .. " to verify it for crafting."
+        lines[#lines + 1] = FP.CanShop(r) and "Saved ingredients are ready for shopping. Open " ..
+            (r.professionName or "the profession") .. " when you're ready to craft." or
+            "Open " .. (r.professionName or "the profession") .. " to check the recipe details."
     end
     if r.craftWarning then lines[#lines + 1] = FP.ColorText(r.craftWarning, "warning") end
     local deSort = FP.RecipeSortMode() == "disenchant"
@@ -524,8 +526,9 @@ function FP.CreateRecipePanel(parent, embedded)
     end
     f.quantity:SetScript("OnEnterPressed", applyBatch)
     f.add = button(f, "Add to shopping", 606, -378, 150, function()
+        local id = FP.selectedID -- Applying the batch can reorder or filter the results.
         applyBatch()
-        if FP.selectedID and FP.AddToPlan(FP.selectedID, FP.db.settings.batch) then
+        if id and FP.AddToPlan(id, FP.db.settings.batch) then
             FP.scanner.message = "Added " .. FP.db.settings.batch .. " crafts to the shopping list."; FP.Refresh()
         end
     end)
@@ -590,7 +593,7 @@ function FP.RenderRecipePanel(f)
         " estimates with sufficient material supply.\nUntick Profitable to see missing data." or
         "No learned recipes in this view.\nUse Professions to check discovery. Gathering-only skills have no crafting recipes.")
     f.details:SetText(recipeDetails(selected)); f.content:SetHeight(math.max(270, f.details:GetStringHeight() + 12))
-    f.add:SetEnabled(selected ~= nil and FP.CanPlan(selected.recipe))
+    f.add:SetEnabled(selected ~= nil and FP.CanShop(selected.recipe))
     f.edit:SetEnabled(selected ~= nil); f.selling:SetEnabled(selected ~= nil)
     f.scanOne:SetEnabled(selected ~= nil and FP.ahOpen and not FP.scanner.job)
 end

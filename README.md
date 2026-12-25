@@ -1,4 +1,4 @@
-# Forever Profit 0.62.1
+# Forever Profit 0.62.2
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -11,6 +11,10 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 With **Forever Profession Plans 1.6.0**, generating a plan at the auction house automatically scans the items in that route. Shift-left-click a craft or ingredient to fill the auction search box. **Add to shopping** saves each recipe and craft count in Shopping. Edit the counts there or remove a recipe to recalculate what you need. Adding the plan again replaces only that profession's route. Earlier crafts and available stock reduce material purchases. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.62.2
+
+In the auction house **Recipes** tab, **Add to shopping** now uses the ingredients saved for each learned recipe. You can add Leatherworking and Alchemy crafts together after a reload, with the profession window closed or showing another profession. When you're ready to craft, choose **Open recipe** from the shopping list to verify the recipe in its profession.
 
 ## Changes in 0.61.1
 

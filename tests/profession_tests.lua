@@ -111,6 +111,7 @@ end)
 test('known recipe can be shown loading but never costed from missing reagents',function()
     setup({[1]=samples[1]});local saved=schematics[17100];schematics[17100]=nil;discover()
     local r=FP.db.recipes[17100];assert(FP.IsRecipeAvailable(r) and r.loading and not FP.CanPlan(r))
+    assert(not FP.AddToPlan(17100,1))
     schematics[17100]=saved;CLOCK=CLOCK+2.1;FP.ProfessionTick();assert(FP.CanPlan(FP.db.recipes[17100]))
 end)
 test('item-data event finishes recipe pricing even with the profession window closed',function()
@@ -137,6 +138,7 @@ test('changing professions hides old recipes and removes their plans after stabl
     setup({[1]=samples[1],[2]=samples[6]});discover();FP.AddToPlan(17100,2)
     ROSTER={[2]=2};FP.RefreshProfessions()
     assert(not FP.IsRecipeAvailable(FP.db.recipes[17100]));near(#FP.BuildShoppingList().recipes,0)
+    assert(not FP.AddToPlan(17100,1));near(FP.db.plan[17100],2)
     CLOCK=CLOCK+1;FP.RefreshProfessions();assert(not FP.db.recipes[17100] and not FP.db.plan[17100]);assert(FP.db.recipes[19700])
 end)
 test('temporary empty login roster never deletes saved recipes',function()
@@ -155,6 +157,55 @@ test('saved learned recipes can be priced before crafting knowledge is reverifie
     setup({[1]=samples[1]});discover();FP.recipeSession={}
     near(#FP.RankedRecipes(),1);assert(not FP.CanPlan(FP.db.recipes[17100]))
     discover();assert(FP.CanPlan(FP.db.recipes[17100]))
+end)
+test('AH Add to shopping uses saved recipes after reload with no book or a different profession open',function()
+    setup({[1]=samples[5],[2]=samples[1]})
+    schematics[17100].outputItemID=11
+    schematics[17100].reagentSlotSchematics[2]={required=true,quantityRequired=3,reagents={{itemID=21}}}
+    discover()
+    FP.professionOpen=false;FP.recipeSession={};FP.Init()
+    C_TradeSkillUI.GetRecipeInfo=function(id)
+        if current then return {recipeID=id,name=meta[id].name,learned=owners[id].professionID==current} end
+    end
+    discover()
+    local ah=NewAH();FP.ahAttached=nil;FP.ahOpen=true;FP.AttachAuctionUI();FP.ShowWindow('recipes')
+    local panel=ah.ForeverProfitRecipes
+    local function add(id,count)
+        for _,row in ipairs(panel.rows) do
+            if row.result and row.result.recipe.id==id then
+                Click(row);assert(panel.add.enabled,'saved recipe should be available for shopping')
+                panel.quantity:SetText(tostring(count));Click(panel.add)
+                return
+            end
+        end
+        error('missing recorded recipe '..id)
+    end
+    local batch=FP.db.settings.batch
+    add(17100,2)
+    assert(not current and not FP.professionOpen and not next(FP.recipeSession))
+    near(FP.BuildShoppingList().byID[21].needed,6)
+    current=171;FP.professionOpen=true;discover()
+    assert(not FP.recipeSession[16500])
+    add(16500,3)
+    assert(current==171 and not FP.recipeSession[16500] and FP.ShoppingScanPending())
+    local targets={}
+    for _,t in ipairs(FP.ScanTargets('shopping')) do targets[t.itemID]=true end
+    assert(targets[10] and targets[11] and targets[20] and targets[21])
+    current=nil;FP.professionOpen=false;FP.recipeSession={};FP.Init();FP.RefreshProfessions()
+    FP.ShowWindow('shopping')
+    local shopping=ah.ForeverProfitShopping
+    near(#shopping.list.recipes,2);near(shopping.list.byID[20].needed,10);near(shopping.list.byID[21].needed,6)
+    near(FP.db.plan[16500],3);near(FP.db.plan[17100],2)
+    Click(shopping.planRows[1].plus);near(shopping.list.byID[20].needed,12)
+    assert(not current and not next(FP.recipeSession))
+    Click(shopping.planRows[1]);assert(shopping.find:GetText()=='Open recipe' and shopping.find.enabled)
+    local previous,selected=FP.nativeProfessionPage
+    FP.nativeProfessionPage=CreateFrame('Frame',nil,UIParent)
+    FP.nativeProfessionPage.SelectRecipe=function(_,info) selected=info.recipeID end
+    Click(shopping.find)
+    assert(current==165 and selected==16500 and not FP.recipeSession[16500])
+    FP.nativeProfessionPage:Hide();FP.nativeProfessionPage=previous;FP.professionOpen=false
+    FP.db.settings.batch=batch;ah:Hide();FP.ahOpen=false
 end)
 test('character DB switch cannot supply another characters profession recipes',function()
     setup({[1]=samples[1]});discover();local first=ForeverProfitDB
@@ -285,6 +336,7 @@ end)
 test('complex required ingredient alternatives stay explicitly unsupported',function()
     setup({[1]=samples[1]});schematics[17100].reagentSlotSchematics[1].reagents[2]={itemID=21};discover()
     assert(FP.IsRecipeAvailable(FP.db.recipes[17100]) and not FP.CanPlan(FP.db.recipes[17100]))
+    assert(not FP.AddToPlan(17100,1))
 end)
 test('large discovery yields after 20 recipes instead of blocking a frame',function()
     setup({[1]=samples[1]});spells[171]={}

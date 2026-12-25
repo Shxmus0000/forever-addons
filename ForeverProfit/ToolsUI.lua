@@ -77,19 +77,21 @@ local function queueDetails(step)
 end
 
 function FP.SelectQueuedRecipe(recipe)
-    if not FP.IsRecipeAvailable(recipe) or FP.Call(InCombatLockdown) then return false end
+    -- A saved shopping row can open its profession for verification. Selection
+    -- still depends on the live book, and opening a recipe never crafts it.
+    if not FP.CanShop(recipe) or FP.Call(InCombatLockdown) then return false end
     if not FP.OpenProfession(recipe.professionID) then return false end
     FP.recipeSelectionRequest = (FP.recipeSelectionRequest or 0) + 1
     local id, request = recipe.id, FP.recipeSelectionRequest
     C_Timer.After(0.3, function()
         local page = FP.nativeProfessionPage
         if request ~= FP.recipeSelectionRequest or not page or not page:IsVisible() or FP.Call(InCombatLockdown) or
-            FP.ProfessionDataChanging() or FP.ForeignProfessionOpen() or not FP.IsRecipeAvailable(FP.db.recipes[id]) then return end
+            FP.ProfessionDataChanging() or FP.ForeignProfessionOpen() or not FP.CanShop(FP.db.recipes[id]) then return end
         local profession = FP.Call(C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo)
         local root = profession and (FP.Positive(profession.parentProfessionID) and profession.parentProfessionID or profession.professionID)
-        if root and root ~= recipe.professionID then return end
+        if root ~= recipe.professionID then return end
         local info = FP.Call(C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo, id)
-        if page.SelectRecipe and info and info.learned then page:SelectRecipe(info) end
+        if page.SelectRecipe and info and info.learned == true and (not info.recipeID or info.recipeID == id) then page:SelectRecipe(info) end
     end)
     if FP.toolsFrame then FP.toolsFrame:Hide() end
     return true

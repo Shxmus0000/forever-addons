@@ -166,6 +166,11 @@ function FP.PlanTable(owner)
     return db.plans[owner]
 end
 
+function FP.CanShopFor(recipe, owner)
+    if not owner or owner == FP.CharacterKey() then return FP.CanShop(recipe) end
+    return FP.CanPlanFor(recipe, owner)
+end
+
 function FP.RequestedCrafts()
     local requests, current = {}, FP.CharacterKey()
     FP.PlanTable(current)
@@ -175,7 +180,7 @@ function FP.RequestedCrafts()
             local recipes = owner == current and FP.db.recipes or (character and character.recipes or {})
             for id, crafts in pairs(plan) do
                 local recipe = recipes[id]
-                if FP.CanPlanFor(recipe, owner) and FP.Positive(crafts) then
+                if FP.CanShopFor(recipe, owner) and FP.Positive(crafts) then
                     requests[#requests + 1] = {recipe = recipe, crafts = crafts, owner = owner}
                 end
             end
