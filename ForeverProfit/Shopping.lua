@@ -11,11 +11,16 @@ function FP.ChangePlan(recipeID, delta)
     FP.ChangeAssignedPlan(nil, recipeID, delta)
 end
 
+local function findMaterial(row)
+    if row.conversion then return FP.ShowEssenceChoice(row) end
+    return FP.FindOnAH(row.itemID, row.missing)
+end
+
 function FP.FindShoppingItem(itemID)
     -- Re-read the plan and bags at click time; the displayed row may be out of date.
     for _, row in ipairs(FP.BuildShoppingList().rows) do
         if row.itemID == itemID and row.missing > 0 then
-            return FP.FindOnAH(itemID, row.missing)
+            return findMaterial(row)
         end
     end
     FP.scanner.message = "This ingredient is no longer missing from your shopping list."
@@ -101,10 +106,26 @@ function FP.BuildShoppingList()
     table.sort(professions)
     for _, name in ipairs(professions) do addRoute(FP.db.skillPlans[name], needs, browser) end
     local list = FP.PlanSources(FP.RequestedCrafts(), true, needs)
+    FP.CompareShoppingEssences(list)
     list.shoppingRecipes = {}
     for _, plan in ipairs(list.recipes) do table.insert(list.shoppingRecipes, plan) end
     for _, plan in ipairs(browser) do table.insert(list.shoppingRecipes, plan) end
     return list
+end
+
+-- Keep the real requirement outstanding until the player converts the item.
+-- An uncollected / unsplit purchase must not cause a second AH search.
+function FP.NextShoppingRow(rows)
+    local vendor, conversion
+    for _, row in ipairs(rows) do
+        if row.missing > 0 then
+            if row.conversion and row.conversion.stockOnly then conversion = conversion or row
+            elseif FP.ShoppingVendorPurchase(row) then vendor = vendor or row
+            else return row end
+        end
+    end
+    if vendor then return vendor end
+    return nil, conversion
 end
 
 function FP.ShoppingVendorPurchase(row)
@@ -199,7 +220,7 @@ function FP.SearchNextShoppingItem()
     -- Re-read stock and purchases on the click, never trust the displayed count.
     local list = FP.BuildShoppingList()
     local groups=FP.ShoppingGroups(list)
-    local row = groups[3].rows[1]
+    local row = FP.NextShoppingRow(groups[3].rows)
     if not row then
         local first=groups[5].rows[1]
         if first and first.remaining>0 then return FP.FindSetPurchase(first.key) end
@@ -217,5 +238,5 @@ function FP.SearchNextShoppingItem()
         end
         FP.Refresh(); return marked == true
     end
-    return FP.FindOnAH(row.itemID, row.missing)
+    return findMaterial(row)
 end

@@ -1,4 +1,4 @@
-# Forever Profit 0.63.1
+# Forever Profit 0.64.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -11,6 +11,12 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 With **Forever Profession Plans 1.6.0**, generating a plan at the auction house automatically scans the items in that route. Shift-left-click a craft or ingredient to fill the auction search box. **Add to shopping** saves each recipe and craft count in Shopping. Edit the counts there or remove a recipe to recalculate what you need. Adding the plan again replaces only that profession's route. Earlier crafts and available stock reduce material purchases. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.64.0
+
+Shopping now compares Lesser and Greater enchanting essences for recipes from Forever Profit, Profession Browser and Profession Plans. It checks both forms at the auction house, counts shared ingredients and spare stock, and uses the prices available for the full quantity. Savings are estimated against buying the missing reagents directly. Spare stock costs no extra gold, and leftover essences have no assumed resale value.
+
+For example, if three crafts need one Lesser Magic Essence each, **Compare essences** offers **Find 1 Greater** when splitting it costs less than buying three Lesser. You can still choose **Find 3 Lesser**. Each button opens the auction house for you to review the live price. Collect your purchase and split or combine the essences in your bags before crafting. Shopping keeps the original recipe requirements until you have the right form.
 
 ## Changes in 0.63.1
 

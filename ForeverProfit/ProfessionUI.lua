@@ -447,14 +447,23 @@ local function professionList(panel, data)
             button("Remove", 100, 112, function() FP.ChangeShoppingRecipe(plan) end)
             y = y + 34
         end
-        text("Missing materials: " .. (list.complete and FP.CostText(list.total) or "Incomplete prices") .. (list.fresh and "" or " / old prices"))
+        if list.conversionSavings and list.complete and list.fresh then
+            text("With conversions: " .. FP.CostText(list.total - list.conversionSavings))
+        else
+            text("Missing materials: " .. (list.complete and FP.CostText(list.total) or "Incomplete prices") .. (list.fresh and "" or " / old prices"))
+        end
         for _, row in ipairs(list.rows) do
             local id = row.itemID
             local status, done = FP.ShoppingRowStatus(row)
-            text(FP.ItemLabel(id, (done and "|cff71d99b[Done]|r " or "") .. FP.ItemName(id)) .. "\nNeed " .. row.needed .. " / have " .. row.owned .. " / buy " .. row.missing ..
-                "\n" .. status .. " / cost " .. FP.CostText(row.cost))
+            local name = FP.ItemLabel(id, (done and "|cff71d99b[Done]|r " or "") .. FP.ItemName(id))
+            if row.conversion then
+                text(name .. "\nDirect purchase   " .. row.missing .. "x   " .. FP.CostText(row.cost) .. "\n" .. FP.EssenceShoppingText(row))
+            else
+                text(name .. "\nNeed " .. row.needed .. " / have " .. row.owned .. " / buy " .. row.missing ..
+                    "\n" .. status .. " / cost " .. FP.CostText(row.cost))
+            end
             if row.stored > 0 or (row.incoming or 0) > 0 then text(FP.StockDescription(id)) end
-            button("Find missing", 0, 160, function() FP.FindShoppingItem(id) end, FP.ahOpen and row.missing > 0)
+            button(row.conversion and "Compare essences" or "Find missing", 0, 160, function() FP.FindShoppingItem(id) end, FP.ahOpen and row.missing > 0)
             button("Edit price", 174, 160, function() FP.ShowPriceEditor({id}) end)
             y = y + 38
         end

@@ -102,6 +102,10 @@ function FP.WorkflowTargets(list, outputs)
     end
     for _, row in ipairs(list.rows) do
         if (row.browserMissing or 0) > 0 then add(row.itemID, nil, "reagent") end
+        if row.missing > 0 and not (row.conversion and row.conversion.stockOnly) and
+            not (row.price and (row.price.source == "Manual" or row.price.source == "Vendor")) then
+            add(FP.EssenceCounterpart(row.itemID), nil, "reagent")
+        end
     end
     if FP.db.settings.buyOrCraft ~= false then
         for id in pairs(FP.SourceScanIDs()) do add(id, nil, "reagent") end
@@ -205,17 +209,19 @@ function FP.WorkflowState()
             (#state.targets .. " ingredient or output prices need checking. " .. (FP.ahOpen and "Scan to update buying and selling comparisons." or "Visit an auctioneer to scan.")),
             "scan", FP.scanner.job and "Scan in progress..." or "Scan plan prices", FP.ahOpen and not FP.scanner.job)
     end
-    local auctionBuy, vendorBuy
-    for _, row in ipairs(list.rows) do
-        if row.missing > 0 then
-            local vendor = row.price and row.price.source == "Vendor" and not row.price.stale
-            if vendor then vendorBuy = vendorBuy or row else auctionBuy = auctionBuy or row end
-        end
-    end
     -- Finish the AH visit before directing the player to a supplies merchant.
-    local row = auctionBuy or vendorBuy
+    local row, conversion = FP.NextShoppingRow(list.rows)
+    if conversion then
+        state.itemID = conversion.itemID
+        return setStep(state, "Collect", "Convert essences in your bags", FP.EssenceShoppingText(conversion),
+            "shopping", "View shopping list")
+    end
     if row then
         state.itemID, state.quantity = row.itemID, row.missing
+        if row.conversion then
+            return setStep(state, "Buy", "Compare essence costs", FP.EssenceShoppingText(row),
+                "find", "Compare essences", FP.ahOpen)
+        end
         local vendor = row.price and row.price.source == "Vendor" and not row.price.stale
         if vendor then
             state.vendor = FP.FindMaterialVendor(list.rows)

@@ -8,9 +8,17 @@ for _, pair in ipairs({{10938, 10939}, {10998, 11082}, {11134, 11135}, {11174, 1
     pairsByItem[pair[1]], pairsByItem[pair[2]] = entry, entry
 end
 
-function FP.EssenceCounterpart(itemID)
+-- Counterpart, units of this item and equivalent units of its counterpart.
+function FP.EssenceExchange(itemID)
     local pair = pairsByItem[itemID]
-    return pair and (itemID == pair.lesser and pair.greater or pair.lesser)
+    if not pair then return end
+    if itemID == pair.lesser then return pair.greater, 3, 1 end
+    return pair.lesser, 1, 3
+end
+
+function FP.EssenceCounterpart(itemID)
+    local other = FP.EssenceExchange(itemID)
+    return other
 end
 
 function FP.AddEssenceScanTarget(targets, seen, itemID)
@@ -48,10 +56,9 @@ function FP.EssenceSaleComparison(itemID, quantity)
     local difference = result.greaterNet - result.lesserNet
     result.best = difference > 0 and pair.greater or difference < 0 and pair.lesser or nil
     result.perSetGain = math.abs(difference)
-    result.inputPerSet, result.outputPerSet = itemID == pair.lesser and 3 or 1, itemID == pair.lesser and 1 or 3
+    result.outputID, result.inputPerSet, result.outputPerSet = FP.EssenceExchange(itemID)
     result.groups = math.floor(result.count / result.inputPerSet)
     result.leftover = result.count - result.groups * result.inputPerSet
-    result.outputID = FP.EssenceCounterpart(itemID)
     result.outputCount = result.groups * result.outputPerSet
     result.convert = result.best == result.outputID and result.groups > 0
     local currentNet, otherNet = result.lesserNet, result.greaterNet

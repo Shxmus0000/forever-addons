@@ -97,6 +97,9 @@ function FP.ReagentKeepReasons(onlyItems)
     local reasons, uses = {}, {}
     for _, row in ipairs(FP.BuildShoppingList().rows) do
         if row.needed > 0 then reasons[row.itemID] = "Needed in your shopping plan (" .. row.needed .. ")" end
+        if row.conversion and row.conversion.use > 0 then
+            reasons[row.conversion.itemID] = "Reserved for an essence conversion in Shopping"
+        end
     end
     local settings = {}; for k, v in pairs(FP.db.settings) do settings[k] = v end; settings.batch = 1
     for _, recipe in pairs(FP.db.recipes) do

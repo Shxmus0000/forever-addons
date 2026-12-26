@@ -183,6 +183,7 @@ lua.execute((ROOT / "addons/tests/selling_side_tests.lua").read_text(encoding="u
 lua.execute((ROOT / "addons/tests/bag_values_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/deals_ui_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/shopping_layout_tests.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "addons/tests/essence_shopping_tests.lua").read_text(encoding="utf-8"), name="essence_shopping_tests.lua")
 lua.execute((ROOT / "addons/tests/auction_buy_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/disenchant_tooltip_tests.lua").read_text(encoding="utf-8"))
 lua.execute((ROOT / "addons/tests/deal_availability_tests.lua").read_text(encoding="utf-8"))

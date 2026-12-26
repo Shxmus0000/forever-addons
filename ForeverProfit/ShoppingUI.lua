@@ -6,6 +6,71 @@ local function busy()
     return FP.DealBuyBusy() or FP.CancelBatchBusy()
 end
 
+local function amount(id, count)
+    return FP.ItemLabel(id, count .. "x " .. FP.ItemName(id))
+end
+
+local function conversionSummary(c)
+    local action = c.split and "Split " or "Combine "
+    local summary = action .. c.quantity .. (c.split and " Greater" or " Lesser")
+    if c.savings then summary = summary .. "   " .. FP.ColorText("Save " .. FP.Money(c.savings), "positive") end
+    return summary
+end
+
+function FP.EssenceShoppingText(row)
+    local c = row.conversion
+    local items, lines = {}, {}
+    if c.buy > 0 then items[#items + 1] = amount(c.itemID, c.buy) end
+    if c.remaining > 0 then items[#items + 1] = amount(row.itemID, c.remaining) end
+    if #items > 0 then lines[1] = "Buy " .. table.concat(items, " + ") end
+    if c.use > 0 then
+        lines[#lines + 1] = "Use " .. amount(c.itemID, c.use) .. " from stock" ..
+            (c.collect > 0 and (" (collect " .. c.collect .. " first)") or "")
+    end
+    lines[#lines + 1] = (c.split and "Split " or "Combine ") .. c.quantity .. (c.split and " Greater" or " Lesser") ..
+        " into " .. c.produced .. (c.split and " Lesser" or " Greater") .. " in your bags."
+    if c.surplus > 0 then lines[#lines + 1] = c.surplus .. " extra Lesser left over." end
+    if c.savings then
+        lines[#lines + 1] = "Estimated cost " .. FP.CostText(c.cost) .. "   " .. FP.ColorText("Save " .. FP.Money(c.savings), "positive")
+    end
+    return table.concat(lines, "\n")
+end
+
+function FP.ShowEssenceChoice(row)
+    if not FP.ahOpen or busy() or FP.Call(InCombatLockdown) then return false end
+    local f = FP.essenceChoice
+    if not f then
+        f = FP.Dialog("Compare essences", 464, 235)
+        FP.essenceChoice = f
+        f.detail = FP.Label(f, "", 18, -54, 428, "GameFontHighlight")
+        f.detail:SetSpacing(4)
+        local function choose(direct)
+            local expected = f.row
+            f:Hide()
+            FP.FindEssenceOption(expected, direct)
+        end
+        f.suggested = FP.Button(f, "", 18, 0, 208, function() choose(false) end)
+        f.direct = FP.Button(f, "", 238, 0, 208, function() choose(true) end)
+        FP.Emphasize(f.suggested, "price")
+        f:HookScript("OnHide", function() f.row = nil end)
+    end
+    f.row = row
+    local c = row.conversion
+    local needed, other = c.split and "Lesser" or "Greater", c.split and "Greater" or "Lesser"
+    f.fpTitleIcon:SetTexture(FP.ItemIcon(c.itemID))
+    f.detail:SetText("Direct purchase   " .. amount(row.itemID, row.missing) .. "   " .. FP.CostText(row.cost) ..
+        "\n\n" .. FP.EssenceShoppingText(row) .. "\n\n" .. FP.ColorText("Check the live total before confirming each purchase.", "muted"))
+    local y = 72 + f.detail:GetStringHeight()
+    f:SetHeight(y + 42)
+    f.suggested:ClearAllPoints(); f.suggested:SetPoint("TOPLEFT", 18, -y)
+    f.direct:ClearAllPoints(); f.direct:SetPoint("TOPLEFT", 238, -y)
+    f.suggested:SetText(c.stockOnly and "Use stock" or c.buy > 0 and ("Find " .. c.buy .. " " .. other)
+        or ("Find " .. c.remaining .. " " .. needed))
+    f.direct:SetText("Find " .. row.missing .. " " .. needed)
+    f:Show()
+    return true
+end
+
 local function keyFor(kind, data)
     if kind == "sets" then return "set:" .. data.key end
     if data.browserKey then return "browser:" .. data.browserKey end
@@ -89,9 +154,16 @@ function FP.RenderShoppingSelection(f)
         local status, covered = FP.ShoppingRowStatus(row)
         prices(entry)
         lines = {FP.ColorText(status, covered and "positive" or "warning"),
-            "Needed: " .. FP.ColorText(row.needed, "price") .. " / have: " .. FP.ColorText(math.min(row.needed, row.reserved or 0), "price"),
-            "To buy: " .. FP.ColorText(row.missing, row.missing > 0 and "warning" or "positive"),
-            "Buy cost: " .. FP.CostText(row.cost), "", entry.priceDetails}
+            "Needed: " .. FP.ColorText(row.needed, "price") .. " / have: " .. FP.ColorText(math.min(row.needed, row.reserved or 0), "price")}
+        if row.conversion then
+            lines[1] = FP.ColorText("Essence conversion", "heading")
+            lines[3] = "Direct purchase   " .. row.missing .. "x   " .. FP.CostText(row.cost)
+            lines[4] = "\n" .. FP.EssenceShoppingText(row)
+        else
+            lines[3] = "To buy: " .. FP.ColorText(row.missing, row.missing > 0 and "warning" or "positive")
+            lines[4] = "Buy cost: " .. FP.CostText(row.cost)
+        end
+        lines[5], lines[6] = "", entry.priceDetails
         if row.make > 0 then
             lines[#lines + 1] = "\n" .. FP.ColorText("Queued ingredients: +" .. row.make, "heading")
             for _, step in ipairs(f.list.steps) do
@@ -137,7 +209,8 @@ function FP.RenderShoppingSelection(f)
         return
     end
     local seller = entry and entry.data.price and entry.data.price.seller
-    f.find:SetText(recipe and "Open recipe" or seller and "Vendor only" or "Find on AH")
+    f.find:SetText(recipe and "Open recipe" or seller and "Vendor only" or
+        entry and entry.data.conversion and "Compare essences" or "Find on AH")
     f.find:SetEnabled(entry ~= nil and (recipe and entry.data.owner == FP.CharacterKey() and
         FP.CanShop(entry.data.recipe) and not FP.Call(InCombatLockdown) or
         not recipe and not seller and FP.ahOpen and not busy() and entry.data.missing > 0))
@@ -231,7 +304,8 @@ function FP.RenderShoppingRows(f, offset)
                     local intermediate = entry.kind == "intermediate"
                     row.quantities:SetText(intermediate and FP.ColorText("+" .. data.make, "positive") or
                         FP.ColorText(math.min(data.reserved or 0, data.needed) .. " / " .. data.needed, entry.kind == "covered" and "positive" or "body"))
-                    row.state:SetText(intermediate and "Queued ingredient" or entry.kind == "covered" and FP.ShoppingRowStatus(data) or prices(entry))
+                    row.state:SetText(intermediate and "Queued ingredient" or entry.kind == "covered" and FP.ShoppingRowStatus(data)
+                        or data.conversion and conversionSummary(data.conversion) or prices(entry))
                     if not intermediate then f.rows[#f.rows + 1] = row end
                 end
             end
@@ -330,9 +404,13 @@ function FP.RenderShoppingPanel(f, list)
     f.total:SetText((f.list.complete and "To buy: " or "Known subtotal: ") .. FP.CostText(f.list.total) .. (not f.list.fresh and "*" or ""))
     local firstSet=f.groups[5].rows[1]
     if firstSet then f.total:SetText("Recipe purchases: "..FP.CostText(f.list.total)..(f.list.complete and f.list.fresh and "" or "*")) end
-    local nextRow = f.groups[3].rows[1]
+    if f.list.conversionSavings and f.list.complete and f.list.fresh then
+        f.total:SetText("With conversions: " .. FP.CostText(f.list.total - f.list.conversionSavings))
+    end
+    local nextRow, conversion = FP.NextShoppingRow(f.groups[3].rows)
     local vendor = nextRow and FP.ShoppingVendorPurchase(nextRow)
-    f.searchNext:SetText(not nextRow and "Shopping complete" or vendor and "Find vendor" or "Search next")
+    f.searchNext:SetText(conversion and "Convert in bags" or not nextRow and "Shopping complete" or
+        vendor and "Find vendor" or nextRow.conversion and "Compare essences" or "Search next")
     f.searchNext:SetEnabled(nextRow ~= nil and (vendor or FP.ahOpen and not busy()))
     if not nextRow and firstSet and firstSet.remaining>0 then
         f.searchNext:SetText(firstSet.vendor and "Vendor details" or "Find next set item")

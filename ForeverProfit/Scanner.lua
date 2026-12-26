@@ -508,6 +508,11 @@ function FP.ScanTargets(scope, recipeID, planItems)
     end
     if recipeID and FP.db.settings.buyOrCraft ~= false then for id in pairs(FP.SourceScanIDs(recipeID)) do add(id) end end
     if itemList then
+        -- Use the normal target builder even while counterpart item data loads.
+        for i = 1, #targets do
+            local other = FP.EssenceCounterpart(targets[i].itemID)
+            if other then add(other) end
+        end
         table.sort(targets, function(a, b)
             if a.itemID ~= b.itemID then return a.itemID < b.itemID end
             return a.identity < b.identity

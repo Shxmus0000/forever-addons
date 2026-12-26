@@ -270,5 +270,20 @@ lua.execute("""
     assert(plans.Price(plans.Market(),14344,4)==500)
     save(3385,nil);FP.Refresh()
     assert(run.plan.unknown==1 and priceBox:GetText()=="3.1415")
+    local enchant = browser.Search(browser.FindBook("Enchanting"), "7428")[1]
+    assert(enchant.id==7428 and browser.AddToShopping(enchant, browser.Materials(enchant), {10938}, 3))
+    CLOCK=CLOCK+1; FP.AutoScanTick()
+    local scan=assert(FP.scanner.job)
+    local scanned={}
+    for _,target in ipairs(scan.targets) do
+        assert(scan.current==target and not scanned[target.itemID])
+        scanned[target.itemID]=true
+        FP.SearchEvent(target.itemID,true)
+        CLOCK=CLOCK+1; FP.ScanTick()
+    end
+    assert(scanned[10938] and scanned[10939] and scan.completed)
+    local lesser=FP.BuildShoppingList().byID[10938]
+    assert(lesser.missing==3 and lesser.conversion.buy==1 and lesser.conversion.savings==250)
+    assert(browser.MaterialQuote(browser.Materials(enchant))==125, "Per-craft quotes keep the actual reagent")
 """)
 print("Verified a joint shopping scan, live Set Builder budget and quotes across all four pricing integrations.")

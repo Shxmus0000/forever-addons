@@ -1,6 +1,7 @@
 local _, FP = ...
 
 function FP.ShoppingRowStatus(row)
+    if row.conversion and row.conversion.stockOnly then return "Convert before crafting", false end
     if row.missing > 0 then
         return "Buy " .. row.missing .. ((row.incoming or 0) > 0 and (" / " .. row.incoming .. " bought, in mail") or ""), false
     end
@@ -45,8 +46,10 @@ function FP.ShoppingCraftState(list)
     list = list or FP.BuildShoppingList()
     local step = list.steps[1]
     local state = {step = step, enabled = false, label = "Craft next", complete = FP.ShoppingComplete(list)}
+    local _, conversion = FP.NextShoppingRow(list.rows)
     if not step then
-        state.message = list.hasBrowserMaterials and (state.complete and "Requested materials are covered."
+        state.message = conversion and "Convert the essences in your bags to finish shopping." or
+            list.hasBrowserMaterials and (state.complete and "Requested materials are covered."
             or "Buy the missing shopping list materials.") or "Add a recipe to the shopping list."
         return state
     end
@@ -59,7 +62,10 @@ function FP.ShoppingCraftState(list)
     end
     if FP.Call(UnitCastingInfo, "player") or FP.Call(UnitChannelInfo, "player") then state.message = "Finish the current cast first."; return state end
     if FP.Call(InCombatLockdown) then state.message = "Craft after combat."; return state end
-    if not FP.ShoppingComplete(list, true) then state.message = "Buy the remaining materials for the planned crafts."; return state end
+    if not FP.ShoppingComplete(list, true) then
+        state.message = conversion and "Convert the essences in your bags before crafting." or "Buy the remaining materials for the planned crafts."
+        return state
+    end
     if step.owner ~= FP.CharacterKey() then state.message = "Next craft: log in on " .. FP.CrafterName(step.owner) .. "."; return state end
     if not FP.CanPlan(recipe) or recipe.costUnsupported or (recipe.unsupported and not recipe.vendorEligible) or not recipe.outputID then
         state.message = "Open this recipe in your profession to craft it manually."; return state
