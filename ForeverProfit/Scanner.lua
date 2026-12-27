@@ -50,6 +50,7 @@ function FP.PrioritizeQuickDisenchantBuy()
 end
 
 function FP.HoldScanForPurchase()
+    S.singlePause = nil
     local job = S.job
     if job and job.purpose ~= "dealBuy" and (job.kind ~= "full" or job.phase == "request") then
         job.purchaseHold = job.purchaseHold or job.external and job.external.started or clock()
@@ -135,6 +136,7 @@ function FP.InitScanner()
 end
 
 function FP.BeginFullScanVisit()
+    S.singlePause = nil
     FP.lastBuySearch = nil
     FP.recentDisenchantQuotes = {}
     S.openedAt, S.lateFull, S.fullFailure = clock(), nil, nil
@@ -232,6 +234,9 @@ function FP.ScanProgress(job, ended)
         end
         return title .. " stopped" .. counts, value, "warning"
     end
+    if S.singlePause and job == S.job and job.kind == "targets" then
+        return title .. counts .. " - paused for one buyout", value, "warning"
+    end
     if job.purchaseHold then return title .. counts .. " - buying; resumes automatically", value, "warning" end
     if job.external and (job.kind ~= "full" or job.phase == "request") then
         return title .. counts .. " - paused for auction controls", value, "warning"
@@ -280,6 +285,7 @@ function FP.FullScanDiagnostic()
 end
 
 function FP.CancelScan(reason, pauseAutomatic)
+    S.singlePause = nil
     if pauseAutomatic ~= false or not FP.ahOpen then FP.pendingPlanScan = nil end
     local full = S.job and S.job.kind == "full" and S.job or S.lateFull
     if full then
@@ -308,12 +314,17 @@ end
 -- owns the search channel until the player leaves the native results; completed targets
 -- remain queued. Replication uses a separate result buffer and can keep reading.
 function FP.YieldScanToSearch(request, key)
+    S.singlePause = nil
     local job = searchJob() or S.lateFull
     if not job then return end
     local previous = job.external
     local item = request == "SendSearchQuery" or request == "SendSellSearchQuery" or
         request == "RequestMoreItemSearchResults" or request == "RequestMoreCommoditySearchResults" or
         request == "RefreshItemSearchResults" or request == "RefreshCommoditySearchResults"
+    if not item and S.job then
+        local browse = S.job.resumeDisenchantBrowse or (S.job.earlyRows and S.job)
+        if browse then browse.pagesReplaced = true end
+    end
     if request == "RequestMoreCommoditySearchResults" or request == "RefreshCommoditySearchResults" then key = {itemID = key} end
     job.external = {kind = item and "item" or "browse", identity = item and FP.KeyString(key),
         itemID = item and key and key.itemID, started = previous and previous.started or clock(),
@@ -437,6 +448,11 @@ function FP.StartFullScan(options)
     if type(options) == "table" and options.equipmentOnly then
         S.job.equipmentOnly, S.job.materials, S.job.itemKinds = true, FP.DisenchantScanMaterials(), {}
         S.job.equipmentRows, S.job.equipmentRead = {}, 0
+        -- Without any recent material quotes the first pass is better spent
+        -- finishing the material snapshot than repricing gear on partial data.
+        for id in pairs(S.job.materials) do
+            if not FP.DisenchantMaterialNeedsCheck(id) then S.job.hasRecentMaterials = true; break end
+        end
     end
     notify("Full AH scan: preparing the auction house...")
     FP.ScanTick()
@@ -548,7 +564,7 @@ function FP.StartTargetScan(scope, recipeID, options)
         for _, target in ipairs(targets) do FP.CompetitionCheck(target.key, "pending") end
     end
     searchStatus(job, (options.automatic and "Automatic scan: " or "Preparing ") .. #targets .. " item searches...")
-    FP.Refresh()
+    if options.quickGear then FP.RefreshVendorDealsUI() else FP.Refresh() end
     FP.ScanTick()
     return true, job
 end
@@ -848,10 +864,10 @@ function FP.SearchEvent(itemKey, commodity)
         if matches then
             if unverified and unverified[job.purpose] then targetFailed(job, "Seller ownership data was incomplete; previous deals kept.")
             else
-                if (job.wheelCheck or job.quickGear) and job.current.dealEquipment then
+                if job.purpose == "disenchantDeals" and job.current.dealEquipment and not commodity then
                     local identity = FP.KeyString(observation.itemKey)
-                    FP.RefreshCheckedDisenchantDeal(identity)
-                    if job.quickGear and FP.db.settings.disenchantWheelBuy then
+                    FP.RefreshCheckedDisenchantDeal(identity, job)
+                    if not S.singlePause and job.quickGear and FP.db.settings.disenchantWheelBuy then
                         local top = FP.VisibleDisenchantWheelTop()
                         if top and top.identity == identity and FP.DisenchantWheelRowReady(top) then
                             FP.PrioritizeQuickDisenchantBuy()
@@ -1335,7 +1351,8 @@ local function fullTick(job, now, api)
         else
             local settings = FP.db.settings
             local cap = job.equipmentOnly and settings.disenchantDealMaxUnitPrice
-            if job.equipmentOnly and settings.disenchantWheelBuy then
+            if job.equipmentOnly and (settings.disenchantWheelBuy or
+                settings.disenchantPauseSingles and job.hasRecentMaterials and FP.DisenchantDealsVisible()) then
                 cap = math.min(cap or math.huge, FP.Call(GetMoney) or 0)
             end
             if cap then
@@ -1413,7 +1430,9 @@ local function targetTick(job, now, api)
             if job.scope == "shopping" and not job.shoppingChanged then FP.ClearShoppingScan() end
             if S.purchaseJob == job then S.purchaseJob = nil else S.job = job.resumeDisenchantBrowse end
             if job.resumeDisenchantBrowse then
-                notify("Ranking equipment with refreshed enchanting material prices.")
+                S.message = job.resumeDisenchantBrowse.phase == "more" and "Quick scan: checking the next equipment page." or
+                    "Quick scan: ranking remaining equipment."
+                FP.RefreshVendorDealsUI()
                 return
             end
             if job.purpose == "listed" and FP.listed then FP.listed.nextCheck = clock() + 60 end
@@ -1500,8 +1519,11 @@ function FP.ScanTick()
     if job and job.autoGear and (job.market and job.market ~= FP.market or
         not FP.DealBuyBusy() and not S.purchaseJob and not FP.AutomaticDisenchantVisible()) then
         -- Dropping this job leaves completed deals and unchecked browse leads intact.
-        S.job, job = nil, nil
+        S.job, job, S.singlePause = nil, nil, nil
     end
+    -- A snapshot can keep reading its separate local buffer. Hold the next
+    -- server search, including completion of the last target, until review ends.
+    if S.singlePause and FP.CheckDisenchantPause(now) and (not job or job.kind ~= "full") then return end
     if not job then
         if S.recoverGear and S.recoverGear ~= FP.market.disenchantDeals then S.recoverGear = nil end
         FP.RunAutomaticDisenchantChecks()

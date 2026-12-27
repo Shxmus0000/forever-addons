@@ -1,4 +1,4 @@
-# Forever Profit 0.64.0
+# Forever Profit 0.65.0
 
 Left-click the minimap logo to open or close the workspace. Right-click for Shopping, Shift-left-click for the disenchant queue, and drag to save the position for this character.
 
@@ -11,6 +11,14 @@ With **Forever Profession Plans** enabled, open **Skill plans** in the main wind
 With **Forever Profession Plans 1.6.0**, generating a plan at the auction house automatically scans the items in that route. Shift-left-click a craft or ingredient to fill the auction search box. **Add to shopping** saves each recipe and craft count in Shopping. Edit the counts there or remove a recipe to recalculate what you need. Adding the plan again replaces only that profession's route. Earlier crafts and available stock reduce material purchases. Training fees are paid at the trainer.
 
 Forever Profit scans the auction house itself and adds **Recipes**, **Shopping**, **Selling**, **Vendor**, **Disenchanting** and **Buy recipes** tabs to Blizzard's auction window. AuctionMaster is not required or consulted at runtime. It detects the current character's primary and secondary professions, discovers learned recipes, and compares crafting costs with vendor and auction sale proceeds, including auction fees and failed listings. Profession names, skill levels and recipe ownership come from the client; they are not restricted to Leatherworking or skill level 140.
+
+## Changes in 0.65.0
+
+Open **Disenchanting** and use **Quick scan** to check the cheapest promising singles as pages arrive. You can run it again during the full-scan cooldown. It checks up to 16 gear variants per pass and saves at least half the search budget for the final profit ranking on multi-page scans.
+
+**Pause on singles** starts on. When only one item is available at the cheapest verified price, the first row shows the buyout and estimated profit for four seconds. Choose **Buy one** to review the exact auction in WoW, use **Skip** to continue immediately, or let the countdown finish. If you already use **Scroll buys one**, scroll down to buy the highlighted offer. Every purchase requires your input. The pause holds your next search. Other buyers can still purchase the item.
+
+This also works with **Recheck deals** and verified singles found during **Scan equipment**. Keep the first page open with **Qty** set to 1. Set **Min profit (g)** and **Max cost (g)** to focus on worthwhile offers. Scroll buying also honors **Min return %**. Profit is an estimate after the AH cut. Disenchant yields vary and the materials still have to sell.
 
 ## Changes in 0.64.0
 

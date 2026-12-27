@@ -88,6 +88,25 @@ test('focused equipment scans continue their reading and material pass while buy
     assert(FP.market.disenchantDeals.equipmentOnly);s.cleanup()
 end)
 
+test('a focused equipment snapshot verifies a single for manual review while local reading continues',function()
+    NewAH();FP.ahAttached=nil
+    local s=ConcurrentDealBuyFixture('disenchant',false,true)
+    FP.db.settings.disenchantWheelBuy=false
+    FP.db.settings.disenchantPauseSingles=true
+    FP.Navigate('deals','disenchant')
+    local f=AuctionHouseFrame.ForeverProfitDeals.disenchant
+    s.begin();s.tick()
+    local check=FP.scanner.purchaseJob
+    assert(check and check.wheelPreparation==s.identity and not f.pause)
+    s.respond();assert(check.completed and f.pause and f.buyOne:IsVisible())
+    local cursor=s.background.cursor
+    s.tick(.4);assert(s.background.cursor>cursor);near(#s.counts,1)
+    Click(f.buyOne);assert(s.popup:IsShown());near(#s.buys,0)
+    s.popup:Hide();s.tick()
+    assert(not FP.DealBuyBusy() and not f.pause);near(#s.buys,0)
+    s.finishScan();s.cleanup()
+end)
+
 test('the displayed top can be checked and bought with one scroll while the equipment scan advances',function()
     NewAH();FP.ahAttached=nil
     local s=ConcurrentDealBuyFixture('disenchant',false,true)
@@ -269,7 +288,9 @@ test('a wheel price check can take priority over a background recheck without re
     s.respond();assert(check.completed and FP.scanner.job==background)
     near(#s.buys,0)
     s.tick(2);assert(background.current and background.sent)
-    FP.SearchEvent(s.key,false);s.tick();assert(background.completed)
+    FP.SearchEvent(s.key,false);s.tick()
+    assert(f.pause and not background.completed)
+    Click(f.skip);s.tick();assert(background.completed)
     s.cleanup();FP.db.settings.disenchantWheelBuy=false
 end)
 

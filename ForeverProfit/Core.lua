@@ -1,5 +1,5 @@
 local _, FP = ...
-FP.version = "0.64.0"
+FP.version = "0.65.0"
 FP.scanMessage = "Detecting this character's professions and learned recipes."
 
 function FP.Call(fn, ...)
@@ -82,6 +82,7 @@ function FP.Init()
     if not FP.Finite(db.settings.disenchantDealMinUnitProfit) or db.settings.disenchantDealMinUnitProfit < 0 then db.settings.disenchantDealMinUnitProfit = 0 end
     db.settings.disenchantDealMaxUnitPrice = FP.PriceCap(db.settings.disenchantDealMaxUnitPrice)
     db.settings.disenchantWheelBuy = db.settings.disenchantWheelBuy == true
+    db.settings.disenchantPauseSingles = db.settings.disenchantPauseSingles ~= false
     db.settings.disenchantWheelMinReturn = FP.ParseDisenchantReturn(db.settings.disenchantWheelMinReturn) or 25
     if db.settings.disenchantDealSort ~= "cost" and db.settings.disenchantDealSort ~= "name" then db.settings.disenchantDealSort = "profit" end
     local assessment = tonumber(db.settings.recipeAssessmentCrafts)

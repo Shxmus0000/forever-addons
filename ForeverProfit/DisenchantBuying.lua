@@ -1,5 +1,6 @@
 local _, FP = ...
 local QUOTE_AGE, ACK_TIMEOUT = 30, 12
+local SINGLE_PAUSE = 4
 local liveRows, manualWheelVisit
 FP.dealBuyLimit = 200
 
@@ -529,7 +530,7 @@ function FP.SetDisenchantWheelMinReturn(value)
     FP.db.settings.disenchantWheelMinReturn = value
     local job = FP.dealBuy
     local pending = job and job.inline and job.pending
-    if pending and not pending.submitted then
+    if pending and not pending.submitted and FP.db.settings.disenchantWheelBuy then
         local cost = pending.offer.buyoutAmount
         if FP.DisenchantReturnPercent(job.displayedNet - cost, cost) < value then
             FP.StopDealBuy("That buyout no longer meets your minimum return.")
@@ -537,7 +538,7 @@ function FP.SetDisenchantWheelMinReturn(value)
     end
 end
 
-local function wheelOffer(row, request)
+local function singleOffer(row, request)
     if row.needsRecheck or not row.estimate or not FP.Positive(row.unit) then return end
     local recent = wheelQuote(row.identity)
     local rows = recentRows(request, recent, true)
@@ -545,7 +546,8 @@ local function wheelOffer(row, request)
     local minimum = FP.db.settings.disenchantDealMinUnitProfit or 0
     if not result or result.net ~= row.estimate.net then return end
     local profit = result.net - row.unit
-    if profit < minimum or FP.DisenchantReturnPercent(profit, row.unit) < FP.db.settings.disenchantWheelMinReturn then return end
+    if profit < minimum or (FP.db.settings.disenchantWheelBuy and
+        FP.DisenchantReturnPercent(profit, row.unit) < FP.db.settings.disenchantWheelMinReturn) then return end
     local plan = FP.DealPurchasePlan(rows, row.key, result.net, 1, FP.Call(GetMoney), request.attempted, nil, request.maxUnitPrice)
     local offer = plan.items[1]
     if offer and offer.buyoutAmount == row.unit then return offer, recent end
@@ -558,7 +560,46 @@ local function wheelRequest(row)
 end
 
 function FP.DisenchantWheelRowReady(row)
-    return row and wheelOffer(row, wheelRequest(row)) ~= nil
+    return row and singleOffer(row, wheelRequest(row)) ~= nil
+end
+
+-- Only a completed exact query can reserve the next search slot. Browse
+-- quantity is a hint; the live cheapest band may have a different quantity.
+function FP.OfferDisenchantSingle(scan, row)
+    local scanner = FP.scanner
+    local previous = FP.dealBuy
+    if previous and previous.pending and previous.pending.submitted and current(previous) then return end
+    if scanner.singlePause or not FP.db.settings.disenchantPauseSingles or
+        (scan.wheelCheck and not scan.wheelPreparation) or FP.DealBuyBusy() or FP.CancelBatchBusy() or
+        row.unitAvailable ~= 1 or row.unitPurchaseQuantity ~= 1 or not FP.SingleDisenchantPanel(row) then return end
+    local offer, quote = singleOffer(row, wheelRequest(row))
+    if not offer or not quote.dealGroup then return end
+    local now = GetTime()
+    scanner.singlePause = {row = row, quote = quote, auctionID = offer.auctionID,
+        ends = now + SINGLE_PAUSE, seconds = SINGLE_PAUSE, checkAt = now + .25}
+end
+
+function FP.SkipDisenchantSingle(pause)
+    if pause and FP.scanner.singlePause == pause then
+        FP.scanner.singlePause = nil
+        FP.RefreshVendorDealsUI()
+    end
+end
+
+function FP.CheckDisenchantPause(now)
+    local pause = FP.scanner.singlePause
+    if not pause then return end
+    if now < pause.checkAt and now < pause.ends then return true end
+    if now < pause.ends and FP.db.settings.disenchantPauseSingles and FP.SingleDisenchantPanel(pause.row) then
+        pause.checkAt = now + .25
+        local offer, quote = singleOffer(pause.row, wheelRequest(pause.row))
+        if offer and quote == pause.quote and offer.auctionID == pause.auctionID then
+            local seconds = math.ceil(pause.ends - now)
+            if pause.seconds ~= seconds then pause.seconds = seconds; FP.RefreshVendorDealsUI() end
+            return true
+        end
+    end
+    FP.SkipDisenchantSingle(pause)
 end
 
 function FP.DisenchantWheelInputWaiting()
@@ -570,15 +611,21 @@ function FP.CheckDisenchantWheelTop(row, preparing)
     if not row or not FP.db.settings.disenchantWheelBuy or not FP.ahOpen or FP.DealBuyBusy() or
         FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
     local request = wheelRequest(row)
-    if wheelOffer(row, request) then return true end
+    if singleOffer(row, request) then return true end
     return recheckWheelDeal(request, preparing and row.identity or nil)
 end
 
-local function prepareScanWheelTop()
+local function prepareScanTop()
     local scan = FP.scanner.job
-    if not scan or scan.kind ~= "full" or not scan.liveDeals or not FP.db.settings.disenchantWheelBuy or FP.DisenchantWheelWaiting() or
+    if not scan or scan.kind ~= "full" or not scan.liveDeals or FP.scanner.singlePause or FP.DisenchantWheelWaiting() or
         FP.DealBuyBusy() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return end
-    local top, row = FP.VisibleDisenchantWheelTop()
+    local wheel = FP.db.settings.disenchantWheelBuy
+    local top, row
+    if wheel then top, row = FP.VisibleDisenchantWheelTop()
+    elseif scan.equipmentOnly and FP.db.settings.disenchantPauseSingles and (scan.singleChecks or 0) < 8 then
+        local panel = FP.SingleDisenchantPanel()
+        row = panel and panel.singleCandidate
+    end
     if not row then return end
     local now = GetTime()
     if now < FP.scanner.nextRequest or (top and row ~= top and row.averageProfit <= top.averageProfit and
@@ -590,23 +637,38 @@ local function prepareScanWheelTop()
     local checked = scan.wheelCheckedPrices[row.identity]
     if (checked and checked.unit == row.unit and now < checked.at + QUOTE_AGE) or
         FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) ~= true then return end
-    if FP.CheckDisenchantWheelTop(row, true) then scan.wheelCheckedPrices[row.identity] = {unit = row.unit, at = now} end
+    if wheel and FP.CheckDisenchantWheelTop(row, true) or not wheel and recheckWheelDeal(wheelRequest(row), row.identity) then
+        scan.wheelCheckedPrices[row.identity] = {unit = row.unit, at = now}
+        if not wheel then scan.singleChecks = (scan.singleChecks or 0) + 1 end
+    end
 end
 
-function FP.BuyDisenchantFromWheel(row)
-    if not row or not FP.db.settings.disenchantWheelBuy or not FP.ahOpen or FP.DealBuyBusy() or
+local function buySingle(row, scroll, pause)
+    if not row or not FP.ahOpen or FP.DealBuyBusy() or
         FP.DisenchantWheelInputWaiting() or FP.CancelBatchBusy() or FP.Call(InCombatLockdown) then return false end
+    if pause and (pause ~= FP.scanner.singlePause or pause.row.identity ~= row.identity or GetTime() >= pause.ends or
+        not FP.SingleDisenchantPanel(pause.row)) then
+        FP.SkipDisenchantSingle(pause)
+        return false
+    end
     local previous = FP.dealBuy
     if previous and previous.pending and previous.pending.submitted and current(previous) then return false end
     local readyToSend = FP.Call(C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) == true
     local quick = FP.QuickDisenchantScanActive()
     if not readyToSend and not quick then return false end
     if FP.Positive(row.unit) and (FP.Call(GetMoney) or 0) < row.unit then
+        FP.SkipDisenchantSingle(pause)
         FP.ScannerStatus("You do not have enough gold for this buyout."); return false
     end
     local cap = FP.db.settings.disenchantDealMaxUnitPrice
     local job = newBuyJob({key = row.key, link = row.link, name = row.name, maxUnitPrice = cap}, 1, "disenchant", row.identity)
-    local offer, recent = wheelOffer(row, job)
+    local offer, recent = singleOffer(row, job)
+    if pause and (not offer or recent ~= pause.quote or offer.auctionID ~= pause.auctionID or
+        offer.buyoutAmount ~= pause.row.unit or row.estimate.net ~= pause.row.estimate.net) then
+        FP.SkipDisenchantSingle(pause)
+        FP.ScannerStatus("That listing changed. No buyout was sent.")
+        return false
+    end
     if not offer then
         if (row.unitPurchaseQuantity or 1) > 1 then
             FP.ScannerStatus("This price requires a whole stack. Use Qty and Buy to review the stack.")
@@ -626,11 +688,16 @@ function FP.BuyDisenchantFromWheel(row)
     end
     if FP.dealBuyFrame and FP.dealBuyFrame:IsVisible() then FP.dealBuyFrame:Hide() end
     job.quotedAt, job.inline, job.displayedNet = recent.at, true, row.estimate.net
-    job.wheelQuote = recent
+    job.wheelQuote, job.singleReview = recent, pause ~= nil
     FP.dealBuy = job
     FP.HoldScanForPurchase()
     if not openDealBuyout(job, offer) then
         FP.StopDealBuy(job.message); return false
+    end
+    if not scroll then
+        update(job, "Review this one item in WoW's buyout confirmation.")
+        FP.RefreshVendorDealsUI()
+        return true
     end
     local bought, reason = clickWheelBuyout(job)
     if not bought then
@@ -639,6 +706,16 @@ function FP.BuyDisenchantFromWheel(row)
     end
     FP.RefreshVendorDealsUI()
     return bought
+end
+
+function FP.BuyDisenchantFromWheel(row)
+    if not FP.db.settings.disenchantWheelBuy then return false end
+    return buySingle(row, true, FP.scanner.singlePause)
+end
+
+function FP.ReviewDisenchantSingle(pause)
+    if not pause or pause ~= FP.scanner.singlePause then return false end
+    return buySingle(pause.row, false, pause)
 end
 
 function FP.NoteWheelQuoteInvalidation(intent, previous, invalidated)
@@ -720,7 +797,8 @@ function FP.DealBuyEvent(event, id, action)
             job.pending = nil;job.done, job.spent = job.done + offer.quantity, job.spent + offer.buyoutAmount
             if job.phase == "stopped" then update(job, "Stopped. The last purchase was confirmed.")
             elseif job.done >= job.requested then
-                if job.inline then job.wheelReceipt = pending end
+                if job.singleReview then FP.RetireDisenchantSingle(job.wheelQuote)
+                elseif job.inline then job.wheelReceipt = pending end
                 job.phase, job.plan = "complete", nil;update(job, "Quantity purchased. Collect your items from the mailbox.")
             elseif offer.grouped then
                 job.phase, job.plan, job.refreshAfterPurchase = "refreshing", nil, true
@@ -778,7 +856,7 @@ local function prepareNextConfirmation(job)
 end
 
 function FP.DealBuyTick()
-    prepareScanWheelTop()
+    prepareScanTop()
     local job = FP.dealBuy
     if job and job.closePopup then closeConfirmation(job.closePopup);job.closePopup = nil end
     if not job or job.phase == "stopped" then return end
@@ -791,6 +869,11 @@ function FP.DealBuyTick()
         end
         closeConfirmation(failed)
         job.pending = nil
+        if job.singleReview then
+            FP.RetireDisenchantSingle(job.wheelQuote)
+            FP.StopDealBuy("That auction is gone. Continuing the scan.")
+            return
+        end
         FP.StopDealBuy("That auction is gone. Checking the best remaining deal.")
         local top, candidate = FP.VisibleDisenchantWheelTop()
         FP.CheckDisenchantWheelTop(top or candidate, true)
@@ -798,6 +881,12 @@ function FP.DealBuyTick()
     end
     if job.phase == "complete" then
         if (job.wheelReceipt or job.wheelFollowScan) and current(job) then finishWheelReceipt(job) end
+        return
+    end
+    if job.singleReview and job.phase == "paused" and job.pending and job.pending.submitted then
+        -- The inline review has no helper window to close. Resume discovery
+        -- but keep the pending receipt and its guard against another buy.
+        FP.StopDealBuy(job.message)
         return
     end
     if not current(job) then FP.StopDealBuy("Auction house closed or character changed.");return end

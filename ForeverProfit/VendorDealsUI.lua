@@ -44,7 +44,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         if embedded then FP.SelectAuctionDeals(detail) else FP.Navigate("deals", detail, true) end
     end
     if embedded then
-        f.title = FP.PageTitle(f, de and "Disenchanting deals" or "Vendor deals", de and "disenchant" or "vendor", 420)
+        f.title = FP.PageTitle(f, de and "Disenchanting deals" or "Vendor deals", de and "disenchant" or "vendor", de and 280 or 420)
     else
         f.vendorTab = FP.TabButton(f, "Vendor deals", 12, -5, 148, function() navigate("vendor") end)
         f.disenchantTab = FP.TabButton(f, "Disenchanting", 166, -5, 148, function() navigate("disenchant") end)
@@ -92,7 +92,32 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         if de then FP.scanner.stopAutoGear = true end
         FP.CancelScan()
     end)
-    f.lastScan = label("", 420, -65, width(367), nil, muted)
+    if de then
+        f.lastScan = FP.Label(f, "", 330, -11, width(286), nil, muted)
+        f.lastScan:SetWordWrap(false)
+        f.quickScan = button("Quick scan", 412, -58, 130, function() FP.StartDisenchantBrowse() end)
+        f.quickScan:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Quick scan", "Check cheap single listings as pages arrive, then rank the remaining gear. Works during the full scan cooldown.")
+        end)
+        f.quickScan:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
+        f.skip = button("Skip", 412, -58, 130, function() FP.SkipDisenchantSingle(f.pause) end)
+        f.skip:Hide()
+        f.pauseSingles = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        f.pauseSingles:SetSize(26, 26); f.pauseSingles:SetPoint("TOPLEFT", 552, y(-58))
+        f.pauseLabel = label("Pause on singles", 581, -65, 180)
+        f.pauseSingles:SetScript("OnClick", function(self)
+            FP.db.settings.disenchantPauseSingles = self:GetChecked() == true
+            if not self:GetChecked() then FP.scanner.singlePause = nil end
+            FP.RefreshVendorDealsUI()
+        end)
+        f.pauseSingles:SetScript("OnEnter", function(self)
+            FP.ShowHelpTooltip(self, "Pause on singles", "When only one item is available at the lowest verified price, the scan gives you four seconds to buy or skip. The auction stays open to other buyers. No purchase happens on timeout.")
+        end)
+        f.pauseSingles:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
+        f.buyOne = button("Buy one", 408, -141, 175, function() FP.ReviewDisenchantSingle(f.pause) end)
+        FP.Emphasize(f.buyOne)
+        f.buyOne:Hide()
+    else f.lastScan = label("", 420, -65, width(367), nil, muted) end
     f.status = label("", 12, -89, width(775), nil, muted); f.status:SetWordWrap(false)
     label("Find", 12, -121, 35)
     f.search = FP.Entry(body, 49, y(-114), de and 103 or 135)
@@ -206,6 +231,7 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     end)
     f.sort:SetScript("OnLeave", FP.SuiteUI.hideTooltip)
     f.summary = label("", 12, -148, de and 575 or width(775), nil, gold)
+    f.summary:SetWordWrap(false)
     local columns = de and {{"ITEM", 18, 250}, {"BUYOUT / ITEM", 290, 108}, {"DE NET / ITEM", 410, 108},
         {"AVG PROFIT / DE", 530, 118}, {"EST. / 100", 660, width(123)}} or
         {{"ITEM", 18, 300}, {"BUYOUT / ITEM", 330, 135}, {"VENDOR / ITEM", 480, 135}, {"PROFIT / ITEM", 630, width(155)}}
@@ -236,7 +262,11 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         row.vendor = FP.Label(row, "", de and 398 or 468, -8, de and 108 or 135); row.vendor:SetWordWrap(false)
         row.profit = FP.Label(row, "", de and 518 or 618, -8, de and 118 or width(153)); row.profit:SetWordWrap(false)
         if de then row.profit100 = FP.Label(row, "", 648, -8, width(123)); row.profit100:SetWordWrap(false) end
-        row:SetScript("OnClick", function() f.selected = row.identity; FP.RefreshVendorDealsUI() end)
+        row:SetScript("OnClick", function()
+            f.selected = row.identity
+            if f.pause and row.identity ~= f.pause.row.identity then FP.SkipDisenchantSingle(f.pause) end
+            FP.RefreshVendorDealsUI()
+        end)
         row.fpShiftDetails = de
         if de then
             FP.SetBuyWheelAction(row, function() buyTop(f) end)
@@ -289,6 +319,10 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
         f.buyQuantity = FP.Entry(body, width(620), y(-435), 65, "1")
         f.buy = button("Buy", width(694), -435, 93, function()
             if f.current then
+                if f.pause and f.current.identity == f.pause.row.identity and FP.DealBuyQuantity(f.buyQuantity:GetText()) == 1 then
+                    FP.ReviewDisenchantSingle(f.pause)
+                    return
+                end
                 f.buyQuantity:ClearFocus()
                 FP.StartDealBuy(f.current.identity, f.buyQuantity:GetText(), de and "disenchant" or "vendor", true)
             end
@@ -304,6 +338,18 @@ function FP.CreateVendorDealsPanel(parent, mode, embedded)
     f.footer = FP.Label(body, de and "100 assumes the same unit prices and excludes lost deposits. Yields vary; materials still need to sell." or
         "Prices and profit are per item. Profit = vendor sale minus buyout; no AH selling fees apply.", 12, embedded and -405 or -508, width(775), nil, muted)
     return f
+end
+
+function FP.SingleDisenchantPanel(row)
+    local host = AuctionHouseFrame and AuctionHouseFrame.ForeverProfitDeals
+    local embedded = host and host.disenchant
+    local panel = embedded and embedded:IsVisible() and embedded or FP.frame and FP.frame.disenchantDeals
+    if not FP.ahOpen or not panel or not panel:IsVisible() or panel.page ~= 1 or FP.Call(InCombatLockdown) or
+        panel.capError or panel.inputError or panel.returnError or panel.cap:HasFocus() or panel.minimum:HasFocus() or
+        panel.minReturn:HasFocus() or panel.search:HasFocus() or panel.buyQuantity:HasFocus() or
+        FP.DealBuyQuantity(panel.buyQuantity:GetText()) ~= 1 then return end
+    if row and not row.name:lower():find(panel.search:GetText():lower(), 1, true) then return end
+    return panel
 end
 
 local function refresh(f)
@@ -374,9 +420,39 @@ local function refresh(f)
     f.scan:SetText(wait > 0 and ("Full scan: " .. math.ceil(wait / 60) .. "m") or de and "Scan equipment" or "Scan full AH")
     local busy = FP.CancelBatchBusy() or FP.DealBuyBusy()
     if de then
+        local pause = FP.scanner.singlePause
+        f.pause, f.singleCandidate = nil, nil
+        if pause and FP.SingleDisenchantPanel(pause.row) == f then
+            for index, row in ipairs(rows) do
+                if row.identity == pause.row.identity and row.unit == pause.row.unit and row.estimate.net == pause.row.estimate.net then
+                    table.insert(rows, 1, table.remove(rows, index))
+                    f.pause, f.selected = pause, row.identity
+                    break
+                end
+            end
+        end
+        if live and not wheel and FP.db.settings.disenchantPauseSingles then
+            local money = FP.Call(GetMoney) or 0
+            for _, row in ipairs(rows) do
+                if row.liveScan and row.unitAvailable == 1 and row.unitPurchaseQuantity == 1 and row.unit <= money and
+                    not row.needsRecheck and (not f.singleCandidate or row.unit < f.singleCandidate.unit) then
+                    f.singleCandidate = row
+                end
+            end
+        end
+        f.pauseSingles:SetChecked(FP.db.settings.disenchantPauseSingles)
+        f.quickScan:SetShown(not f.pause)
+        f.quickScan:SetEnabled(FP.ahOpen and not running and not busy and FP.CanQuickDisenchantScan() and not FP.Call(InCombatLockdown))
+        f.skip:SetShown(f.pause ~= nil)
+        f.buyOne:SetShown(f.pause ~= nil and not wheel)
+        f.summary:SetWidth((wheel or f.pause) and 390 or 575)
+        if f.pause then
+            f.skip:SetText("Skip (" .. f.pause.seconds .. "s)")
+            f.summary:SetText("1 at " .. FP.CostText(f.pause.row.unit) .. " / Est. profit " .. FP.ProfitText(f.pause.row.averageProfit))
+        end
         local ready
         f.wheelCandidate = wheel and (rows[1] or preview) or nil
-        if wheel and quick then
+        if wheel and (quick or f.pause) then
             ready = FP.DisenchantWheelRowReady(rows[1])
         elseif wheel then
             for index, row in ipairs(rows) do
@@ -417,7 +493,11 @@ local function refresh(f)
         status = "Partial scan: " .. db.partial.rows .. " listings unresolved. " .. status
     end
     local buyer = FP.dealBuy
-    if de and wheel and FP.ahOpen and buyer and buyer.inline and FP.DealBuyBusy() and buyer.message then status = buyer.message end
+    if f.pause then
+        status = FP.ColorText("Only one at this price", "positive") .. " / " .. f.pause.row.name .. " / " ..
+            (wheel and "Scroll to buy or skip." or "Buy one to review in WoW, or skip.")
+    end
+    if de and FP.ahOpen and buyer and buyer.inline and FP.DealBuyBusy() and buyer.message then status = buyer.message end
     f.status:SetText(f.capError or (wheel and f.returnError) or f.inputError or status)
     local pageSize = f.pageSize
     local pages = math.max(1, math.ceil(count / pageSize))
@@ -442,7 +522,8 @@ local function refresh(f)
             button.icon:SetTexture(FP.ItemIcon(row.itemID, row.link))
             FP.PaintRow(button, f.selected == row.identity, i)
             button.name:SetText(row.name)
-            button.status:SetText((de and not row.liveScan and (row.estimate.floor and "Conservative / " or "Estimated / ") or "") .. FP.VendorDealStatus(row))
+            button.status:SetText(f.pause and i == 1 and FP.ColorText("Verified / 1 at this price", "positive") or
+                (de and not row.liveScan and (row.estimate.floor and "Conservative / " or "Estimated / ") or "") .. FP.VendorDealStatus(row))
             button.cost:SetText(FP.CostText(row.unit))
             button.available:SetText((row.liveScan and "Found: " or "At price: ") .. availableText(row))
             button.vendor:SetText(FP.MoneyText(de and row.estimate.net or row.unitVendor, de and "estimate" or "price"))

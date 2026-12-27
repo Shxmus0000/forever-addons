@@ -339,11 +339,24 @@ local function updateDealRow(db, identity, group)
     return row, loading
 end
 
-function FP.RefreshCheckedDisenchantDeal(identity)
+function FP.RefreshCheckedDisenchantDeal(identity, job)
     local db = database()
     local group = db and db.groups[identity]
-    if group then updateDealRow(db, identity, group) end
+    if group then
+        local row = updateDealRow(db, identity, group)
+        if row and job then FP.OfferDisenchantSingle(job, row) end
+    end
     FP.RefreshVendorDealsUI()
+end
+
+function FP.RetireDisenchantSingle(quote)
+    local db = database()
+    if not db or not quote.dealGroup or db.groups[quote.identity] ~= quote.dealGroup then return end
+    -- The only copy at the reviewed price is gone. Retain the watch entry
+    -- for Recheck, but don't promote a more expensive tier from the old quote.
+    FP.CommitDisenchantDeals(FP.NewDisenchantDealScan(), quote.identity)
+    if FP.recentDisenchantQuotes then FP.recentDisenchantQuotes[quote.identity] = nil end
+    if FP.lastBuySearch == quote then FP.lastBuySearch = nil end
 end
 
 function FP.RecordDisenchantWheelCopy(identity, checkedGroup, unit)
