@@ -97,7 +97,7 @@ function L.rebuild()
             local id = family[i]
             local name,icon = info(id)
             if name then
-                names[name]=true
+                names[name]=id
                 if not book[name] and known(id)==true then add(book,id,name,icon,0) end
                 local spell=book[name]
                 if spell and not seen[name] then

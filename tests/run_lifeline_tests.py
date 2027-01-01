@@ -7,7 +7,7 @@ sys.path.insert(0, str(root.parent / "work/lua-test-runtime"))
 from lupa.lua51 import LuaRuntime
 
 folder = root / "ForeverLifeline"
-for case in ("lifeline_tests.lua", "lifeline_layout_tests.lua"):
+for case in ("lifeline_tests.lua", "lifeline_raid_buffs.lua", "lifeline_layout_tests.lua"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     for mock in ("wow_mock.lua", "meter_mock.lua", "lifeline_mock.lua"):
         lua.execute((root / "tests" / mock).read_text("utf-8"), name=mock)

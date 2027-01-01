@@ -67,13 +67,19 @@ local function onEvent(_,event,unit)
         if unit then L.updateHealth(unit) end
     elseif event=="UNIT_AURA" or event=="UNIT_CONNECTION" or event=="UNIT_FLAGS" or event=="UNIT_IN_RANGE_UPDATE" then
         local panel=L.panels[L.read(IsInRaid) and 2 or 1]
-        local row=panel.byToken[L.public(unit)]
+        unit=L.public(unit)
+        local row=panel.byToken[unit]
+        if panel.raid and not row and type(unit)=="string" and (unit=="player" or unit:match("^party%d+$")) then
+            local index=L.read(UnitInRaid,unit)
+            if type(index)=="number" then row=panel.rows[index] end
+        end
         if row then row.dirty=true; refresh=true end
     elseif event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" then
         spellUpdate,refresh=true,true
     elseif event=="SPELL_UPDATE_COOLDOWN" or event=="SPELL_UPDATE_USABLE" then
         refresh=true
     elseif event=="PLAYER_REGEN_DISABLED" then
+        L.panels[2].reviewed=nil
         L.endEdit()
         L.redrawSettings()
         L.invalidate()
@@ -85,7 +91,14 @@ local function onEvent(_,event,unit)
             L.redrawSettings()
         end
         if event=="GROUP_ROSTER_UPDATE" or event=="PLAYER_ENTERING_WORLD" then
-            for _,panel in ipairs(L.panels) do panel.skip,panel.pending=0,nil end
+            -- Duplicate roster events need not restart a pending cast or manual pass.
+            -- The active queue revalidates the recipient when the rows refresh.
+            local current=L.read(IsInRaid) and 2 or 1
+            for i,panel in ipairs(L.panels) do
+                if event=="PLAYER_ENTERING_WORLD" or i~=current then
+                    panel.skip,panel.pending,panel.reviewed=0,nil,nil
+                end
+            end
         end
         L.invalidate()
     end

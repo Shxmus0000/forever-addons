@@ -26,6 +26,8 @@ Lifeline suggests starting bindings from your spellbook. For example, a priest w
 
 **Buff next** shows a recipient, spell and the number of missing effects currently ready. Click once for each cast. The queue checks the group again as auras change, so a single group cast can clear several entries. **Skip** rotates to another suggestion. A click alone never marks someone buffed. An interrupted cast can be offered again.
 
+When WoW hides the full raid aura list, Lifeline checks individual buffs where possible. It offers confirmed missing buffs first. If WoW also hides individual effects, click **Manual buffs** to review the remaining players without casting. Check the spell and recipient before clicking to cast. The player may already have that buff, and group spells may use reagents. **Skip** moves on without casting. Right-click **Skip** to leave manual review.
+
 Lifeline recognizes common class buffs, including Fortitude, Intellect, Mark of the Wild and blessings. It prefers a usable group version, which can cost a reagent. Select **Clicks only** beside that version to exclude it. To choose a different paladin blessing, select **Group buff** beside the one you want. Only one blessing family is queued at a time.
 
 Use a spell's right-hand menu to include additional targeted buffs that apply an aura of the same name, assign a healing or dispel role, or restore **Automatic**. Pick spells that work on friendly players. The game still controls valid targets, range, level requirements, reagents and line of sight.

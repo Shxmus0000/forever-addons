@@ -180,7 +180,7 @@ end
 local shortName="^"..string.rep("[^\128-\191][\128-\191]*",3)
 local function updateRow(row,force)
     local unit=row.token
-    local guid,name=L.identity(unit)
+    local recipient,name=L.identity(unit)
     local status=L.unavailable(unit)
     row.fullName=name or unit
     row.title:SetText(row.tiny and row.fullName:match(shortName) or row.fullName)
@@ -198,7 +198,7 @@ local function updateRow(row,force)
         row.line:Hide()
         row.bar:SetStatusBarColor(.22,.24,.27,1)
     else
-        if force or not row.auras or guid~=row.guid or row.dirty or GetTime()>=row.rescan then
+        if force or not row.auras or recipient~=row.recipient or row.dirty or GetTime()>=row.rescan then
             row.auras=L.auras(unit)
             -- Unit events can arrive under an alias such as player for raid7.
             -- Periodically reconcile missed events and retry partial responses.
@@ -214,7 +214,7 @@ local function updateRow(row,force)
         end
         row.hot:SetText(row.hotSpell and prompt(row,row.hotSpell,"HoT") or "")
     end
-    row.status,row.guid,row.dirty=status,guid,nil
+    row.status,row.recipient,row.dirty=status,recipient,nil
     health(row)
 end
 
@@ -267,9 +267,15 @@ local function makePanel(raid)
     panel.buffTip=function(self)
         local tip=UI.beginTooltip(self)
         if not tip then return end
-        UI.tooltipTitle(tip,"Buff next",UI.logo)
+        local manual=self==panel.manualButton or (self.job and self.job.manual)
+        UI.tooltipTitle(tip,manual and "Manual buffs" or "Buff next",UI.logo)
         if self.job then UI.tooltipRow(tip,self.job.name,self.job.spell.name) end
-        UI.tooltipBody(tip,"Click once per cast outside combat. Skip moves to another missing buff.")
+        if manual then
+            UI.tooltipBody(tip,"WoW cannot confirm whether these buffs are missing. Group spells may use reagents.")
+            UI.tooltipBody(tip,self.job and "Click to cast once or Skip to move on. Right-click Skip to end review." or "Click to review recipients without casting.")
+        else
+            UI.tooltipBody(tip,"Click once per cast outside combat. Skip moves to another missing buff.")
+        end
         tip:Show()
     end
     b:SetScript("OnEnter",panel.buffTip)
